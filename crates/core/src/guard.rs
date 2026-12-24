@@ -90,7 +90,7 @@ impl Default for Guard {
 
 impl Guard {
     pub fn new() -> Self {
-        Self::for_home(home())
+        Self::for_home(home()).pin(crate::folders::personal()).pin(crate::folders::onedrive())
     }
 
     pub fn for_home(home: Option<PathBuf>) -> Self {
@@ -145,6 +145,12 @@ impl Guard {
             }
         }
         g
+    }
+
+    /// Protects these folders themselves, but not their contents.
+    pub fn pin(mut self, folders: impl IntoIterator<Item = PathBuf>) -> Self {
+        self.pinned.extend(folders.into_iter().map(|p| key(&p)));
+        self
     }
 
     /// Protects the paths on the user's "hands off" list.
@@ -293,6 +299,16 @@ pub(crate) fn real_parent(path: &Path) -> Result<(), Refusal> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    #[test]
+    fn moved_personal_folders_stay() {
+        let g = g().pin(["/Data/Me/Desktop".into()]);
+        for p in ["/Data/Me/Desktop", "/data/me/desktop", "/Data/Me", "/Data"] {
+            assert_eq!(g.check_location(Path::new(p)), Err(Refusal::Essential), "{p}");
+        }
+        for p in ["/Data/Me/Desktop/a.mov", "/Data/Me/Desktop2", "/Data/Other"] {
+            assert_eq!(g.check_location(Path::new(p)), Ok(()), "{p}");
+        }
+    }
     fn g() -> Guard {
         Guard::for_home(Some("/Users/ada".into()))
     }

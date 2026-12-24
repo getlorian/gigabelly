@@ -17,5 +17,6 @@ body:
   - type: input
     attributes:
       label: System
-      placeholder: macOS 26.4, Apple silicon
+      description: Your version of macOS or Windows, and the processor.
+      placeholder: macOS 15 on Intel, or Windows 11 on x64
     validations: { required: true }

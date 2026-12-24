@@ -106,6 +106,8 @@ fn rules_need_evidence() {
         "dev/app/node_modules/x/i.js", "dev/notes/node_modules/x/i.js", "dev/rs/target/debug/a", "dev/shooting/target/a",
         ".vscode/ext/node_modules/a.js", "Library/Application Support/Slack/Cache/a", "Library/Application Support/Slack/Code Cache/a",
         "Library/Application Support/Slack/GPUCache/a", "Library/Application Support/Game/Cache/save", "Library/pnpm/store/v3/x", "Library/Caches/com.thing/blob", "Library/Caches/com.apple.x/blob", "Downloads/a.dmg",
+        "AppData/Local/uv/cache/a", "AppData/Local/Yarn/Cache/a", "AppData/Local/Yarn/Berry/cache/a", "AppData/Local/go-build/a",
+        "AppData/Roaming/Apple Computer/MobileSync/Backup/1/a", "Apple/MobileSync/Backup/2/a",
     ] {
         put(&home.join(f), 2_000_000, 1);
     }
@@ -115,7 +117,7 @@ fn rules_need_evidence() {
     let t = scan_dir(&home);
     let f = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs() + 30 * 86_400);
     let count = |r: &str| f.iter().find(|f| f.rule == r).map_or(0, |f| f.items.len());
-    assert_eq!(["node_modules", "build_output", "app_cache", "installers"].map(count), [1, 1, 4, 1]);
+    assert_eq!(["node_modules", "build_output", "app_cache", "installers", "pkg_cache", "phone_backup"].map(count), [1, 1, 4, 1, 4, 2]);
     assert_eq!(f.iter().find(|f| f.rule == "pnpm_store").map(|f| f.risk), Some(rules::Risk::Info));
 
     // A project that is being worked on is never offered as safe.
@@ -392,6 +394,7 @@ fn alike_is_not_the_same_as_any() {
         save(&format!("wall{i}.bmp"), similar::bmp(600, 400, &vec![200 + i; 600 * 400 * 4]));
     }
     fs::write(d.path().join("broken.png"), vec![7; 200_000]).unwrap();
+    fs::write(d.path().join("phone.HEIC"), vec![7; 200_000]).unwrap();
     fs::write(d.path().join("drawing.svg"), format!("<svg>{}</svg>", " ".repeat(5000))).unwrap();
     fs::write(d.path().join("cut.bmp"), &picture(600, 400, 1.0, 0.0)[..5000]).unwrap();
     for n in ["broken.png", "drawing.svg", "missing.jpg"] {
@@ -399,7 +402,9 @@ fn alike_is_not_the_same_as_any() {
         assert!(similar::thumb(&d.path().join(n), 50).is_none(), "{n}");
     }
     let t = scan_dir(d.path());
-    let g = similar::find(&t, &Guard::new(), 1000, 4, &Default::default());
+    let p = dupes::DupeProgress::default();
+    let g = similar::find(&t, &Guard::new(), 1000, 4, &p);
+    assert_eq!(p.unread.into_inner(), 1, "only the unreadable HEIC photo is reported");
     let names: Vec<Vec<&str>> = g.iter().map(|g| g.files.iter().map(|&i| t.name(i)).collect()).collect();
     assert_eq!(names, vec![vec!["sea.bmp", "sea brighter.bmp", "sea small.bmp"]]);
     let p = diet::plan(&t, &Guard::new(), &g[0].files, Some(&g), None);

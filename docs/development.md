@@ -79,7 +79,7 @@ The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svel
 
 ## Data stored on this computer
 
-On macOS in `~/Library/Application Support/app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json` and `undo.json` (last fifty cleanups) and `moves.json` (what was moved to other disks). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
+On macOS in `~/Library/Application Support/app.gigabelly.desktop`, on Windows in `%APPDATA%\app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json` and `undo.json` (last fifty cleanups) and `moves.json` (what was moved to other disks). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
 
 ## For IT
 
@@ -95,6 +95,7 @@ belly disks --fail-above 90               # exit code 2 if any disk is more than
 - Packages are not signed. Distribution needs an Apple Developer and a Windows code signing certificate.
 - A complete result on macOS needs Full Disk Access. The app shows how many folders it could not read. Users who don't want to grant it can choose single folders; the others are then left out of the scan.
 - Preview exists only on macOS.
+- On Windows, HEIC photos cannot be opened, so they are missing from the search for look-alikes. The page shows how many.
 - On Windows, items that did not go through a Recycle Bin (bin switched off, item too large) cannot be undone. Microsoft Store apps are not listed, and leftovers are found only for programs removed while GigaBelly is open.
 - Apps from the App Store need administrator rights and have to be removed in Finder. Small settings files of apps in `Library/Preferences` stay.
 - Hard links on Windows (mostly in `C:\Windows\WinSxS`) are counted more than once, so the total can look larger than it is.

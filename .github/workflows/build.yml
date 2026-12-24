@@ -30,6 +30,7 @@ jobs:
       - run: node ui/hat.test.mjs
       - run: node ui/snow.test.mjs
       - run: node ui/trend.test.mjs
+      - run: node ui/locale.test.mjs
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
   package:

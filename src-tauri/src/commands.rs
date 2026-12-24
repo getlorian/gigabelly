@@ -112,6 +112,12 @@ impl Belly {
     fn guard(&self) -> Arc<Guard> {
         self.guard.lock().unwrap().clone()
     }
+    /// Personal folders can move while the app runs, for example when OneDrive backup is
+    /// turned on. Called before scans, plans and removals, not for every item.
+    fn refresh_guard(&self) {
+        let s = self.store.lock().unwrap();
+        *self.guard.lock().unwrap() = guard_for(&s.data.keep);
+    }
     /// Folders to leave out when scanning `root`.
     fn skips(&self, root: &Path) -> Vec<PathBuf> {
         let s = self.store.lock().unwrap();
@@ -210,6 +216,7 @@ impl Belly {
 
     /// Scans and installs the result. Returns the scan number, or `None` if cancelled.
     pub fn run_scan(self: &Arc<Self>, root: PathBuf, auto: bool, mut on_tick: impl FnMut(&Progress)) -> Res<Option<u64>> {
+        self.refresh_guard();
         let progress = Arc::new(Progress::default());
         for tries in 0.. {
             let mut s = self.scanning.lock().unwrap();
@@ -842,19 +849,31 @@ pub struct Army {
 #[tauri::command]
 pub async fn find_clones(app: App<'_>, min_mb: u64, on_tick: Channel<HuntTick>) -> Res<Vec<Army>> {
     let min = min_mb.clamp(1, 100_000) * 1_000_000;
-    work(&app, move |b| hunt(b, &b.clones, on_tick, |t, g, n, p| dupes::find(t, g, min, n, p))).await
+    work(&app, move |b| Ok(hunt(b, &b.clones, on_tick, |t, g, n, p| dupes::find(t, g, min, n, p))?.0)).await
+}
+
+#[derive(Serialize)]
+pub struct Looks {
+    groups: Vec<Army>,
+    /// HEIC photos that could not be opened and are missing from the comparison.
+    unread: u64,
 }
 
 /// Similar photos. Files under 50 KB are skipped as likely icons.
 #[tauri::command]
-pub async fn find_looks(app: App<'_>, on_tick: Channel<HuntTick>) -> Res<Vec<Army>> {
-    work(&app, move |b| hunt(b, &b.looks, on_tick, |t, g, n, p| similar::find(t, g, 50_000, n, p))).await
+pub async fn find_looks(app: App<'_>, on_tick: Channel<HuntTick>) -> Res<Looks> {
+    work(&app, move |b| {
+        let (groups, unread) = hunt(b, &b.looks, on_tick, |t, g, n, p| similar::find(t, g, 50_000, n, p))?;
+        Ok(Looks { groups, unread })
+    })
+    .await
 }
 
+/// Returns the groups and the number of photos that could not be opened.
 fn hunt(
     b: &Belly, slot: &Mutex<Vec<CloneGroup>>, on_tick: Channel<HuntTick>,
     find: impl Fn(&Tree, &Guard, usize, &DupeProgress) -> Vec<CloneGroup> + Sync,
-) -> Res<Vec<Army>> {
+) -> Res<(Vec<Army>, u64)> {
     {
         let p = Arc::new(DupeProgress::default());
         {
@@ -884,7 +903,7 @@ fn hunt(
                     .map(|g| Army { size: g.size, waste: g.waste, files: g.files.iter().map(|&i| item(b, t, i)).collect() })
                     .collect();
                 *slot.lock().unwrap() = groups;
-                Ok(view)
+                Ok((view, p.unread.load(Relaxed)))
             })
         });
         *b.hunting.lock().unwrap() = None;
@@ -905,6 +924,7 @@ pub enum Groups {
 pub async fn make_plan(app: App<'_>, ids: Vec<NodeId>, groups: Groups, scan: u64) -> Res<Plan> {
     work(&app, move |b| {
         b.list_known()?;
+        b.refresh_guard();
         b.with_tree(|t| {
             // Ids from an earlier scan would refer to other files.
             if t.scanned_at != scan {
@@ -943,6 +963,7 @@ pub struct Done {
 pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, u64)>) -> Res<Done> {
     work_arc(&app, move |b| {
         let busy = Busy::start(&b.cleaning)?;
+        b.refresh_guard();
         // A plan runs once, and only if its token matches the one the user saw.
         let plan = b.plan.lock().unwrap().take_if(|p| p.token == token).ok_or("stale_plan")?;
         let mut slot = b.tree.write().unwrap();
@@ -1035,6 +1056,7 @@ pub async fn plan_move(app: App<'_>, ids: Vec<NodeId>, scan: u64, mount: String)
         if b.cleaning.load(Relaxed) {
             return Err("busy".into());
         }
+        b.refresh_guard();
         let plan = b.with_tree(|t| {
             if t.scanned_at != scan {
                 return Err("stale_plan".into());
@@ -1426,6 +1448,7 @@ pub async fn app_icon(app: App<'_>, path: PathBuf) -> Res<tauri::ipc::Response> 
 pub async fn plan_apps(app: App<'_>, keys: Vec<u32>) -> Res<Plan> {
     work(&app, move |b| {
         b.list_known()?;
+        b.refresh_guard();
         let list = b.apps.lock().unwrap().clone().ok_or("stale_plan")?;
         let parts = list.pick(&keys);
         let tree = b.tree.read().unwrap();

@@ -18,6 +18,7 @@
   let stopped = false;
   let found = $state.raw<Record<'clones' | 'looks', Army[] | null>>({ clones: null, looks: null });
   const armies = $derived(found[mode]);
+  let unread = $state(0);
   let rev = app.rev;
   // svelte-ignore state_referenced_locally
   let scan = app.overview?.scan;
@@ -35,10 +36,16 @@
     tick = null;
     selection.clear();
     try {
-      const list = await (what === 'clones' ? api.findClones(min, (x) => (tick = x)) : api.findLooks((x) => (tick = x)));
+      if (what === 'looks') {
+        const looks = await api.findLooks((x) => (tick = x));
+        if (stopped) return;
+        found = { ...found, looks: looks.groups };
+        unread = looks.unread;
+        return;
+      }
+      const list = await api.findClones(min, (x) => (tick = x));
       if (stopped) return;
-      found = { ...found, [what]: list };
-      if (what === 'looks') return;
+      found = { ...found, clones: list };
       if (!list.length) unlock('only_child');
       if (list.reduce((s, a) => s + a.waste, 0) >= 1e9) unlock('clones');
     } catch (e) {
@@ -152,6 +159,7 @@
         </div>
       {/each}
     {/if}
+    {#if !hunting && mode === 'looks' && armies && unread}<p class="muted unread" in:rise>{t('looks_unread', { n: count(unread) })}</p>{/if}
   </div>
   <SelectionBar />
 </Page>
@@ -166,5 +174,6 @@
   .photos .on { background: var(--fill); box-shadow: inset 0 0 0 2px var(--orange); }
   .photos .cut { display: block; margin-top: 6px; font-size: var(--note); }
   .photos small { font-size: var(--small); }
+  .unread { margin-top: 18px; }
   progress { width: 100%; height: 8px; margin: 14px 0 8px; accent-color: var(--orange); }
 </style>
