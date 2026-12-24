@@ -2,6 +2,15 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.12.1 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.12.1_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Düzeltildi**
+- Tam Disk Erişimi verilmemişse çöp boşken de "Sifonu çek" düğmesi açık kalıyordu. Çöpün boş olduğu artık izin olmadan da anlaşılıyor. Boyut için izin hâlâ gerekiyor
+- Çöpte yalnızca Finder'ın gizli dosyası kaldığında çöp dolu sayılıyordu
+- Çöp boyutuna iCloud Drive'ın çöpü de giriyor
+
 ## 0.12.0 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.12.0_aarch64.dmg` (Apple Silicon, imzasız)
