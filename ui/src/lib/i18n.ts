@@ -120,9 +120,9 @@ const S = {
   hunt_2: ['Reading them end to end', 'Baştan sona okunuyor'],
   hunt_none: ['No duplicates. Everyone here is an individual.', 'Kopya yok. Buradaki herkes bir birey.'],
   hunt_found: ['{a} wasted on copies', 'Kopyalara {a} gitmiş'],
-  hunt_pick: ['Select all but the oldest copy', 'En eskisi dışındakileri seç'],
+  hunt_pick: ['Select the extra copies', 'Fazla kopyaları seç'],
   copies: ['{n} copies, {a} each', '{n} kopya, her biri {a}'],
-  oldest: ['oldest', 'en eski'],
+  keeper: ['stays', 'kalsın'],
   safe: ['Rebuilds itself', 'Kendini yeniler'],
   careful: ['Check first', 'Önce bir bak'],
   info: ['For your information', 'Bilgin olsun'],
@@ -309,6 +309,7 @@ const S = {
   w_quit: ['Quit', 'Çık'],
   w_percent: ['{p}%', '%{p}'],
   w_full: ['Your disk is {p}% full', 'Diskin %{p} dolu'],
+  w_full_other: ['{n} is {p}% full', '{n} %{p} dolu'],
   w_full_body: ['{a} is still free. Belly swears it was not him.', '{a} boş yer kaldı. Belly “ben yemedim” diyor.'],
   w_full_plain: ['{a} is still free.', '{a} boş yer kaldı.'],
   w_grew: ['Belly has grown', 'Belly kilo almış'],
@@ -373,6 +374,7 @@ export const failure = (e: string) => {
 
 const RULES: Record<string, readonly [Pair, Pair]> = {
   node_modules: [['node_modules', 'node_modules'], ['Heavier than a black hole. npm install brings it back.', 'Kara delikten ağır. npm install ile geri gelir.']],
+  recent_projects: [['Projects you are working on', 'Üzerinde çalıştığın projeler'], ['Changed in the last two weeks. You would have to install and build them again.', 'Son iki haftada değişmiş. Silersen yeniden kurup derlemen gerekir.']],
   build_output: [['Build output', 'Derleme çıktıları'], ['Yesterday’s builds, still warm.', 'Dünkü derlemeler, hâlâ ılık.']],
   pods: [['CocoaPods', 'CocoaPods'], ['pod install brings them back.', 'pod install ile geri gelir.']],
   venv: [['Python environments', 'Python ortamları'], ['Make sure you have a requirements file.', 'requirements dosyan var mı, bir bak.']],

@@ -2,6 +2,23 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.11.1 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.11.1_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Düzeltildi**
+- Açık bir uygulamanın önbelleği çöpe taşınabiliyordu. Artık "önce kapat" deniyor, onaydan sonra açılan uygulama da fark ediliyor
+- Üzerinde çalışılan projelerin `node_modules` ve derleme klasörleri "kendini yeniler" diye sunuluyordu. Son iki haftada değişen projeler artık ayrı bir satırda, işaretsiz duruyor
+- Kopyalarda kalması önerilen dosya bazen İndirilenler'deki oluyordu. Artık önce yerine konmuş olan, sonra adı kopyaya benzemeyen, en son da eski olan seçiliyor
+- "Disk ... sonra dolar" tahmini tek bir temizlik ya da büyük indirme yüzünden şaşıyordu. Artık son dört ayın olağan hızına bakıyor, en az dört tarama ve bir hafta istiyor
+- Doluluk uyarısı yalnızca ana diske bakıyordu. Artık taradığın diğer diskler için de geliyor
+- Kendi kendine tarama, son taranan yeri değil son bakılan yeri tarıyordu
+- Weight History, aynı ada ya da harfe takılan iki diski karıştırabiliyordu. Bu sürümden önceki kayıtlarda disk bilgisi yok, onlar ayrılamıyor
+
+**Henüz denenmedi**
+- Önbellek koruması testte sahte bir uygulamayla denendi, Chrome ya da Slack ile değil
+- 0.11.0'daki liste hâlâ geçerli
+
 ## 0.11.0 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.11.0_aarch64.dmg` (Apple Silicon, imzasız)

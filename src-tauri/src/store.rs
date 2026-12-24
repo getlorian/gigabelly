@@ -76,6 +76,8 @@ pub struct Saved {
     pub keep: Vec<Keep>,
     /// The user was notified of a full disk and usage has not dropped since.
     pub alerted: bool,
+    /// The same for other disks, by `Disk::id`.
+    pub alerted_disks: Vec<String>,
     /// The "hands off" list could not be read. Nothing is removed until the user has
     /// acknowledged this.
     pub keep_lost: bool,
@@ -121,6 +123,7 @@ fn salvage(json: &[u8]) -> Option<Saved> {
         cleaned: part(&v, "cleaned").unwrap_or_default(),
         last_open: part(&v, "last_open").unwrap_or_default(),
         alerted: part(&v, "alerted").unwrap_or_default(),
+        alerted_disks: part(&v, "alerted_disks").unwrap_or_default(),
         keep_lost: part(&v, "keep_lost").unwrap_or_default(),
         asked: part(&v, "asked").unwrap_or_default(),
         only: part(&v, "only").unwrap_or_default(),

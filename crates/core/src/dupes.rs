@@ -18,7 +18,7 @@ const EDGE: u64 = 16 * 1024;
 pub struct CloneGroup {
     /// Exact length in bytes of each copy. For similar photos, of the first one.
     pub size: u64,
-    /// Duplicates: oldest first, so the first is most likely the original.
+    /// Duplicates: the one to keep first, see `rank`.
     /// Similar photos: highest resolution first.
     pub files: Vec<NodeId>,
     /// Bytes freed by removing all copies but one.
@@ -85,7 +85,7 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
             .into_iter()
             .filter_map(|mut g| {
                 let size = g[0].len;
-                g.sort_by_key(|c| (tree.node(c.id).mtime, c.id));
+                g.sort_by_cached_key(|c| (rank(&tree.path(c.id)), tree.node(c.id).mtime, c.id));
                 // APFS copy-on-write clones share their blocks. Removing one frees
                 // nothing, so clones count as a single copy.
                 let mut stored: Vec<Option<u64>> = g.iter().map(|c| clone_id(&tree.path(c.id))).collect();
@@ -102,6 +102,20 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
         out.sort_by_key(|g| std::cmp::Reverse(g.waste));
         if p.cancel.load(Relaxed) { vec![] } else { out }
     })
+}
+
+/// How little a copy looks like the one to keep. Copying a file often keeps its date, so
+/// the date decides only between equals.
+fn rank(path: &Path) -> u8 {
+    let name = path.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+    // "a (1)", "a copy", "a copy 2", "a - copy", "a kopyası"
+    let base = name.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end();
+    let numbered = name.strip_suffix(')').and_then(|n| n.rsplit_once(" (")).is_some_and(|(_, n)| (1..3).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()));
+    let copy = numbered || name.starts_with("copy of ") || [" copy", " kopya", " kopyası"].iter().any(|e| base.ends_with(e));
+    let folder = path.parent().map(|p| p.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let within = |names: &[&str]| folder.split(['/', '\\']).any(|f| names.contains(&f));
+    let place = if within(&["downloads", "tmp", "temp", "caches", "cache"]) { 2 } else { u8::from(within(&["desktop"])) };
+    place * 2 + u8::from(copy)
 }
 
 /// Splits every group by a new key, dropping singletons and unreadable files.
@@ -194,4 +208,18 @@ fn clone_id(path: &Path) -> Option<u64> {
 #[cfg(not(target_os = "macos"))]
 fn clone_id(_: &Path) -> Option<u64> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn keeps_the_filed_copy() {
+        let mut all = ["/h/Downloads/a (1).mov", "/h/Downloads/a.mov", "/h/Desktop/a.mov", "/h/Movies/a copy 2.mov", "/h/Movies/a.mov"];
+        all.sort_by_key(|p| rank(Path::new(p)));
+        assert_eq!(all, ["/h/Movies/a.mov", "/h/Movies/a copy 2.mov", "/h/Desktop/a.mov", "/h/Downloads/a.mov", "/h/Downloads/a (1).mov"]);
+        for (name, copy) in [("trip (2019)", 0), ("trip (2)", 1), ("tez kopyası", 1), ("Copy of x", 1), ("photocopy", 0), ("IMG 2", 0)] {
+            assert_eq!(rank(Path::new(&format!("/h/{name}.zip"))), copy, "{name}");
+        }
+    }
 }

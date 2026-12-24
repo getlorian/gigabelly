@@ -96,6 +96,14 @@ impl Places {
     pub fn load(&self, id: u64) -> Option<Tree> {
         cache::load(&self.file(id)).filter(|t| t.scanned_at == id)
     }
+    /// The place that was scanned last, no matter which one is on screen.
+    pub fn latest(&self) -> Option<&Place> {
+        self.list.iter().max_by_key(|p| p.id)
+    }
+    /// Whether something on this disk has been scanned.
+    pub fn knows(&self, d: &Disk) -> bool {
+        self.list.iter().any(|p| p.disk == d.name && p.capacity == d.total)
+    }
     /// Marks a scan as the most recently used one.
     pub fn touch(&mut self, id: u64) {
         if let Some(i) = self.list.iter().position(|p| p.id == id) {
@@ -143,6 +151,7 @@ mod tests {
         p.touch(12);
         let again = Places::open(data.path());
         assert_eq!(again.last(&[]).unwrap().scanned_at, 12);
+        assert_eq!(again.latest().unwrap().id, 16);
         assert!(again.next_id() > 16);
     }
 
@@ -156,6 +165,7 @@ mod tests {
         p.save(&scan(d.path(), 5), std::slice::from_ref(&a)).unwrap();
         assert!(p.list()[0].online(std::slice::from_ref(&a)) && !p.list()[0].online(std::slice::from_ref(&b)));
         assert!(p.last(std::slice::from_ref(&b)).is_none());
+        assert!(p.knows(&a) && !p.knows(&b));
         p.save(&scan(d.path(), 6), &[b]).unwrap();
         assert_eq!(p.list().len(), 2);
     }

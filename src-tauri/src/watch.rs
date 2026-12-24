@@ -28,6 +28,9 @@ pub struct Texts {
     percent: String,
     full_title: String,
     full_body: String,
+    /// For disks other than the main one. `{n}` is the name.
+    full_other: String,
+    full_other_body: String,
     grew_title: String,
     grew_body: String,
     /// `{v}` is the version number.
@@ -44,6 +47,8 @@ impl Default for Texts {
             percent: s("{p}%"),
             full_title: s("Your disk is {p}% full"),
             full_body: s("{a} is still free."),
+            full_other: s("{n} is {p}% full"),
+            full_other_body: s("{a} is still free."),
             grew_title: s("Belly has grown"),
             grew_body: s("{a} more than at the previous scan."),
             update_title: s("GigaBelly {v} is out"),
@@ -187,27 +192,53 @@ fn crossed(percent: u64, line: u8, alerted: bool) -> (bool, bool) {
 /// `speak` is false during startup, before the UI has sent the language strings.
 fn look_at_disk(app: &AppHandle, speak: bool) {
     let b = app.state::<Arc<Belly>>();
-    let Some(d) = disks::list().into_iter().next() else { return };
-    let percent = (u128::from(d.used) * 100 / u128::from(d.total.max(1))) as u64;
+    let all = disks::list();
+    let Some((main, others)) = all.split_first() else { return };
+    let percent = |d: &disks::Disk| (u128::from(d.used) * 100 / u128::from(d.total.max(1))) as u64;
     let t = b.texts.lock().unwrap().clone();
-    let (tell, line) = {
-        let mut s = b.store.lock().unwrap();
-        let line = s.data.settings.alert;
-        let (tell, alerted) = crossed(percent, line, s.data.alerted);
-        if speak && alerted != s.data.alerted {
-            s.data.alerted = alerted;
-            let _ = s.save();
-        }
-        (tell && speak, line)
-    };
+    let line = b.store.lock().unwrap().data.settings.alert;
     if let Some(tray) = app.tray_by_id(TRAY) {
         // Show the percentage only above the threshold.
-        let full = line > 0 && percent >= u64::from(line);
-        let _ = tray.set_title(full.then(|| fill(&t.percent, percent, 0)));
-        let _ = tray.set_tooltip(Some(fill(&t.free, percent, d.free)));
+        let full = line > 0 && percent(main) >= u64::from(line);
+        let _ = tray.set_title(full.then(|| fill(&t.percent, percent(main), 0)));
+        let _ = tray.set_tooltip(Some(fill(&t.free, percent(main), main.free)));
     }
-    if tell {
-        notify(app, fill(&t.full_title, percent, d.free), fill(&t.full_body, percent, d.free));
+    if !speak {
+        return;
+    }
+    // Other disks count once the user has scanned something on them. Backup disks fill
+    // up by design.
+    let known: Vec<_> = {
+        let places = b.places.lock().unwrap();
+        others.iter().filter(|d| places.knows(d)).collect()
+    };
+    let mut tell = vec![];
+    {
+        let mut s = b.store.lock().unwrap();
+        let before = (s.data.alerted, s.data.alerted_disks.clone());
+        let (now, alerted) = crossed(percent(main), line, s.data.alerted);
+        s.data.alerted = alerted;
+        if now {
+            tell.push((main, t.full_title.clone()));
+        }
+        for d in known {
+            let id = d.id();
+            let (now, alerted) = crossed(percent(d), line, s.data.alerted_disks.contains(&id));
+            s.data.alerted_disks.retain(|x| *x != id);
+            if alerted {
+                s.data.alerted_disks.push(id);
+            }
+            if now {
+                tell.push((d, t.full_other.replace("{n}", if d.name.is_empty() { &d.mount } else { &d.name })));
+            }
+        }
+        if before != (s.data.alerted, s.data.alerted_disks.clone()) {
+            let _ = s.save();
+        }
+    }
+    for (d, title) in tell {
+        let body = if d.mount == main.mount { &t.full_body } else { &t.full_other_body };
+        notify(app, fill(&title, percent(d), d.free), fill(body, percent(d), d.free));
     }
 }
 
@@ -258,12 +289,15 @@ fn hidden(app: &AppHandle) -> bool {
 fn scan_if_due(app: &AppHandle) {
     let b = app.state::<Arc<Belly>>().inner().clone();
     let every = b.store.lock().unwrap().data.settings.every;
-    // Only rescan the previously chosen folder, and only while the window is hidden.
+    // Only while the window is hidden, and only the place the user scanned last. Looking
+    // at another saved scan does not change it.
     if !hidden(app) || !b.recall() {
         return;
     }
-    let Some((root, last)) = b.scanned() else { return };
-    if !due(every, last, now_secs()) || !b.idle() || !root.is_dir() || power::on_battery() {
+    b.save_scan();
+    let latest = b.places.lock().unwrap().latest().filter(|p| p.online(&disks::list())).map(|p| (p.root.clone(), p.id));
+    let Some((root, last)) = latest else { return };
+    if !due(every, last, now_secs()) || !b.idle() || power::on_battery() {
         return;
     }
     if let Ok(Some(_)) = b.run_scan(root, true, |_| {}) {

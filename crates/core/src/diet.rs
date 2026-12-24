@@ -3,6 +3,7 @@
 
 use crate::dupes::CloneGroup;
 use crate::guard::{in_use, Guard, Refusal, Stamp};
+use crate::running::Running;
 use crate::tree::{NodeId, Tree, ROOT};
 use crate::undo::Moved;
 use serde::Serialize;
@@ -92,9 +93,10 @@ pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGr
         }
     }
 
+    let running = Running::now();
     let mut plan = Plan { token: token(), items: vec![], blocked: vec![], total: 0, files: 0 };
     for id in ids {
-        let check = if spared.contains(&id) { Err(Refusal::LastCopy) } else { guard.check(tree, id) };
+        let check = if spared.contains(&id) { Err(Refusal::LastCopy) } else { idle(guard.check(tree, id), &running) };
         match check {
             Ok(path) => {
                 let n = tree.node(id);
@@ -117,6 +119,11 @@ pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGr
     }
     plan.items.sort_by_key(|i| std::cmp::Reverse(i.size));
     plan
+}
+
+/// Refuses the cache of a running program.
+fn idle(check: Result<PathBuf, Refusal>, running: &Running) -> Result<PathBuf, Refusal> {
+    check.and_then(|p| if running.uses(&p) { Err(Refusal::Running) } else { Ok(p) })
 }
 
 /// An item to remove that does not come from the scanned tree.
@@ -172,6 +179,8 @@ pub fn execute(
 ) -> Outcome {
     let mut out = Outcome::default();
     let mut gone: HashSet<String> = HashSet::new();
+    // Read again: a program may have been opened while the plan was on screen.
+    let running = Running::now();
     for (i, item) in plan.items.iter().enumerate() {
         // App data is not a leftover while its app remains.
         if item.after.as_ref().is_some_and(|a| !gone.contains(a)) {
@@ -181,7 +190,7 @@ pub fn execute(
         }
         let check = match (&item.stamp, item.id, tree.as_deref()) {
             (Some(s), _, _) => guard.check_path(Path::new(&item.path), s).map(|_| PathBuf::from(&item.path)),
-            (None, Some(id), Some(t)) => guard.check(t, id),
+            (None, Some(id), Some(t)) => idle(guard.check(t, id), &running),
             _ => Err(Refusal::Gone),
         };
         match check.and_then(|p| Ok((Stamp::of(&p).map_err(|_| Refusal::Gone)?, p))) {

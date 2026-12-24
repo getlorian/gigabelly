@@ -73,6 +73,7 @@ The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svel
 10. If an app cannot be removed, its data is not touched either. On Windows only the program's own registered uninstaller removes it. Its folder never goes to the trash, and what it left in `AppData` is offered only after its registry entry is gone, never preselected (`programs.rs`).
 11. Items in iCloud, Dropbox, OneDrive and Google Drive are pointed out in the confirmation, because they disappear from other devices too.
 12. If the "Hands off" list cannot be read, it is restored from its backup. If that fails too, nothing is removed until the user has reviewed the list.
+13. The cache of a running program is not removed. Build files of a project changed in the last two weeks are never offered as safe.
 
 ## Data stored on this computer
 

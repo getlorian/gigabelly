@@ -11,6 +11,18 @@ pub struct Disk {
     pub removable: bool,
 }
 
+fn system() -> String {
+    if cfg!(windows) { std::env::var("SystemDrive").unwrap_or("C:".into()) + "\\" } else { "/".into() }
+}
+
+impl Disk {
+    /// Recognizes the disk when it is connected again. Empty for the system disk. Mount
+    /// points and drive letters are reused by other disks, so they are not part of it.
+    pub fn id(&self) -> String {
+        if self.mount == system() { String::new() } else { format!("{}|{}", self.name, self.total) }
+    }
+}
+
 pub fn list() -> Vec<Disk> {
     let mut out: Vec<Disk> = Vec::new();
     let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return out };
@@ -41,7 +53,7 @@ pub fn list() -> Vec<Disk> {
             removable: d.is_removable(),
         });
     }
-    let system = if cfg!(windows) { std::env::var("SystemDrive").unwrap_or("C:".into()) + "\\" } else { "/".into() };
+    let system = system();
     out.sort_by_key(|d| (d.mount != system, d.mount.clone()));
     out
 }
