@@ -143,6 +143,7 @@ export const api = {
   executePlan: (token: string, onTick: (t: [number, number]) => void) => call<Outcome>('execute_plan', { token }, onTick),
   reveal: (id: number) => call<void>('reveal', { id }),
   toiletSize: () => call<number | null>('toilet_size'),
+  toiletMixed: () => call<boolean>('toilet_mixed'),
   toiletOpen: () => call<void>('toilet_open'),
   toiletFlush: () => call<void>('toilet_flush'),
   history: () => call<Weigh>('weight_history'),

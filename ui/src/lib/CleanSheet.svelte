@@ -1,9 +1,6 @@
 <script lang="ts">
   /** The cleanup sheet: choose (suggestions or app parts), confirm, done. */
-  import { untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { SvelteSet } from 'svelte/reactivity';
-  import type { Suggestion } from './api';
   import AppPick from './AppPick.svelte';
   import CountUp from './CountUp.svelte';
   import Dots from './Dots.svelte';
@@ -12,23 +9,22 @@
   import MoveAway from './MoveAway.svelte';
   import Pile from './Pile.svelte';
   import Room from './Room.svelte';
-  import RuleRow from './RuleRow.svelte';
   import Uninstall from './Uninstall.svelte';
   import { bytes, count, shortPath } from './format';
   import { failure, refusal, t, tj } from './i18n';
   import { expand, numberMs, push } from './motion';
   import { bait } from './whims.svelte';
-  import { app, closePlan, executePlan, go, openPlan, undo } from './state.svelte';
+  import { app, closePlan, executePlan, go, undo } from './state.svelte';
 
-  const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? (app.leaving.parts[0]?.what === 'program' ? 'uninstall' : 'app') : app.room ? 'room' : 'review');
+  const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? (app.leaving.parts[0]?.what === 'program' ? 'uninstall' : 'app') : 'room');
   /** Items whose removal also removes them from other devices through a sync service. */
   const synced = $derived(app.plan?.items.filter((i) => i.cloud) ?? []);
   const services = $derived([...new Set(synced.map((i) => i.cloud!))].join(', '));
   // Synced items sort first, then changed items.
   const rank = (i: { cloud: string | null; changed: boolean }) => (i.cloud ? 0 : i.changed ? 1 : 2);
-  const order = { uninstall: -1, review: 0, room: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
+  const order = { uninstall: -1, room: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
   /** The confirmation was reached from a list and leads back to it. */
-  const listed = $derived(!!app.review || !!app.leaving || !!app.room);
+  const listed = $derived(!!app.leaving || !!app.room);
   let last = 0;
   let from = $state(1);
   $effect.pre(() => {
@@ -36,14 +32,6 @@
     last = order[step];
   });
 
-  // Items the user unticked. Preserved when going back from the confirmation.
-  const keep = new SvelteSet<number>();
-  $effect(() => {
-    if (!app.review) untrack(() => keep.clear());
-  });
-  const sizeOf = (s: Suggestion) => (s.items.every((i) => keep.has(i)) ? 0 : s.size - s.details.reduce((a, d) => a + (keep.has(d.id) ? d.size : 0), 0));
-  const total = $derived((app.review ?? []).reduce((a, s) => a + sizeOf(s), 0));
-  const set = (ids: number[], on: boolean) => ids.forEach((i) => (on ? keep.delete(i) : keep.add(i)));
   let showFailed = $state(false);
   let undoing = $state(false);
   async function back() {
@@ -73,27 +61,16 @@
 
   function close() {
     if (app.progress || undoing || leaving) return;
-    app.review = app.leaving = app.room = null;
+    app.leaving = app.room = null;
     showFailed = false;
     closePlan();
   }
 </script>
 
-<Modal open={!!app.review || !!app.leaving || !!app.room || !!app.plan || app.planning || !!app.restored} label={t('review_title')} onclose={close}>
+<Modal open={!!app.leaving || !!app.room || !!app.plan || app.planning || !!app.restored} label={t('review_title')} onclose={close}>
   {#key step}
     <div in:push={{ x: from }}>
-      {#if step === 'review'}
-        <h1>{t('review_title')}</h1>
-        <p class="muted">{t('review_note')}</p>
-        <div class="list">
-          {#each app.review ?? [] as s (s.rule)}<RuleRow {s} has={(id) => !keep.has(id)} {set} />{/each}
-        </div>
-        <div class="end">
-          <span class="num grow muted">{t('review_sum', { a: bytes(total) })}</span>
-          <button class="btn" onclick={close}>{t('cancel')}</button>
-          <button class="btn main" disabled={!total} onclick={() => openPlan((app.review ?? []).flatMap((s) => s.items).filter((i) => !keep.has(i)))}>{t('review_next')}</button>
-        </div>
-      {:else if step === 'room' && app.room}
+      {#if step === 'room' && app.room}
         <Room room={app.room} onclose={close} />
       {:else if step === 'app' && app.leaving}
         <AppPick it={app.leaving} onclose={close} />
@@ -121,7 +98,7 @@
             {/if}
           {:else}<h1>{t('plan_none')}</h1>{/if}
         </div>
-        {#if p.items.length && (!(app.review || app.room) || synced.length || p.items.some((i) => i.changed))}
+        {#if p.items.length && (!app.room || synced.length || p.items.some((i) => i.changed))}
           <ul class="paths">
             {#each [...p.items].sort((a, b) => rank(a) - rank(b)).slice(0, 200) as i (i.path)}<li><span class="cut" title={i.path}>{shortPath(i.path)}{#if i.cloud || i.changed}<small>{[i.cloud, i.changed && t('plan_changed')].filter(Boolean).join(', ')}</small>{/if}</span><span class="num muted">{bytes(i.size)}</span></li>{/each}
             {#if p.items.length > 200}<li class="muted">+{count(p.items.length - 200)}</li>{/if}
@@ -185,8 +162,6 @@
 </Modal>
 
 <style>
-  .list { margin: 18px -28px 0; padding: 0 28px; max-height: min(400px, 48vh); overflow: auto; }
-  .end { display: flex; align-items: center; gap: 8px; padding-top: 20px; }
   .center { text-align: center; display: grid; gap: 6px; justify-items: center; }
   .stackd { display: grid; gap: 8px; margin-top: 24px; }
   .pair { display: flex; gap: 8px; }

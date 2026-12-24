@@ -77,52 +77,73 @@ pub fn move_to_trash(_: &Path) -> io::Result<Option<PathBuf>> {
 /// Bytes in the trash, or `None` if it holds something but the OS denies access.
 #[cfg(not(windows))]
 pub fn trash_size() -> Option<u64> {
+    if trash_count() == Some(0) {
+        return Some(0);
+    }
+    // Reading the first one needs Full Disk Access, so the others cannot cause a
+    // permission prompt afterwards.
+    let all = folders()?;
+    std::fs::read_dir(&all[0]).ok()?;
+    let mut sizes = all.into_iter().map(|d| crate::scan(&crate::ScanOptions::new(d, crate::Appetite::Nibble), &Default::default()).ok().map(|t| t.node(0).size));
+    let first = sizes.next()??;
+    Some(first + sizes.flatten().sum::<u64>())
+}
+
+/// Number of items in the trash, or `None` if it cannot be told.
+#[cfg(not(windows))]
+pub fn trash_count() -> Option<u64> {
+    folders()?.iter().map(|d| entries(d)).sum()
+}
+
+/// The trash folders of this user. The one in the home folder comes first.
+#[cfg(not(windows))]
+fn folders() -> Option<Vec<PathBuf>> {
     let home = crate::guard::home()?;
-    let dir = home.join(".Trash");
     #[allow(unused_mut)]
-    let mut others: Vec<PathBuf> = vec![];
+    let mut all = vec![home.join(".Trash")];
     #[cfg(target_os = "macos")]
     {
         // Finder shows the trash of iCloud Drive and of other disks as part of the same one.
-        others.push(home.join("Library/Mobile Documents/com~apple~CloudDocs/.Trash"));
+        all.push(home.join("Library/Mobile Documents/com~apple~CloudDocs/.Trash"));
         // SAFETY: getuid has no preconditions and cannot fail.
         let user = unsafe { libc::getuid() }.to_string();
-        others.extend(crate::disks::list().iter().filter(|d| d.mount != "/").map(|d| Path::new(&d.mount).join(".Trashes").join(&user)));
+        all.extend(crate::disks::list().iter().filter(|d| d.mount != "/").map(|d| Path::new(&d.mount).join(".Trashes").join(&user)));
     }
-    if is_empty(&dir) && others.iter().all(|d| is_empty(d)) {
-        return Some(0);
-    }
-    // Reading this one needs Full Disk Access, so the others cannot cause a permission
-    // prompt afterwards.
-    std::fs::read_dir(&dir).ok()?;
-    let size = |dir: PathBuf| crate::scan(&crate::ScanOptions::new(dir, crate::Appetite::Nibble), &Default::default()).ok().map(|t| t.node(0).size);
-    let total = size(dir)?;
-    Some(total + others.into_iter().filter_map(size).sum::<u64>())
+    Some(all)
 }
 
-/// Whether a trash folder is certainly empty. Works without permission to read it: APFS
-/// and HFS+ count all entries of a folder as links, plus two for the folder itself.
+/// Counts the items in a trash folder. Works without permission to read it: APFS and
+/// HFS+ count all entries of a folder as links, plus two for the folder itself.
 #[cfg(not(windows))]
-fn is_empty(dir: &Path) -> bool {
+fn entries(dir: &Path) -> Option<u64> {
     use std::os::unix::fs::MetadataExt;
     match std::fs::symlink_metadata(dir) {
         Ok(m) => {
             // Written by Finder and not shown to the user.
             let hidden = u64::from(std::fs::symlink_metadata(dir.join(".DS_Store")).is_ok());
-            cfg!(target_os = "macos") && m.nlink() == 2 + hidden
+            if cfg!(target_os = "macos") { m.nlink().checked_sub(2 + hidden) } else { None }
         }
-        Err(e) => e.kind() == io::ErrorKind::NotFound,
+        Err(e) => (e.kind() == io::ErrorKind::NotFound).then_some(0),
     }
 }
 
 #[cfg(windows)]
 pub fn trash_size() -> Option<u64> {
+    query().map(|q| q.0)
+}
+#[cfg(windows)]
+pub fn trash_count() -> Option<u64> {
+    query().map(|q| q.1)
+}
+/// Size and number of items in the Recycle Bins of all drives.
+#[cfg(windows)]
+fn query() -> Option<(u64, u64)> {
     use windows_sys::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
     // SAFETY: cbSize is set as the API requires; null path means all drives.
     unsafe {
         let mut info: SHQUERYRBINFO = std::mem::zeroed();
         info.cbSize = std::mem::size_of::<SHQUERYRBINFO>() as u32;
-        (SHQueryRecycleBinW(std::ptr::null(), &mut info) == 0).then_some(info.i64Size as u64)
+        (SHQueryRecycleBinW(std::ptr::null(), &mut info) == 0).then_some((info.i64Size as u64, info.i64NumItems as u64))
     }
 }
 
@@ -164,24 +185,22 @@ pub fn flush() -> io::Result<()> {
 
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
-    use super::is_empty;
+    use super::entries;
     use std::fs;
 
     #[test]
-    fn an_empty_trash_is_recognized_without_reading_it() {
+    fn items_are_counted_without_reading_the_folder() {
         use std::os::unix::fs::PermissionsExt;
         let d = tempfile::tempdir().unwrap();
         let bin = d.path().join("bin");
-        assert!(is_empty(&bin));
+        assert_eq!(entries(&bin), Some(0));
         fs::create_dir(&bin).unwrap();
         fs::write(bin.join(".DS_Store"), "x").unwrap();
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o300)).unwrap();
-        assert!(fs::read_dir(&bin).is_err() && is_empty(&bin));
+        assert!(fs::read_dir(&bin).is_err() && entries(&bin) == Some(0));
         fs::write(bin.join("file"), "x").unwrap();
-        assert!(!is_empty(&bin));
-        fs::remove_file(bin.join("file")).unwrap();
         fs::create_dir(bin.join("folder")).unwrap();
-        assert!(!is_empty(&bin));
+        assert_eq!(entries(&bin), Some(2));
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
     }
 }

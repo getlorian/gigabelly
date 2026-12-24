@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Asks how much space is needed and suggests what to remove for it. */
+  /** The cleanup list: everything that can go, or just enough for a given amount. */
   import { onMount } from 'svelte';
   import Dots from './Dots.svelte';
   import RuleRow from './RuleRow.svelte';
@@ -8,11 +8,13 @@
   import { bytes } from './format';
   import { t } from './i18n';
   import { expand } from './motion';
-  import { app, attempt, gigabyte, go, mainDisk, openPlan, type RoomState } from './state.svelte';
+  import { ALL, app, attempt, gigabyte, go, openPlan, type RoomState } from './state.svelte';
 
   let { room, onclose }: { room: RoomState; onclose: () => void } = $props();
-  const AMOUNTS = [5, 10, 20, 50, 100];
-  let amount = $derived(Math.round(room.bytes / gigabyte()));
+  const AMOUNTS = [5, 10, 20, 50];
+  const all = $derived(room.bytes === ALL);
+  /** In gigabytes, 0 for everything. */
+  const amount = $derived(all ? 0 : Math.round(room.bytes / gigabyte()));
   /** What this app has moved to the trash and what still takes up space there. */
   let waiting = $state(0);
   let asked = 0;
@@ -27,8 +29,7 @@
     room.data = data;
   }
   function want(gb: number) {
-    if (!(gb > 0)) return;
-    room.bytes = Math.min(gb, 100_000) * gigabyte();
+    room.bytes = gb ? gb * gigabyte() : ALL;
     ask();
   }
   onMount(() => {
@@ -39,19 +40,19 @@
   const lists = $derived(room.data ? [...room.data.picked, ...room.data.yours] : []);
   const sizeOf = (s: Suggestion) => {
     const listed = s.details.reduce((a, d) => a + (room.on.has(d.id) ? d.size : 0), 0);
-    // Items beyond the listed details have no own size here. They are chosen together.
-    return s.items.length > s.details.length && s.items.every((i) => room.on.has(i)) ? s.size : listed;
+    // Items beyond the listed details have no own size here and are only chosen together.
+    const rest = s.items.slice(s.details.length).some((i) => room.on.has(i));
+    return listed + (rest ? s.size - s.details.reduce((a, d) => a + d.size, 0) : 0);
   };
   const sum = $derived(lists.reduce((a, s) => a + sizeOf(s), 0));
   const set = (ids: number[], on: boolean) => ids.forEach((i) => (on ? room.on.add(i) : room.on.delete(i)));
-  const missing = $derived(room.bytes - sum);
+  const missing = $derived(all ? 0 : room.bytes - sum);
 </script>
 
-<h1>{t('room_title')}</h1>
-{#if mainDisk()}<p class="muted">{t('room_sub', { a: bytes(mainDisk()!.free) })}</p>{/if}
+<h1>{t('review_title')}</h1>
+<p class="muted">{t('review_note')}</p>
 <div class="amount">
-  <Segmented bind:value={() => amount, want} label={t('room_title')} options={AMOUNTS.map((n) => [n, `${n}`])} />
-  <label><input type="number" min="1" max="100000" value={amount} onchange={(e) => want(e.currentTarget.valueAsNumber)} aria-label={t('room_title')} /> GB</label>
+  <Segmented bind:value={() => amount, want} label={t('room_title')} options={[[0, t('room_all')], ...AMOUNTS.map((n): [number, string] => [n, `${n} GB`])]} />
 </div>
 
 {#if waiting > 1e8}
@@ -63,7 +64,7 @@
 {:else}
   <div class="list" transition:expand>
     {#each room.data.picked as s (s.rule)}<RuleRow {s} has={(id) => room.on.has(id)} {set} />{/each}
-    {#if room.data.size < room.bytes && room.data.yours.length}
+    {#if !all && room.data.size < room.bytes && room.data.yours.length}
       <p class="yours"><b>{t(room.data.picked.length ? 'room_short' : 'room_none')}</b><span class="muted">{t('room_yours')}</span></p>
       {#each room.data.yours as s (s.rule)}<RuleRow {s} has={(id) => room.on.has(id)} {set} />{/each}
     {:else if !lists.length}
@@ -79,9 +80,7 @@
 
 <style>
   h1 + p { margin-top: 4px; }
-  .amount { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
-  .amount input { width: 74px; border: 0; border-radius: 10px; padding: 5px 9px; background: var(--fill); color: var(--text); text-align: right; font: inherit; appearance: textfield; }
-  .amount input::-webkit-inner-spin-button { display: none; }
+  .amount { margin-top: 18px; }
   .tip { margin-top: 16px; padding: 11px 14px; border-radius: 12px; background: var(--fill); font-size: var(--note); }
   .link { border: 0; background: none; padding: 0; color: var(--accent-text); font-size: inherit; }
   .link:hover { text-decoration: underline; }
