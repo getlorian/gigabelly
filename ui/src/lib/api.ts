@@ -19,7 +19,7 @@ export interface Settings {
 }
 export interface Keep { path: string; skip: boolean }
 export interface Boot {
-  saved: { settings: Settings; achievements: Record<string, number>; cleaned: number; last_open: number; keep: Keep[]; keep_lost: boolean };
+  saved: { settings: Settings; achievements: Record<string, number>; tally: Record<string, number>; cleaned: number; last_open: number; keep: Keep[]; keep_lost: boolean };
   disks: Disk[]; os: string; version: string; now: number;
   /** The settings file was damaged and has been recovered. */
   rescued: boolean;
@@ -110,6 +110,8 @@ export const api = {
   disks: () => call<Disk[]>('list_disks'),
   saveSettings: (settings: Settings) => call<void>('save_settings', { settings }),
   unlock: (id: string) => call<boolean>('unlock', { id }),
+  /** Raises stored counters to these values. */
+  tally: (values: Record<string, number>) => call<void>('tally', { values }),
   scan: (target: Target, onTick: (t: Tick) => void) => call<boolean>('scan', { target }, onTick),
   cancel: () => call<void>('cancel'),
   overview: () => call<Overview>('overview'),

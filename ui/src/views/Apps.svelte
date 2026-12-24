@@ -17,7 +17,7 @@
   import { bytes, count, date } from '../lib/format';
   import { t } from '../lib/i18n';
   import { dim, numberMs, pop, rise } from '../lib/motion';
-  import { app, attempt, jokes, onWindows } from '../lib/state.svelte';
+  import { app, attempt, jokes, onWindows, tookApp, unlock } from '../lib/state.svelte';
 
   let list = $state.raw<Apps | null>(null);
   let seen = $state.raw<Glance[]>([]);
@@ -148,8 +148,7 @@
   $effect(() => {
     const [o, l] = [app.outcome, untrack(() => app.leaving)];
     if (o && l?.path) {
-      const eaten = l.parts.some((p) => p.what === 'app' && l.picked.has(p.key)) && !o.failed.some((f) => f.path === l.path);
-      snack = eaten && o.count ? { path: l.path, name: l.name, ...from } : null;
+      snack = tookApp(l, o) ? { path: l.path, name: l.name, ...from } : null;
     } else if (!o && snack && !app.toasts.length) {
       // Waits until no notice covers the mascot. If it is hiding in the grid, the snack reveals it.
       if (app.restored || !jokes()) snack = null;
@@ -203,7 +202,7 @@
           <li animate:flip={{ duration: numberMs() }} transition:pop>
             {#if !c}
               <!-- Nothing here can be removed. Pressing it only exposes the mascot. -->
-              <div class="card fake" role="presentation" onclickcapture={(e) => { e.stopPropagation(); caught(); }}>
+              <div class="card fake" role="presentation" onclickcapture={(e) => { e.stopPropagation(); unlock('impostor'); caught(); }}>
                 <span class={['tile', { hole }]}><span class="him" bind:this={fake}>{#if !hole}<Mascot bubble={false} mood={found ? 'found' : 'posing'} />{/if}</span></span>
                 <span class="cut name">{t(found ? 'fake_found' : 'fake_name')}</span>
                 <span class="num size">{bytes(0)}</span>

@@ -8,7 +8,7 @@
   import { era, t, tj } from '../lib/i18n';
   import { rise } from '../lib/motion';
   import { ledge } from '../lib/season.svelte';
-  import { app, attempt, jokes, selection, unlock } from '../lib/state.svelte';
+  import { app, attempt, jokes, selection } from '../lib/state.svelte';
 
   let years = $state(2);
   let list = $state.raw<Item[] | null>(null);
@@ -19,7 +19,6 @@
     attempt(api.fossils(y)).then((r) => {
       if (y !== years) return;
       list = r ?? [];
-      if (list.some((i) => age(i) >= 10)) unlock('carbon');
     });
   });
   const age = (i: Item) => (Date.now() / 1000 - i.mtime) / 31_557_600;

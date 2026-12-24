@@ -39,7 +39,7 @@
       {const a = $derived(ACHIEVEMENTS[x.id])}
       <button class="toast" {@attach perch} transition:toast|global onoutrostart={(o) => leave(o.currentTarget)} onclick={() => dismiss(x.key)}>
         <svg in:follow|global={0} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" style="fill:var(--pickle)" /><path d="M7 12.5l3.5 3.5L17 9" /></svg>
-        <span in:follow|global={1}><small>{t('award')}</small>{a[lang() === 'tr' ? 1 : 0]}</span>
+        <span in:follow|global={1}><small>{t('award')}</small>{a.name[lang() === 'tr' ? 1 : 0]}</span>
       </button>
     {:else if x.kept}
       {const k = $derived(x.kept)}

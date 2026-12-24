@@ -7,6 +7,7 @@
   import { bytes, count, diskName, shortPath } from './format';
   import { failure, refusal, t, tj } from './i18n';
   import { expand, rise } from './motion';
+  import { checkGoals } from './progress';
   import { app, attempt, complain, moved, selection } from './state.svelte';
 
   let { it, onclose }: { it: { ids: number[]; size: number; running: boolean }; onclose: () => void } = $props();
@@ -29,6 +30,7 @@
       done = await api.executeMove(job!.token, (x) => (tick = x));
       selection.clear();
       app.boot!.saved.cleaned += done.bytes;
+      checkGoals();
       await moved();
     } catch (e) {
       complain(e);

@@ -17,6 +17,7 @@
     attempt(api.suggestions()).then((r) => {
       all = r ?? [];
       if (all.some((s) => s.rule === 'node_modules' && s.size >= 10e9)) unlock('heavy_modules');
+      if (all.filter((s) => s.menu === 'dev').length >= 6) unlock('polyglot');
     });
   });
   let copies = $state(0);

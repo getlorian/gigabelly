@@ -8,7 +8,7 @@
   import { bytes, count, percent, placeName } from '../lib/format';
   import { refusal, t } from '../lib/i18n';
   import { rise } from '../lib/motion';
-  import { app, complain, selection, toggle } from '../lib/state.svelte';
+  import { app, complain, selection, toggle, unlock } from '../lib/state.svelte';
 
   // Search is part of the full list view.
   let view = $state<'simple' | 'full'>('simple');
@@ -29,6 +29,8 @@
         if (mine !== request) return;
         folder = { here: node.item, crumbs: node.crumbs, items: inside.items.filter((i) => i.size > 0), more: inside.more };
         hover = -1;
+        // The first crumb is the scanned folder itself.
+        if (node.crumbs.length > 12) unlock('deep');
       })
       .catch(complain);
   });

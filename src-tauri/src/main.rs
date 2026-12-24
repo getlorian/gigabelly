@@ -73,6 +73,7 @@ fn main() {
             commands::list_disks,
             commands::save_settings,
             commands::unlock,
+            commands::tally,
             commands::scan,
             commands::cancel,
             commands::overview,

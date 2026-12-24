@@ -43,11 +43,11 @@
         unread = looks.unread;
         return;
       }
-      const list = await api.findClones(min, (x) => (tick = x));
+      const size = min;
+      const list = await api.findClones(size, (x) => (tick = x));
       if (stopped) return;
       found = { ...found, clones: list };
-      if (!list.length) unlock('only_child');
-      if (list.reduce((s, a) => s + a.waste, 0) >= 1e9) unlock('clones');
+      if (!list.length && size === 1) unlock('only_child');
     } catch (e) {
       complain(e);
     } finally {

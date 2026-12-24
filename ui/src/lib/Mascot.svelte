@@ -5,6 +5,7 @@
   import { Fling, MIDDLE, type Phase } from './fling';
   import { moodLine, pokeLine, whimLine } from './i18n';
   import { pop } from './motion';
+  import { add } from './progress';
   import { fullness, jokes, poke, settings } from './state.svelte';
   import { boredom, partying, stagePlace, stars, whim } from './whims.svelte';
 
@@ -79,7 +80,10 @@
   function release(e: PointerEvent) {
     if (e.pointerId !== hand) return;
     hand = -1;
-    if (carried) body.drop();
+    if (carried) {
+      body.drop();
+      if (body.phase === 'flying') add('throws');
+    }
     wake();
   }
   function run(ms: number) {
