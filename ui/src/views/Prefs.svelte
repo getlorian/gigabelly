@@ -6,7 +6,7 @@
   import { expand } from '../lib/motion';
   import { shortPath } from '../lib/format';
   import { api } from '../lib/api';
-  import { app, complain, onMac, savePrefs, unkeep } from '../lib/state.svelte';
+  import { acceptKeep, app, complain, onMac, savePrefs, unkeep } from '../lib/state.svelte';
   import { MASCOTS } from '../mascot';
 
   const s = $derived(app.boot!.saved.settings);
@@ -58,6 +58,12 @@
     <div class="keeps">
       <b>{t('p_keep')}</b>
       <p class="muted">{t('p_keep_sub')}</p>
+      {#if app.boot!.saved.keep_lost}
+        <div class="lost" transition:expand>
+          <p>{t('p_keep_lost')}</p>
+          <button class="btn main" onclick={acceptKeep}>{t('p_keep_seen')}</button>
+        </div>
+      {/if}
       {#each app.boot!.saved.keep as k (k.path)}
         <div class="keep" transition:expand>
           <span class="cut grow" title={k.path}>{shortPath(k.path)}{#if k.skip}<span class="muted">, {t('p_keep_skip')}</span>{/if}</span>
@@ -78,5 +84,6 @@
   .keeps { padding: 15px 0; border-bottom: 1px solid var(--line); }
   .keeps b { font-weight: 500; }
   .keep { display: flex; align-items: center; gap: 12px; padding-top: 6px; }
+  .lost { display: grid; gap: 10px; justify-items: start; margin-top: 12px; padding: 14px 16px; border-radius: 14px; background: var(--fill); }
   .foot { margin: 22px 0 6px; max-width: 60ch; }
 </style>

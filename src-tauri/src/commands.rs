@@ -5,7 +5,7 @@ use crate::store::{Keep, Saved, Settings, Store};
 use crate::watch::{self, Texts};
 use belly_core::{
     apps::{self, Apps, Orphan},
-    cache,
+    cache, cloud,
     diet::{self, Outcome, Plan},
     disks::{self, Disk},
     dupes::{self, CloneGroup, DupeProgress},
@@ -42,7 +42,8 @@ pub struct Belly {
     looks: Mutex<Vec<CloneGroup>>,
     apps: Mutex<Option<Apps>>,
     plan: Mutex<Option<Plan>>,
-    undo: Mutex<Option<undo::Batch>>,
+    /// Cleanups that can be taken back, oldest first.
+    undo: Mutex<Vec<undo::Batch>>,
     /// The scan going on, and whether it started by itself.
     scanning: Mutex<Option<(Arc<Progress>, bool)>>,
     hunting: Mutex<Option<Arc<DupeProgress>>>,
@@ -64,7 +65,7 @@ impl Belly {
         Belly {
             guard: Mutex::new(guard_for(&store.data.keep)),
             store: Mutex::new(store),
-            undo: Mutex::new(std::fs::read(dir.join("undo.json")).ok().and_then(|b| serde_json::from_slice(&b).ok())),
+            undo: Mutex::new(std::fs::read(dir.join("undo.json")).map(|b| undo::read(&b)).unwrap_or_default()),
             dir,
             tree: RwLock::default(),
             clones: Mutex::default(),
@@ -115,13 +116,17 @@ impl Belly {
             let _ = history::write_atomic(&b.dir.join("scan.bin"), &data);
         });
     }
-    fn save_undo(&self, batch: Option<undo::Batch>) {
+    fn save_undo(&self, all: &mut Vec<undo::Batch>) {
         let file = self.dir.join("undo.json");
-        match batch.as_ref().filter(|b| !b.items.is_empty()).map(serde_json::to_vec) {
-            Some(Ok(json)) => drop(history::write_atomic(&file, &json)),
+        all.retain(|b| !b.items.is_empty());
+        match serde_json::to_vec(all) {
+            Ok(json) if !all.is_empty() => drop(history::write_atomic(&file, &json)),
             _ => drop(std::fs::remove_file(&file)),
         }
-        *self.undo.lock().unwrap() = batch.filter(|b| !b.items.is_empty());
+    }
+    /// While nobody knows what was on the "hands off" list, nothing is removed.
+    fn list_known(&self) -> Res<()> {
+        if self.store.lock().unwrap().data.keep_lost { Err("keep_lost".into()) } else { Ok(()) }
     }
 
     /// Scan and put the result in place. `None` when cancelled.
@@ -217,6 +222,8 @@ pub struct Boot {
     os: &'static str,
     version: &'static str,
     now: u64,
+    /// The settings were damaged and could be brought back.
+    rescued: bool,
 }
 
 #[tauri::command]
@@ -227,7 +234,9 @@ pub async fn bootstrap(app: App<'_>) -> Res<Boot> {
         let saved = store.data.clone();
         store.data.last_open = now_secs();
         let _ = store.save();
-        Ok(Boot { saved, disks: disks::list(), os: std::env::consts::OS, version: env!("CARGO_PKG_VERSION"), now: now_secs() })
+        // Said once.
+        let rescued = std::mem::take(&mut store.rescued);
+        Ok(Boot { rescued, saved, disks: disks::list(), os: std::env::consts::OS, version: env!("CARGO_PKG_VERSION"), now: now_secs() })
     })
     .await
 }
@@ -635,6 +644,7 @@ pub enum Groups {
 #[tauri::command]
 pub async fn make_plan(app: App<'_>, ids: Vec<NodeId>, groups: Groups, scan: u64) -> Res<Plan> {
     work(&app, move |b| {
+        b.list_known()?;
         b.with_tree(|t| {
             // Numbers from an earlier scan would name other files now.
             if t.scanned_at != scan {
@@ -651,7 +661,8 @@ pub async fn make_plan(app: App<'_>, ids: Vec<NodeId>, groups: Groups, scan: u64
                 belly_core::scan(&o, &Progress::default()).ok().map(|t| (t.node(ROOT).size, t.node(ROOT).files, t.node(ROOT).mtime))
             };
             let old = now_secs().saturating_sub(t.scanned_at) > FRESH;
-            let plan = diet::plan(t, &b.guard(), &ids, groups.as_ref().map(|g| g.as_slice()), old.then_some(&look));
+            let mut plan = diet::plan(t, &b.guard(), &ids, groups.as_ref().map(|g| g.as_slice()), old.then_some(&look));
+            cloud::Places::now().mark(&mut plan);
             *b.plan.lock().unwrap() = Some(plan.clone());
             Ok(plan)
         })
@@ -663,8 +674,8 @@ pub async fn make_plan(app: App<'_>, ids: Vec<NodeId>, groups: Groups, scan: u64
 pub struct Done {
     #[serde(flatten)]
     out: Outcome,
-    /// It can all be taken back.
-    undo: bool,
+    /// The number to take it all back with.
+    undo: Option<u64>,
 }
 
 #[tauri::command]
@@ -681,10 +692,12 @@ pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, 
         drop(slot);
         b.cleaning.store(false, Relaxed);
         let trail = std::mem::take(&mut out.trail);
-        let undo = !trail.is_empty();
-        if undo {
-            b.save_undo(Some(undo::Batch { ts: now_secs(), scan, items: trail }));
-        }
+        let undo = (!trail.is_empty()).then(|| {
+            let mut all = b.undo.lock().unwrap();
+            let ts = undo::push(&mut all, undo::Batch { ts: now_secs(), scan, items: trail });
+            b.save_undo(&mut all);
+            ts
+        });
         if !out.moved.is_empty() {
             b.remember();
         }
@@ -703,32 +716,39 @@ pub struct Undoable {
     bytes: u64,
 }
 
-/// The last cleanup, if any of it is still in the trash.
+/// Cleanups of which anything is still in the trash, newest first.
 #[tauri::command]
-pub async fn undo_info(app: App<'_>) -> Res<Option<Undoable>> {
+pub async fn undo_list(app: App<'_>) -> Res<Vec<Undoable>> {
     work(&app, |b| {
-        let u = b.undo.lock().unwrap().clone();
-        Ok(u.and_then(|u| {
-            let left: Vec<_> = u.items.iter().filter(|m| undo::in_trash(m)).collect();
-            (!left.is_empty()).then(|| Undoable { ts: u.ts, count: left.len(), bytes: left.iter().map(|m| m.size).sum() })
-        }))
+        let all = b.undo.lock().unwrap().clone();
+        Ok(all
+            .iter()
+            .rev()
+            .filter_map(|u| {
+                let left: Vec<_> = u.items.iter().filter(|m| undo::in_trash(m)).collect();
+                (!left.is_empty()).then(|| Undoable { ts: u.ts, count: left.len(), bytes: left.iter().map(|m| m.size).sum() })
+            })
+            .collect())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn undo_last(app: App<'_>) -> Res<undo::Restored> {
-    work_arc(&app, |b| {
+pub async fn undo_batch(app: App<'_>, ts: u64) -> Res<undo::Restored> {
+    work_arc(&app, move |b| {
         // Same order as when cleaning: the tree first.
         let mut slot = b.tree.write().unwrap();
-        let mut batch = b.undo.lock().unwrap().take().ok_or("undo_lost")?;
-        let done = undo::restore(&mut batch);
+        let mut all = b.undo.lock().unwrap();
+        let at = all.iter().position(|u| u.ts == ts).ok_or("undo_lost")?;
+        let (batch, newer) = all[at..].split_first_mut().ok_or("undo_lost")?;
+        let done = undo::restore(batch, newer);
         // Ids of another scan would revive something else.
         if let Some(t) = slot.as_mut().filter(|t| t.scanned_at == batch.scan) {
             done.ids.iter().for_each(|&i| t.restore(i));
         }
         drop(slot);
-        b.save_undo(Some(batch));
+        b.save_undo(&mut all);
+        drop(all);
         if done.count > 0 {
             b.remember();
             let mut s = b.store.lock().unwrap();
@@ -798,6 +818,7 @@ pub async fn app_icon(app: App<'_>, path: PathBuf) -> Res<tauri::ipc::Response> 
 #[tauri::command]
 pub async fn plan_apps(app: App<'_>, keys: Vec<u32>) -> Res<Plan> {
     work(&app, move |b| {
+        b.list_known()?;
         let list = b.apps.lock().unwrap().clone().ok_or("stale_plan")?;
         let parts: Vec<_> = list
             .parts()
@@ -805,7 +826,8 @@ pub async fn plan_apps(app: App<'_>, keys: Vec<u32>) -> Res<Plan> {
             .map(|p| diet::Loose { path: p.path.clone(), size: p.size, files: p.files, stamp: p.stamp.clone(), app: p.app.clone() })
             .collect();
         let tree = b.tree.read().unwrap();
-        let plan = diet::plan_loose(tree.as_ref(), &b.guard(), &parts);
+        let mut plan = diet::plan_loose(tree.as_ref(), &b.guard(), &parts);
+        cloud::Places::now().mark(&mut plan);
         *b.plan.lock().unwrap() = Some(plan.clone());
         Ok(plan)
     })
@@ -843,6 +865,16 @@ pub async fn keep(app: App<'_>, id: NodeId, skip: bool, scan: u64) -> Res<Vec<Ke
 #[tauri::command]
 pub async fn unkeep(app: App<'_>, path: String) -> Res<Vec<Keep>> {
     work(&app, move |b| change_keep(b, |list| list.retain(|k| k.path != path))).await
+}
+/// The user has seen that the list was lost and has put back what matters.
+#[tauri::command]
+pub async fn accept_keep(app: App<'_>) -> Res<()> {
+    work(&app, |b| {
+        let mut s = b.store.lock().unwrap();
+        s.data.keep_lost = false;
+        s.save()
+    })
+    .await
 }
 fn change_keep(b: &Belly, f: impl FnOnce(&mut Vec<Keep>)) -> Res<Vec<Keep>> {
     let mut s = b.store.lock().unwrap();
@@ -956,7 +988,9 @@ pub async fn toilet_open(app: App<'_>) -> Res<()> {
 pub async fn toilet_flush(app: App<'_>) -> Res<()> {
     work(&app, |b| {
         trash::flush().map_err(err)?;
-        b.save_undo(None);
+        let mut all = b.undo.lock().unwrap();
+        all.clear();
+        b.save_undo(&mut all);
         Ok(())
     })
     .await

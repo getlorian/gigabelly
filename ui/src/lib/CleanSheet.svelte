@@ -18,6 +18,11 @@
   import { app, closePlan, executePlan, go, openPlan, undo } from './state.svelte';
 
   const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? 'app' : 'review');
+  /** What would vanish from other devices as well, and whose service does that. */
+  const synced = $derived(app.plan?.items.filter((i) => i.cloud) ?? []);
+  const services = $derived([...new Set(synced.map((i) => i.cloud!))].join(', '));
+  // The ones to look at twice come first.
+  const rank = (i: { cloud: string | null; changed: boolean }) => (i.cloud ? 0 : i.changed ? 1 : 2);
   const order = { review: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
   let last = 0;
   let from = $state(1);
@@ -39,7 +44,7 @@
   async function back() {
     undoing = true;
     showFailed = false;
-    await undo();
+    if (app.outcome?.undo != null) await undo(app.outcome.undo);
     undoing = false;
   }
 
@@ -99,11 +104,17 @@
             <Pile items={p.items} {leaving} />
             <h1><span class="figure num">{bytes(p.total)}</span>{t('plan_ask')}</h1>
             <p class="muted note">{t('plan_note')}</p>
+            {#if synced.length}
+              <div class="cloud" role="note">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18.5Z" /></svg>
+                <div><b>{t('plan_cloud')}</b><p>{p.items.length === 1 ? t('plan_cloud_one', { s: services }) : t('plan_cloud_sub', { n: count(synced.length), s: services })}</p></div>
+              </div>
+            {/if}
           {:else}<h1>{t('plan_none')}</h1>{/if}
         </div>
-        {#if p.items.length && (!app.review || p.items.some((i) => i.changed))}
+        {#if p.items.length && (!app.review || synced.length || p.items.some((i) => i.changed))}
           <ul class="paths">
-            {#each [...p.items.filter((i) => i.changed), ...p.items.filter((i) => !i.changed)].slice(0, 200) as i (i.path)}<li><span class="cut" title={i.path}>{shortPath(i.path)}{#if i.changed}<small>{t('plan_changed')}</small>{/if}</span><span class="num muted">{bytes(i.size)}</span></li>{/each}
+            {#each [...p.items].sort((a, b) => rank(a) - rank(b)).slice(0, 200) as i (i.path)}<li><span class="cut" title={i.path}>{shortPath(i.path)}{#if i.cloud || i.changed}<small>{[i.cloud, i.changed && t('plan_changed')].filter(Boolean).join(', ')}</small>{/if}</span><span class="num muted">{bytes(i.size)}</span></li>{/each}
             {#if p.items.length > 200}<li class="muted">+{count(p.items.length - 200)}</li>{/if}
           </ul>
         {/if}
@@ -113,7 +124,7 @@
         {/if}
         <div class="stackd">
           {#if p.items.length}
-            <button class="btn main big" {@attach bait} onclick={yes} disabled={leaving || !!app.progress}>{app.progress?.[1] ? t('working', { n: app.progress[0], m: p.items.length }) : t('plan_yes')}</button>
+            <button class="btn main big" {@attach bait} onclick={yes} disabled={leaving || !!app.progress}>{app.progress?.[1] ? t('working', { n: app.progress[0], m: p.items.length }) : t(synced.length === p.items.length ? 'plan_cloud_yes' : 'plan_yes')}</button>
           {/if}
           <button class="btn quiet big" onclick={() => (app.review || app.leaving ? closePlan() : close())} disabled={leaving || !!app.progress}>{app.review || app.leaving ? t('m_back') : t('cancel')}</button>
         </div>
@@ -139,7 +150,7 @@
         <div class="stackd">
           <button class="btn main big" onclick={close} disabled={undoing}>{t('ok')}</button>
           <div class="pair">
-            {#if o.undo}<button class="btn big" onclick={back} disabled={undoing}>{t('undo')}</button>{/if}
+            {#if o.undo != null}<button class="btn big" onclick={back} disabled={undoing}>{t('undo')}</button>{/if}
             <button class="btn big" onclick={() => { close(); go('toilet'); }} disabled={undoing}>{tj('flush', 'flush_plain')}</button>
           </div>
         </div>
@@ -178,5 +189,8 @@
   .belly { width: 180px; }
   h1 .figure { display: block; }
   .note { max-width: 40ch; }
+  .cloud { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin-top: 14px; padding: 13px 16px; border-radius: 14px; background: var(--fill); font-size: var(--note); }
+  .cloud b { font-weight: 600; color: var(--bad-text); }
+  .cloud svg { width: 24px; flex: none; fill: none; stroke: var(--bad-text); stroke-width: 1.6; stroke-linejoin: round; }
   .freed { color: var(--good-text); margin-top: 8px; }
 </style>

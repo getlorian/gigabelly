@@ -97,6 +97,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let stop = false;
 let pending: number[] = [];
 let freed = 0;
+/** #past=3 starts with that many cleanups to take back. */
+let past = Array.from({ length: Number(q.get('past') ?? 0) }, (_, i) => ({ ts: Math.round(now - (i + 1) * 1.3 * day), count: 2 + i, bytes: (3.1 + i * 2.7) * G }));
 let trash = 18.4 * G;
 
 export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: unknown) => void): Promise<unknown> {
@@ -107,7 +109,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     throw word.join(':');
   }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep }, disks: [disk], os: 'macos', version: '0.10.7', now } satisfies Boot;
+    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks: [disk], os: 'macos', version: '0.10.8', now, rescued: q.has('rescued') } satisfies Boot;
     case 'list_disks': return [disk];
     case 'unlock': return true;
     case 'cancel': stop = true; return;
@@ -138,15 +140,16 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     case 'find_clones': for (let i = 0; i < 20; i++) { tick({ stage: Math.min(2, i >> 2), done: i * G, total: 20 * G }); await wait(50); } return armies;
     case 'find_looks': for (let i = 0; i < 20; i++) { tick({ stage: 0, done: i * 90, total: 1800 }); await wait(50); } return looks;
     case 'thumb': return picture(a.id as number);
-    case 'undo_info': return pending.length ? { ts: now, count: pending.length, bytes: freed } : null;
-    case 'undo_last': pending = []; await wait(300); return q.has('taken') ? { count: 1, bytes: freed, failed: [{ path: `${H}/Library/Caches/Google`, error: 'undo_taken: x' }] } : { count: 2, bytes: freed, failed: [] };
+    case 'undo_list': return past;
+    case 'accept_keep': return;
+    case 'undo_batch': past = past.filter((u) => u.ts !== a.ts); await wait(300); return q.has('taken') ? { count: 1, bytes: freed, failed: [{ path: `${H}/Library/Caches/Google`, error: 'undo_taken: x' }] } : { count: 2, bytes: freed, failed: [] };
     case 'glance_apps': return apps.apps.map((x) => ({ path: x.parts[0]!.path, name: x.name }));
     case 'app_icon': return badge(a.path as string);
     case 'list_apps': for (let i = 0; a.fresh && i < 10; i++) { tick({ stage: 0, done: i, total: 10 }); await wait(Number(q.get('slow') ?? 50)); } return apps;
     case 'plan_apps': {
       const it = [...apps.apps, ...apps.orphans].flatMap((x) => x.parts).filter((p) => (a.keys as number[]).includes(p.key));
       freed = it.reduce((s, i) => s + i.size, 0);
-      return { token: 'x', items: it.map((p) => ({ id: null, path: p.path, size: p.size, files: p.files, dir: true, kind: 'folder' as Kind, changed: false })), blocked: [], total: freed, files: 9 };
+      return { token: 'x', items: it.map((p) => ({ id: null, path: p.path, size: p.size, files: p.files, dir: true, kind: 'folder' as Kind, changed: false, cloud: null })), blocked: [], total: freed, files: 9 };
     }
     case 'keep': { const i = all().find((x) => x.id === a.id)!; keep.push({ path: `${i.place}/${i.name}`, skip: a.skip as boolean }); return [...keep]; }
     case 'unkeep': keep.splice(keep.findIndex((k) => k.path === a.path), 1); return [...keep];
@@ -156,9 +159,9 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
       pending = a.ids as number[];
       freed = all().filter((x, i, l) => pending.includes(x.id) && l.findIndex((y) => y.id === x.id) === i).reduce((s, i) => s + i.size, 0);
       const it = all().filter((x, i, l) => pending.includes(x.id) && l.findIndex((y) => y.id === x.id) === i);
-      return { token: 'x', items: it.map((i) => ({ id: i.id, path: `${i.place}/${i.name}`, size: i.size, files: i.files, dir: i.dir, kind: i.kind, changed: q.has('age') && i.dir })), blocked: [{ path: `${H}/.ssh`, reason: 'secrets' }], total: it.reduce((s, i) => s + i.size, 0), files: it.reduce((s, i) => s + i.files, 0) };
+      return { token: 'x', items: it.map((i) => ({ id: i.id, path: `${i.place}/${i.name}`, size: i.size, files: i.files, dir: i.dir, kind: i.kind, changed: q.has('age') && i.dir, cloud: q.get('cloud') === 'all' || (q.has('cloud') && i.kind === 'media') ? 'iCloud' : null })), blocked: [{ path: `${H}/.ssh`, reason: 'secrets' }], total: it.reduce((s, i) => s + i.size, 0), files: it.reduce((s, i) => s + i.files, 0) };
     }
-    case 'execute_plan': { await wait(400); return { count: 2, undo: true, moved: pending, bytes: freed, files: 10, failed: [] }; }
+    case 'execute_plan': { await wait(400); const ts = Math.round(Date.now() / 1000); past = [{ ts, count: 2, bytes: freed }, ...past]; return { count: 2, undo: ts, moved: pending, bytes: freed, files: 10, failed: [] }; }
     case 'toilet_size': return trash;
     // #slow=3000 answers late, as Finder does with a full trash.
     case 'toilet_flush': await new Promise((r) => setTimeout(r, Number(q.get('slow') ?? 0))); trash = 0; return;

@@ -2,6 +2,25 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.10.8 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.8_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- **iCloud uyarısı.** Seçilenlerin içinde iCloud, Dropbox, OneDrive ya da Google Drive'da duran bir şey varsa onay ekranı bunun diğer cihazlardan da silineceğini söylüyor. O öğeler listenin başında, yanlarında hizmetin adı yazıyor. iCloud'a bağlı Masaüstü ve Belgeler de buna dahil
+- **Son on temizlik geri alınabiliyor.** Eskiden yalnızca sonuncusu hatırlanıyordu. The Toilet'te "Daha önceki temizlikler" altında tarih ve boyutlarıyla duruyorlar. Bir öğenin klasörü daha sonra çöpe gittiyse önce onun geri alınması isteniyor. Yalnızca Mac'te
+
+**Düzeltildi**
+- Ayar dosyası bozulursa "Dokunulmayacaklar" listesi sessizce boşalıyordu. Artık yedeği tutuluyor ve oradan geri geliyor. O da okunamazsa uygulama bunu söylüyor ve sen listeyi gözden geçirene kadar hiçbir şey silmiyor
+
+**Proje**
+- Açık kaynağa hazırlık: GPL-3.0 lisansı, İngilizce README, katkı ve güvenlik sayfaları, GitHub Sponsors bağlantısı
+
+**Henüz denenmedi**
+- iCloud'a bağlı bir Masaüstü ya da Belgeler klasörü (bu Mac'te kapalı), gerçek Dropbox, OneDrive ve Google Drive klasörleri
+- Yeni ekranlar uygulamanın kullandığı motorda uydurma verilerle denendi, paketin kendi penceresinde değil
+- 0.10.7, 0.10.6 ve 0.10.3'teki listeler hâlâ geçerli
+
 ## 0.10.7 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.10.7_aarch64.dmg` (Apple Silicon, imzasız)

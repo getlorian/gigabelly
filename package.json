@@ -1,6 +1,7 @@
 {
   "name": "gigabelly",
   "private": true,
+  "license": "GPL-3.0-only",
   "scripts": {
     "setup": "npm install && npm --prefix ui install",
     "dev": "tauri dev",

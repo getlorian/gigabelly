@@ -3,6 +3,8 @@ name = "belly-core"
 description = "GigaBelly engine: scanning, treemap, duplicates, cleanup rules and the safety guard."
 version.workspace = true
 edition.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 serde.workspace = true

@@ -157,6 +157,8 @@ export async function boot() {
   const { last_open } = app.boot.saved;
   if (last_open && app.boot.now - last_open > 30 * 86400) unlock('lonely');
   checkDiskAwards();
+  if (app.boot.saved.keep_lost) complain('keep_lost');
+  else if (app.boot.rescued) complain('rescued');
   if (inApp) {
     listen<boolean>('hover', (e) => (app.hover = e.payload && !busy()));
     listen('dropped', () => {
@@ -267,11 +269,11 @@ export async function executePlan() {
 }
 
 let undoing = false;
-/** Puts the last cleanup back where it was. */
-export async function undo() {
+/** Puts a cleanup back where it was. */
+export async function undo(ts: number) {
   if (undoing || app.progress) return;
   undoing = true;
-  const r = await attempt(api.undoLast());
+  const r = await attempt(api.undoBatch(ts));
   undoing = false;
   if (!r) return;
   app.boot!.saved.cleaned = Math.max(0, app.boot!.saved.cleaned - r.bytes);
@@ -304,6 +306,16 @@ export async function unkeep(path: string) {
   if (!list) return;
   app.boot!.saved.keep = list;
   app.rev++;
+}
+
+/** The user has seen that the list was lost. Cleaning works again. */
+export async function acceptKeep() {
+  try {
+    await api.acceptKeep();
+    app.boot!.saved.keep_lost = false;
+  } catch (e) {
+    complain(e);
+  }
 }
 
 let pokes = 0;

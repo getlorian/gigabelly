@@ -218,7 +218,7 @@ fn undo_brings_back_only_the_same_file_and_overwrites_nothing() {
     // It has to survive a restart in between.
     let batch = undo::Batch { ts: 1, scan: t.scanned_at, items: out.trail };
     let mut batch: undo::Batch = serde_json::from_slice(&serde_json::to_vec(&batch).unwrap()).unwrap();
-    let r = undo::restore(&mut batch);
+    let r = undo::restore(&mut batch, &[]);
     r.ids.iter().for_each(|&i| t.restore(i));
     assert_eq!((r.count, r.failed.len()), (3, 3));
     assert!(root.join("back.bin").exists() && root.join("dir/deep.bin").exists() && root.join("lone/x.bin").exists());
@@ -226,6 +226,62 @@ fn undo_brings_back_only_the_same_file_and_overwrites_nothing() {
     assert!(!root.join("swapped.bin").exists() && root.join("bin/swapped.bin").exists());
     assert_eq!(batch.items.len(), 1, "only the one whose place is taken can still come back");
     assert_eq!((t.node(0).size, t.node(0).files), (before.0 / 2, before.1 / 2));
+}
+
+#[test]
+fn several_cleanups_come_back_in_any_sensible_order() {
+    let d = tempfile::tempdir().unwrap();
+    for f in ["a/one.bin", "a/two.bin", "b.bin"] {
+        put(&d.path().join(f), 5000, 1);
+    }
+    let mut t = scan_dir(d.path());
+    let root = t.root_path.clone();
+    let whole = (t.node(0).size, t.node(0).files);
+    let mut all: Vec<undo::Batch> = vec![];
+    for name in ["a/one.bin", "b.bin", "a"] {
+        let id = t.find(&root.join(name)).unwrap();
+        let p = diet::plan(&t, &Guard::new(), &[id], None, None);
+        let out = diet::execute(Some(&mut t), &Guard::new(), &p, bin(&root), |_, _| {});
+        undo::push(&mut all, undo::Batch { ts: 7, scan: t.scanned_at, items: out.trail });
+    }
+    assert_eq!(all.iter().map(|b| b.ts).collect::<Vec<_>>(), [7, 8, 9]);
+    let mut all = undo::read(&serde_json::to_vec(&all).unwrap());
+    let mut back = |all: &mut Vec<undo::Batch>, i: usize| {
+        let newer = all.split_off(i + 1);
+        let r = undo::restore(&mut all[i], &newer);
+        all.extend(newer);
+        r.ids.iter().for_each(|&n| t.restore(n));
+        ((r.count, r.failed.first().map(|f| f.error.clone())), (t.node(0).size, t.node(0).files))
+    };
+    // The folder it was in went later, so that one has to come first.
+    let early = back(&mut all, 0).0;
+    assert!(early.0 == 0 && early.1.unwrap().starts_with("undo_order") && !root.join("a").exists());
+    assert_eq!(back(&mut all, 1).0, (1, None));
+    assert_eq!(back(&mut all, 2).0, (1, None));
+    assert_eq!(back(&mut all, 0), ((1, None), whole));
+    assert!(["a/one.bin", "a/two.bin", "b.bin"].iter().all(|f| root.join(f).exists()));
+
+    // The single cleanup that older versions saved is still understood.
+    let old = undo::Batch { ts: 3, scan: 1, items: vec![] };
+    assert_eq!(undo::read(&serde_json::to_vec(&old).unwrap()).len(), 1);
+    assert!(undo::read(b"{oops").is_empty());
+}
+
+#[test]
+fn only_so_many_cleanups_are_kept() {
+    let d = tempfile::tempdir().unwrap();
+    let mut all = vec![];
+    for i in 0..14u64 {
+        let to = d.path().join(format!("{i}"));
+        put(&to, 10, 1);
+        let m = undo::Moved { from: d.path().join(format!("from{i}")), stamp: guard::Stamp::of(&to).unwrap(), to, size: 10, files: 1, id: None };
+        undo::push(&mut all, undo::Batch { ts: i + 1, scan: 0, items: vec![m] });
+    }
+    assert_eq!((all.len(), all[0].ts), (undo::KEEP, 5));
+    // What is no longer in the trash makes room for the rest.
+    fs::remove_file(d.path().join("9")).unwrap();
+    undo::push(&mut all, undo::Batch { ts: 99, scan: 0, items: vec![] });
+    assert!(all.len() == undo::KEEP && all.iter().all(|b| b.ts != 10));
 }
 
 #[test]
@@ -336,7 +392,7 @@ fn really_moves_to_the_trash() {
     let to = out.trail[0].to.clone();
     assert!(to.exists(), "{to:?}");
     let mut b = undo::Batch { ts: 1, scan: 1, items: out.trail };
-    let r = undo::restore(&mut b);
+    let r = undo::restore(&mut b, &[]);
     assert_eq!((r.count, b.items.len()), (1, 0), "{:?}", r.failed);
     assert_eq!(fs::read_to_string(&f).unwrap(), "You can delete this.");
     assert!(!to.exists());

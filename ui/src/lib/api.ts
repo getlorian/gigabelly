@@ -18,8 +18,10 @@ export interface Settings {
 }
 export interface Keep { path: string; skip: boolean }
 export interface Boot {
-  saved: { settings: Settings; achievements: Record<string, number>; cleaned: number; last_open: number; keep: Keep[] };
+  saved: { settings: Settings; achievements: Record<string, number>; cleaned: number; last_open: number; keep: Keep[]; keep_lost: boolean };
   disks: Disk[]; os: string; version: string; now: number;
+  /** The settings were damaged and could be brought back. */
+  rescued: boolean;
 }
 export interface Item {
   id: number; name: string; place: string; size: number; files: number; mtime: number;
@@ -36,10 +38,12 @@ export interface Suggestion {
 }
 export interface Army { size: number; waste: number; files: Item[] }
 export interface Plan {
-  token: string; items: { id: number | null; path: string; size: number; files: number; dir: boolean; kind: Kind; changed: boolean }[];
+  token: string; items: { id: number | null; path: string; size: number; files: number; dir: boolean; kind: Kind; changed: boolean; cloud: string | null }[];
   blocked: { path: string; reason: Refusal }[]; total: number; files: number;
 }
-export interface Outcome { count: number; undo: boolean; moved: number[]; bytes: number; files: number; failed: { path: string; error: string }[] }
+export interface Outcome { count: number; undo: number | null; moved: number[]; bytes: number; files: number; failed: { path: string; error: string }[] }
+/** A cleanup that can still be taken back. `ts` is its time and its number. */
+export interface Undoable { ts: number; count: number; bytes: number }
 export interface Restored { count: number; bytes: number; failed: { path: string; error: string }[] }
 export type Groups = 'none' | 'clones' | 'looks';
 export interface Query { text: string; kind: Kind | null; min_mb: number; days: number }
@@ -93,8 +97,8 @@ export const api = {
   thumb: (id: number) => call<ArrayBuffer>('thumb', { id }),
   preview: (id: number) => call<void>('preview', { id }),
   makePlan: (ids: number[], groups: Groups, scan: number) => call<Plan>('make_plan', { ids, groups, scan }),
-  undoInfo: () => call<{ ts: number; count: number; bytes: number } | null>('undo_info'),
-  undoLast: () => call<Restored>('undo_last'),
+  undoList: () => call<Undoable[]>('undo_list'),
+  undoBatch: (ts: number) => call<Restored>('undo_batch', { ts }),
   glanceApps: () => call<Glance[]>('glance_apps'),
   appIcon: (path: string) => call<ArrayBuffer>('app_icon', { path }),
   listApps: (fresh: boolean, onTick: (t: HuntTick) => void) => call<Apps>('list_apps', { fresh }, onTick),
@@ -102,6 +106,7 @@ export const api = {
   revealPart: (key: number) => call<void>('reveal_part', { key }),
   keep: (id: number, skip: boolean, scan: number) => call<Keep[]>('keep', { id, skip, scan }),
   unkeep: (path: string) => call<Keep[]>('unkeep', { path }),
+  acceptKeep: () => call<void>('accept_keep'),
   localSnapshots: () => call<number>('local_snapshots'),
   setTexts: (texts: Record<string, string>) => call<void>('set_texts', { texts }),
   setWatch: (on: boolean) => call<void>('set_watch', { on }),
