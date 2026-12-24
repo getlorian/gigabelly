@@ -126,6 +126,34 @@ const TROUBLES = {
     say: ['I need a home first.', 'Önce bana bir ev lazım.'], plain: ['Move GigaBelly to Applications first', 'Önce GigaBelly’yi Uygulamalar’a taşı'],
     help: ['Drag it into the Applications folder, open it from there and switch this on again.', 'Uygulamalar klasörüne sürükle, oradan aç, sonra bunu yeniden aç.'],
   },
+  erase_kept: {
+    say: ['You told me: hands off.', 'Dokunma demiştin.'], plain: ['On your “Hands off” list', '“Dokunulmayacaklar” listende'], fix: 'keep',
+    help: ['It is still in the trash and can be put back.', 'Hâlâ çöpte, geri alabilirsin.'],
+  },
+  erase_place: {
+    say: ['That is not my toilet.', 'Orası benim tuvaletim değil.'], plain: ['Not in a trash folder', 'Çöp klasöründe değil'],
+    help: ['It was left alone to be safe.', 'Ne olur ne olmaz diye dokunulmadı.'],
+  },
+  copy_away: {
+    say: ['I can’t see the other one from here.', 'Ötekini buradan göremiyorum.'], plain: ['Its copy on the other disk cannot be checked', 'Öteki diskteki kopyası doğrulanamıyor'],
+    help: ['Connect that disk, then try again. This may be the only copy left.', 'O diski takıp yeniden dene. Bu, kalan son kopya olabilir.'],
+  },
+  move_changed: {
+    say: ['It moved while I was carrying it.', 'Taşırken kıpırdadı.'], plain: ['It changed during the move', 'Taşınırken değişti'],
+    help: ['The original is where it was. Close the app that uses it, then try again.', 'Aslı yerinde duruyor. Kullanan uygulamayı kapatıp yeniden dene.'],
+  },
+  move_differs: {
+    say: ['The copy came out wrong.', 'Kopya aslına benzemedi.'], plain: ['The copy does not match the original', 'Kopya aslıyla aynı değil'],
+    help: ['The original is where it was. That disk may be failing.', 'Aslı yerinde duruyor. O disk bozuluyor olabilir.'],
+  },
+  move_stayed: {
+    say: ['Now there are two of them.', 'Şimdi iki tane oldu.'], plain: ['Copied, but the original could not be removed', 'Kopyalandı ama aslı kaldırılamadı'],
+    help: ['The copy is complete and the original is where it was.', 'Kopya tamam, aslı da yerinde duruyor.'],
+  },
+  move_crashed: {
+    say: ['I dropped the box.', 'Koliyi düşürdüm.'], plain: ['The move stopped early', 'Taşıma yarıda kaldı'],
+    help: ['Nothing is lost. What was not finished is still at its old place.', 'Kaybolan bir şey yok. Bitmeyenler eski yerinde duruyor.'],
+  },
   stale_plan: {
     say: ['Wait, the menu has changed.', 'Dur, menü değişti.'], plain: ['The list has changed', 'Liste değişti'],
     help: ['Nothing was removed. Please choose and confirm again.', 'Hiçbir şey kaldırılmadı. Yeniden seçip onaylaman gerekiyor.'],

@@ -45,6 +45,8 @@ Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>G
 | **Dev Calories** | For developers: `node_modules`, build output, package caches |
 | **Weight History** | What grew since last time |
 
+Need 20 GB right now? Say so, and Belly makes a list. Want to keep it, just not here? Belly moves it to another disk.
+
 Rather have plain names and no jokes? Both can be changed in the settings. Belly will try to understand.
 
 ## Your files are safe with him

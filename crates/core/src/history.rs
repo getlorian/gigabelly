@@ -68,19 +68,66 @@ impl Snapshot {
     }
 }
 
-/// Compares only folders present in both snapshots. A missing folder may only
-/// have dropped out of the stored largest folders.
+/// Changes too small to mention.
+const SMALL: u64 = 10_000_000;
+
+/// Where the difference comes from. Folders are named as precisely as possible, and no
+/// change is listed twice: not for a folder and again for the one around it.
 pub fn diff(old: &Snapshot, new: &Snapshot) -> Vec<Change> {
-    let before: HashMap<_, _> = old.folders.iter().map(|(p, s)| (p, *s)).collect();
-    let mut v: Vec<Change> = new
-        .folders
-        .iter()
-        .filter_map(|(p, after)| before.get(p).map(|b| Change { path: p.clone(), before: *b, after: *after }))
-        .filter(|c| c.before != c.after)
-        .collect();
-    v.sort_by_key(|c| std::cmp::Reverse(c.after.abs_diff(c.before)));
-    v.truncate(30);
-    v
+    let sizes = |s: &Snapshot| -> HashMap<String, u64> { s.folders.iter().cloned().collect() };
+    let (before, after) = (sizes(old), sizes(new));
+    // Only the largest folders are stored. One that is missing from a full list may have
+    // been anything up to the smallest one in it.
+    let floor = |s: &Snapshot| if s.folders.len() < FOLDERS { 0 } else { s.folders.iter().map(|f| f.1).min().unwrap_or(0) };
+    let (low_old, low_new) = (floor(old), floor(new));
+    let change = |p: &str| {
+        let (b, a) = (before.get(p).copied(), after.get(p).copied());
+        let (b, a) = (b.unwrap_or(low_old.min(a.unwrap_or(0))), a.unwrap_or(low_new.min(b.unwrap_or(0))));
+        Change { path: p.to_string(), before: b, after: a }
+    };
+    let mut inside: HashMap<String, Vec<String>> = HashMap::new();
+    let mut top = vec![];
+    let all: std::collections::BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+    for p in &all {
+        let parent = p.rfind(['/', '\\']).map(|i| p[..i].to_string()).filter(|d| before.contains_key(d) || after.contains_key(d));
+        match parent {
+            Some(d) => inside.entry(d).or_default().push(p.to_string()),
+            None => top.push(p.to_string()),
+        }
+    }
+    let mut out = vec![];
+    while let Some(p) = top.pop() {
+        let c = change(&p);
+        let own = c.after.abs_diff(c.before);
+        let kids = inside.get(&p).cloned().unwrap_or_default();
+        let explained: u64 = kids.iter().map(|k| change(k)).map(|k| k.after.abs_diff(k.before)).sum();
+        if explained >= SMALL && explained >= own / 4 * 3 {
+            top.extend(kids);
+        } else if own >= SMALL {
+            out.push(c);
+        }
+    }
+    out.sort_by(|a, b| b.after.abs_diff(b.before).cmp(&a.after.abs_diff(a.before)).then_with(|| a.path.cmp(&b.path)));
+    out.truncate(30);
+    out
+}
+
+/// A short name for a folder, for messages: the app for a folder in the app data, else
+/// the folder itself.
+pub fn short_name(path: &str) -> String {
+    const APP_DATA: &[&str] = &["Containers", "Group Containers", "Caches", "Application Support", "Local", "Roaming"];
+    let parts: Vec<&str> = path.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    let app = parts.windows(3).find(|w| matches!(w[0], "Library" | "AppData") && APP_DATA.contains(&w[1])).map(|w| w[2]);
+    let name = app.or(parts.last().copied()).unwrap_or(path);
+    let id: Vec<&str> = name.split('.').collect();
+    // "com.docker.docker" is Docker and "com.spotify.client" is Spotify.
+    if id.len() < 3 || id.iter().any(|p| p.is_empty() || p.contains(' ')) {
+        return name.to_string();
+    }
+    let last = id[id.len() - 1];
+    let word = if crate::running::is_vague(last) { id[1] } else { last };
+    let mut c = word.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 pub fn load(file: &Path) -> Vec<Snapshot> {

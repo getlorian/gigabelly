@@ -2,7 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 
 export type Kind = 'other' | 'media' | 'code' | 'archive' | 'doc' | 'app' | 'image' | 'folder';
 export type Refusal =
-  | 'system' | 'essential' | 'secrets' | 'inside_package' | 'changed' | 'gone' | 'last_copy' | 'not_ours' | 'kept' | 'running' | 'admin' | 'no_remove';
+  | 'system' | 'essential' | 'secrets' | 'inside_package' | 'changed' | 'gone' | 'last_copy' | 'not_ours' | 'kept' | 'running' | 'admin' | 'no_remove' | 'fixed' | 'too_big' | 'no_copy';
 
 export interface Disk { name: string; mount: string; fs: string; total: number; free: number; used: number; removable: boolean }
 export interface Settings {
@@ -64,8 +64,24 @@ export interface Removal { gone: boolean; open: boolean }
 export interface Apps { apps: AppInfo[]; orphans: { id: string; parts: Part[] }[] }
 export interface Weigh {
   points: { ts: number; size: number; files: number; used: number }[];
-  changes: { path: string; before: number; after: number }[]; root: string | null;
+  /** `name` is short, such as the app a folder belongs to. `id` is its place in the scan. */
+  changes: { path: string; before: number; after: number; name: string; id: number | null }[]; root: string | null;
 }
+export interface Room {
+  /** Enough safe items for the target, or all there are. */
+  picked: Suggestion[];
+  /** Only the user can decide on these. */
+  yours: Suggestion[]; size: number;
+}
+export interface Erased { count: number; bytes: number; failed: { path: string; error: string }[] }
+/** A prepared move to another disk. `bytes` are copied, `size` is what the items take now. */
+export interface Job {
+  token: string; items: { path: string; bytes: number; size: number; files: number; dir: boolean; cloud: string | null }[];
+  blocked: { path: string; reason: Refusal }[]; bytes: number; size: number; fits: boolean; disk: Disk;
+}
+export interface MoveTick { done: number; item: number }
+export interface MoveDone { count: number; bytes: number; failed: { path: string; error: string }[]; undo: number | null; stopped: boolean }
+export interface Away { ts: number; from: string; path: string; disk: string; size: number; online: boolean }
 export interface Tick { files: number; bytes: number; denied: number; current: string }
 export interface HuntTick { stage: number; done: number; total: number }
 export type Target = { type: 'disk'; mount: string } | { type: 'home' } | { type: 'pick' } | { type: 'again' } | { type: 'dropped' };
@@ -131,6 +147,13 @@ export const api = {
   toiletFlush: () => call<void>('toilet_flush'),
   history: () => call<Weigh>('weight_history'),
   saveReport: (format: 'html' | 'csv' | 'json', priv: boolean) => call<boolean>('save_report', { format, private: priv }),
+  makeRoom: (bytes: number) => call<Room>('make_room', { bytes }),
+  eraseOurs: (batches: number[], onTick: (n: number) => void) => call<Erased>('erase_ours', { batches }, onTick),
+  moveTargets: () => call<Disk[]>('move_targets'),
+  planMove: (ids: number[], scan: number, mount: string) => call<Job>('plan_move', { ids, scan, mount }),
+  executeMove: (token: string, onTick: (t: MoveTick) => void) => call<MoveDone>('execute_move', { token }, onTick),
+  movedList: () => call<Away[]>('moved_list'),
+  revealMoved: (index: number) => call<void>('reveal_moved', { index }),
   places: () => call<Place[]>('places'),
   openPlace: (id: number) => call<void>('open_place', { id }),
   access: () => call<Access>('access'),

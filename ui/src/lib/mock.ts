@@ -1,5 +1,5 @@
 /** Mock data for `npm run ui`. Never part of a production build. */
-import type { Apps, Army, Keep, Part, Query, What, Boot, Item, Kind, Overview, Settings, Suggestion } from './api';
+import type { Apps, Army, Keep, Part, Query, What, Boot, Disk, Item, Job, Room, Kind, Overview, Settings, Suggestion } from './api';
 
 const q = new URLSearchParams(location.hash.slice(1));
 const G = 1e9;
@@ -101,6 +101,8 @@ let freed = 0;
 /** `#past=3` starts with that many undoable cleanups. */
 let past = Array.from({ length: Number(q.get('past') ?? 0) }, (_, i) => ({ ts: Math.round(now - (i + 1) * 1.3 * day), count: 2 + i, bytes: (3.1 + i * 2.7) * G }));
 let trash = 18.4 * G;
+const other: Disk = { name: 'Backup', mount: '/Volumes/Backup', fs: 'exfat', total: 2000 * G, free: (q.get('usb') === 'small' ? 1 : 640) * G, used: 1360 * G, removable: true };
+let carried = { count: 0, bytes: 0 };
 
 export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: unknown) => void): Promise<unknown> {
   // `#fail=toilet_flush:finder_denied` makes that command fail with that error.
@@ -115,7 +117,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     if (r !== undefined) return r;
   }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.11.1', now, rescued: q.has('rescued'), update: q.has('update') ? '0.12.0' : null } satisfies Boot;
+    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.12.0', now, rescued: q.has('rescued'), update: q.has('update') ? '0.13.0' : null } satisfies Boot;
     case 'list_disks': return disks;
     case 'places': return Array.from({ length: q.has('places') ? 3 : 1 }, (_, i) => ({ id: overview.scan - i * 7000, root: ['/', '/Volumes/Backup', '/Users/ada'][i]!, size: [735, 1310, 402][i]! * G, online: i !== 1 })).reverse();
     // `#ask=1` shows the question about permissions, `#update=1` a newer version.
@@ -173,9 +175,44 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     }
     case 'execute_plan': { await wait(400); const ts = Math.round(Date.now() / 1000); past = [{ ts, count: 2, bytes: freed }, ...past]; return { count: 2, undo: ts, moved: pending, bytes: freed, files: 10, failed: [] }; }
     case 'toilet_size': return trash;
+    case 'erase_ours': {
+      const ours = past.filter((u) => (a.batches as number[]).includes(u.ts));
+      for (let i = 1; i <= 5; i++) { tick(i); await wait(120); }
+      past = [];
+      const gone = ours.reduce((s, u) => s + u.bytes, 0);
+      trash = Math.max(0, trash - gone);
+      return { count: ours.length, bytes: gone, failed: q.has('taken') ? [{ path: `${H}/Movies/Wedding`, error: 'copy_away: x' }] : [] };
+    }
+    case 'make_room': {
+      await wait(200);
+      const picked: Suggestion[] = [];
+      let size = 0;
+      for (const s of suggestions.filter((s) => s.risk === 'safe')) {
+        if (size >= (a.bytes as number)) break;
+        picked.push(s);
+        size += s.size;
+      }
+      return { picked, size, yours: suggestions.filter((s) => s.risk === 'careful') } satisfies Room;
+    }
+    // `#usb=1` connects a second disk, `#usb=small` a full one.
+    case 'move_targets': return q.has('usb') ? [other] : [];
+    case 'plan_move': {
+      await wait(300);
+      const it = all().filter((x, i, l) => (a.ids as number[]).includes(x.id) && l.findIndex((y) => y.id === x.id) === i);
+      const size = it.reduce((s, i) => s + i.size, 0);
+      carried = { count: it.length, bytes: size };
+      return { token: 'm', items: it.map((i) => ({ path: `${i.place}/${i.name}`, bytes: i.size, size: i.size, files: i.files, dir: i.dir, cloud: q.has('cloud') ? 'iCloud' : null })), blocked: [{ path: `${H}/dev/app/node_modules`, reason: 'fixed' }], bytes: size, size, fits: q.get('usb') !== 'small', disk: other } satisfies Job;
+    }
+    case 'execute_move': {
+      stop = false;
+      const steps = q.has('slow') ? 300 : 20;
+      for (let i = 0; i <= steps && !stop; i++) { tick({ done: (carried.bytes * 2 * i) / steps, item: Math.min(carried.count - 1, Math.floor((i / steps) * carried.count)) }); await wait(60); }
+      return stop ? { count: 0, bytes: 0, failed: [], undo: null, stopped: true } : { ...carried, failed: [], undo: 1, stopped: false };
+    }
+    case 'moved_list': return q.has('usb') ? [{ ts: now - day, from: `${H}/Movies/Wedding`, path: '/Volumes/Backup/GigaBelly/Movies/Wedding', disk: 'Backup', size: 41 * G, online: true }, { ts: now - 9 * day, from: `${H}/VMs/old.img`, path: '/Volumes/Red/GigaBelly/VMs/old.img', disk: 'Red', size: 22 * G, online: false }] : [];
     // `#slow=3000` delays the reply, as Finder does with a full trash.
     case 'toilet_flush': await new Promise((r) => setTimeout(r, Number(q.get('slow') ?? 0))); trash = 0; return;
-    case 'weight_history': return { root: '/', points: q.has('new') ? [] : [610, 640, 632, 688, 701, 735].map((s, i) => ({ ts: now - (5 - i) * 9 * day, size: s * G, files: 3e6 + i * 1e5, used: (s + 70) * G })), changes: [{ path: `${H}/dev`, before: 40 * G, after: 78 * G }, { path: `${H}/Downloads`, before: 31 * G, after: 27.3 * G }] };
+    case 'weight_history': return { root: '/', points: q.has('new') ? [] : [610, 640, 632, 688, 701, 735].map((s, i) => ({ ts: now - (5 - i) * 9 * day, size: s * G, files: 3e6 + i * 1e5, used: (s + 70) * G })), changes: [{ path: `${H}/Library/Containers/com.docker.docker/Data/vms`, name: 'Docker', id: top[0]!.id, before: 40 * G, after: 58 * G }, { path: `${H}/Movies`, name: 'Movies', id: top[1]!.id, before: 80 * G, after: 86.2 * G }, { path: `${H}/Downloads`, name: 'Downloads', id: null, before: 31 * G, after: 27.3 * G }] };
     case 'save_report': return true;
     default: return null;
   }

@@ -9,7 +9,9 @@
   import Dots from './Dots.svelte';
   import Mascot from './Mascot.svelte';
   import Modal from './Modal.svelte';
+  import MoveAway from './MoveAway.svelte';
   import Pile from './Pile.svelte';
+  import Room from './Room.svelte';
   import RuleRow from './RuleRow.svelte';
   import Uninstall from './Uninstall.svelte';
   import { bytes, count, shortPath } from './format';
@@ -18,13 +20,15 @@
   import { bait } from './whims.svelte';
   import { app, closePlan, executePlan, go, openPlan, undo } from './state.svelte';
 
-  const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? (app.leaving.parts[0]?.what === 'program' ? 'uninstall' : 'app') : 'review');
+  const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? (app.leaving.parts[0]?.what === 'program' ? 'uninstall' : 'app') : app.room ? 'room' : 'review');
   /** Items whose removal also removes them from other devices through a sync service. */
   const synced = $derived(app.plan?.items.filter((i) => i.cloud) ?? []);
   const services = $derived([...new Set(synced.map((i) => i.cloud!))].join(', '));
   // Synced items sort first, then changed items.
   const rank = (i: { cloud: string | null; changed: boolean }) => (i.cloud ? 0 : i.changed ? 1 : 2);
-  const order = { uninstall: -1, review: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
+  const order = { uninstall: -1, review: 0, room: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
+  /** The confirmation was reached from a list and leads back to it. */
+  const listed = $derived(!!app.review || !!app.leaving || !!app.room);
   let last = 0;
   let from = $state(1);
   $effect.pre(() => {
@@ -69,13 +73,13 @@
 
   function close() {
     if (app.progress || undoing || leaving) return;
-    app.review = app.leaving = null;
+    app.review = app.leaving = app.room = null;
     showFailed = false;
     closePlan();
   }
 </script>
 
-<Modal open={!!app.review || !!app.leaving || !!app.plan || app.planning || !!app.restored} label={t('review_title')} onclose={close}>
+<Modal open={!!app.review || !!app.leaving || !!app.room || !!app.plan || app.planning || !!app.restored} label={t('review_title')} onclose={close}>
   {#key step}
     <div in:push={{ x: from }}>
       {#if step === 'review'}
@@ -89,6 +93,8 @@
           <button class="btn" onclick={close}>{t('cancel')}</button>
           <button class="btn main" disabled={!total} onclick={() => openPlan((app.review ?? []).flatMap((s) => s.items).filter((i) => !keep.has(i)))}>{t('review_next')}</button>
         </div>
+      {:else if step === 'room' && app.room}
+        <Room room={app.room} onclose={close} />
       {:else if step === 'app' && app.leaving}
         <AppPick it={app.leaving} onclose={close} />
       {:else if step === 'uninstall' && app.leaving}
@@ -115,7 +121,7 @@
             {/if}
           {:else}<h1>{t('plan_none')}</h1>{/if}
         </div>
-        {#if p.items.length && (!app.review || synced.length || p.items.some((i) => i.changed))}
+        {#if p.items.length && (!(app.review || app.room) || synced.length || p.items.some((i) => i.changed))}
           <ul class="paths">
             {#each [...p.items].sort((a, b) => rank(a) - rank(b)).slice(0, 200) as i (i.path)}<li><span class="cut" title={i.path}>{shortPath(i.path)}{#if i.cloud || i.changed}<small>{[i.cloud, i.changed && t('plan_changed')].filter(Boolean).join(', ')}</small>{/if}</span><span class="num muted">{bytes(i.size)}</span></li>{/each}
             {#if p.items.length > 200}<li class="muted">+{count(p.items.length - 200)}</li>{/if}
@@ -129,7 +135,7 @@
           {#if p.items.length}
             <button class="btn main big" {@attach bait} onclick={yes} disabled={leaving || !!app.progress}>{app.progress?.[1] ? t('working', { n: app.progress[0], m: p.items.length }) : t(synced.length === p.items.length ? 'plan_cloud_yes' : 'plan_yes')}</button>
           {/if}
-          <button class="btn quiet big" onclick={() => (app.review || app.leaving ? closePlan() : close())} disabled={leaving || !!app.progress}>{app.review || app.leaving ? t('m_back') : t('cancel')}</button>
+          <button class="btn quiet big" onclick={() => (listed ? closePlan() : close())} disabled={leaving || !!app.progress}>{listed ? t('m_back') : t('cancel')}</button>
         </div>
       {:else if app.outcome}
         {const o = $derived(app.outcome)}
@@ -172,6 +178,10 @@
       {/if}
     </div>
   {/key}
+</Modal>
+
+<Modal open={!!app.moving} label={t('mv_button')} onclose={() => { if (!app.moving?.running) app.moving = null; }}>
+  {#if app.moving}<MoveAway it={app.moving} onclose={() => (app.moving = null)} />{/if}
 </Modal>
 
 <style>

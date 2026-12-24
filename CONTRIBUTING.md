@@ -17,7 +17,7 @@ GigaBelly moves people's files. These are not up for discussion:
 4. A cleanup rule needs evidence besides a folder name: `target` counts only next to a `Cargo.toml`.
 5. No telemetry. The only network access is the update check in `src-tauri/src/update.rs`, which reads a version number and downloads nothing.
 
-A change to `guard.rs`, `rules.rs`, `diet.rs`, `undo.rs` or `apps.rs` needs a test.
+A change to `guard.rs`, `rules.rs`, `diet.rs`, `undo.rs`, `erase.rs`, `relocate.rs` or `apps.rs` needs a test.
 
 Every text exists in English and Turkish (`ui/src/lib/i18n.ts`). Everything that opens or closes is animated through `ui/src/lib/motion.ts`. Belly has no mouth, and its eyes never change shape.
 

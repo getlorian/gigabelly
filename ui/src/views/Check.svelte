@@ -12,7 +12,7 @@
   import { expand, numberMs, rise } from '../lib/motion';
   import { ledge } from '../lib/season.svelte';
   import { bait } from '../lib/whims.svelte';
-  import { app, attempt, fullness, go, jokes, mainDisk, onMac, openPlace, scan } from '../lib/state.svelte';
+  import { app, attempt, fullness, go, jokes, mainDisk, onMac, openInMap, openPlace, openRoom, scan } from '../lib/state.svelte';
 
   const o = $derived(app.overview);
   let picking = $state(false);
@@ -39,6 +39,8 @@
   let seconds = $state(0);
   let tips = $state.raw<Suggestion[]>([]);
   let past = $state.raw<Weigh['points']>([]);
+  /** What grew most since the previous scan. */
+  let grown = $state.raw<Weigh['changes']>([]);
   let focus = $state<Kind | null>(null);
   let quote = $state('');
 
@@ -61,7 +63,7 @@
     if (!app.overview) return;
     attempt(api.places()).then((p) => { spots = (p ?? []).sort((a, b) => a.root.localeCompare(b.root)); });
     attempt(api.suggestions()).then((s) => { tips = s ?? []; });
-    attempt(api.history()).then((h) => { past = h?.points ?? []; });
+    attempt(api.history()).then((h) => { past = h?.points ?? []; grown = (h?.changes ?? []).filter((c) => c.after - c.before > 5e8).slice(0, 3); });
   });
 
   const wins = $derived(tips.filter((s) => s.risk === 'safe'));
@@ -161,12 +163,18 @@
           </div>
         {/if}
 
+        <button class="btn quiet need" onclick={openRoom}>{t('room_open')}</button>
+
         <h2 class="head">{tj('who_did', 'suspects_plain')}</h2>
         <ul class="group" {@attach ledge}>
           {#each o.suspects as s (s.id)}
             <ItemRow item={s} selectable quote={jokes() ? denial(s) : undefined} />
           {/each}
         </ul>
+        {#if grown.length}
+          <p class="foot muted">{t('grown')}
+            {#each grown as g, i (g.path)}{i ? ', ' : ' '}{#if g.id !== null}<button class="link" onclick={() => openInMap(g.id!)}>{g.name}</button>{:else}{g.name}{/if}&nbsp;<span class="num">+{bytes(g.after - g.before)}</span>{/each}</p>
+        {/if}
         {#if trend}<p class="foot muted">{trend}</p>{/if}
         {#if o.denied > 0}
           <p class="foot muted">{t('denied', { n: count(o.denied) })}
@@ -214,6 +222,7 @@
   /* Full height of the box with an even green border; the corner radii are concentric. */
   .win .btn { background: #141414; color: #f7f4ed; border-radius: 19px; padding: 0 28px; }
   .win .btn:hover { background: #2e2e2b; }
+  .need { margin-top: 12px; }
   .head { align-self: flex-start; margin: 34px 0 10px 4px; }
   .when { font-size: var(--small); margin-top: 6px; }
   .foot { font-size: var(--small); text-align: center; margin-top: 16px; }

@@ -33,6 +33,10 @@ pub struct Texts {
     full_other_body: String,
     grew_title: String,
     grew_body: String,
+    /// Added to `grew_body`. `{n}` is what grew most.
+    grew_most: String,
+    /// For sudden growth when automatic scans are off.
+    jump_body: String,
     /// `{v}` is the version number.
     update_title: String,
     update_body: String,
@@ -51,6 +55,8 @@ impl Default for Texts {
             full_other_body: s("{a} is still free."),
             grew_title: s("Belly has grown"),
             grew_body: s("{a} more than at the previous scan."),
+            grew_most: s("Mostly {n}: {a}."),
+            jump_body: s("{a} more since yesterday. A scan shows where it went."),
             update_title: s("GigaBelly {v} is out"),
             update_body: s("Open the app to get it."),
         }
@@ -157,10 +163,12 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         // Wait for system startup to finish.
         std::thread::sleep(Duration::from_secs(60));
+        let mut usage = Usage::default();
         loop {
             if app.state::<Arc<Belly>>().store.lock().unwrap().data.settings.watch {
                 look_at_disk(&app, true);
                 scan_if_due(&app);
+                look_for_jump(&app, &mut usage);
             }
             std::thread::sleep(ROUND);
         }
@@ -242,6 +250,43 @@ fn look_at_disk(app: &AppHandle, speak: bool) {
     }
 }
 
+/// Used bytes of the main disk over the last day.
+#[derive(Default)]
+struct Usage(Vec<(u64, u64)>);
+impl Usage {
+    /// Returns how much more is in use than at the lowest point of the last day.
+    fn add(&mut self, now: u64, used: u64) -> u64 {
+        // Times in the future come from a clock that was set back.
+        self.0.retain(|(t, _)| *t <= now && now - t <= 86_400);
+        self.0.push((now, used));
+        self.0.iter().map(|(_, u)| used.saturating_sub(*u)).max().unwrap_or(0)
+    }
+}
+
+/// Looks for the cause when the disk fills up quickly, without waiting for the next
+/// regular scan.
+fn look_for_jump(app: &AppHandle, usage: &mut Usage) {
+    let Some(d) = disks::list().into_iter().next() else { return };
+    let more = usage.add(now_secs(), d.used);
+    if more < FEAST || !hidden(app) {
+        return;
+    }
+    let b = app.state::<Arc<Belly>>().inner().clone();
+    let never = matches!(b.store.lock().unwrap().data.settings.every, Every::Never);
+    if never {
+        let t = b.texts.lock().unwrap().clone();
+        notify(app, t.grew_title, fill(&t.jump_body, 0, more));
+    } else if !scan_latest(app, |root, _| belongs(root, &d.mount)) {
+        // Busy or on battery. Try again in the next round.
+        return;
+    }
+    usage.0.clear();
+}
+/// Whether `root` is on the disk mounted at `mount`, and not on one mounted below it.
+fn belongs(root: &std::path::Path, mount: &str) -> bool {
+    disks::list().iter().filter(|d| root.starts_with(&d.mount)).max_by_key(|d| d.mount.len()).is_some_and(|d| d.mount == mount)
+}
+
 fn due(every: Every, last: u64, now: u64) -> bool {
     const HOUR: u64 = 3600;
     let gap = match every {
@@ -287,28 +332,39 @@ fn hidden(app: &AppHandle) -> bool {
 }
 
 fn scan_if_due(app: &AppHandle) {
+    let every = app.state::<Arc<Belly>>().store.lock().unwrap().data.settings.every;
+    scan_latest(app, |_, last| due(every, last, now_secs()));
+}
+
+/// Scans the place the user scanned last, if `wanted` agrees, and reports growth.
+/// Returns true if a scan was made. Looking at another saved scan does not change the
+/// place.
+fn scan_latest(app: &AppHandle, wanted: impl Fn(&std::path::Path, u64) -> bool) -> bool {
     let b = app.state::<Arc<Belly>>().inner().clone();
-    let every = b.store.lock().unwrap().data.settings.every;
-    // Only while the window is hidden, and only the place the user scanned last. Looking
-    // at another saved scan does not change it.
+    // Only while the window is hidden.
     if !hidden(app) || !b.recall() {
-        return;
+        return false;
     }
     b.save_scan();
     let latest = b.places.lock().unwrap().latest().filter(|p| p.online(&disks::list())).map(|p| (p.root.clone(), p.id));
-    let Some((root, last)) = latest else { return };
-    if !due(every, last, now_secs()) || !b.idle() || power::on_battery() {
-        return;
+    let Some((root, last)) = latest else { return false };
+    if !wanted(&root, last) || !b.idle() || power::on_battery() {
+        return false;
     }
-    if let Ok(Some(_)) = b.run_scan(root, true, |_| {}) {
-        // The window must discard all data from the old scan.
-        let _ = app.emit("rescanned", ());
-        let more = b.growth();
-        if more >= FEAST {
-            let t = b.texts.lock().unwrap().clone();
-            notify(app, fill(&t.grew_title, 0, more), fill(&t.grew_body, 0, more));
+    let Ok(Some(_)) = b.run_scan(root, true, |_| {}) else { return false };
+    // The window must discard all data from the old scan.
+    let _ = app.emit("rescanned", ());
+    let (more, most) = b.growth();
+    if more >= FEAST {
+        let t = b.texts.lock().unwrap().clone();
+        let mut body = fill(&t.grew_body, 0, more);
+        // Only the name of the folder or app: notifications can be seen by others.
+        if let Some((name, size)) = most {
+            body = format!("{body} {}", fill(&t.grew_most, 0, size).replace("{n}", &name));
         }
+        notify(app, fill(&t.grew_title, 0, more), body);
     }
+    true
 }
 
 #[cfg(test)]
@@ -322,6 +378,14 @@ mod tests {
         assert_eq!(crossed(89, 90, true), (false, true));
         assert_eq!(crossed(88, 90, true), (false, false));
         assert_eq!(crossed(99, 0, true), (false, false));
+    }
+    #[test]
+    fn notices_a_jump() {
+        let mut u = Usage::default();
+        assert_eq!((u.add(1000, 50), u.add(2000, 40), u.add(3000, 70)), (0, 0, 30));
+        // A day later only the recent past counts.
+        assert_eq!(u.add(3000 + 86_400, 75), 5);
+        assert_eq!(u.add(500, 100), 0);
     }
     #[test]
     fn waits_for_its_day() {

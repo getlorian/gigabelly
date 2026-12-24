@@ -2,6 +2,24 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.12.0 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.12.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- **Yalnızca buradan attıklarımı sil.** The Toilet sayfasında GigaBelly ile atılanlar ayrıca, kalıcı olarak silinebiliyor. Çöpteki diğer şeyler kalıyor. Kendi onayı var, geri alınamıyor
+- **Bana yer lazım.** Belly Check'te kaç GB gerektiği söyleniyor, liste yokluğu en az hissedileceklerden başlayarak hazırlanıyor. Yetmezse kalanı işaretsiz gösteriliyor. Açık uygulamaların önbelleği listeye girmiyor
+- **Ne büyümüş?** Disk dolunca bildirim en çok büyüyeni de söylüyor ("En çok Docker: 18 GB"). Bir günde 10 GB artarsa olağan tarama günü beklenmeden bakılıyor. Belly Check'te de yazıyor
+- **Başka diske taşı.** Seçilenler kopyalanıyor, kopya aslıyla karşılaştırılıyor, aslı ancak ondan sonra çöpe gidiyor. Taşınanların listesi The Toilet sayfasında
+
+**Değişti**
+- Son on yerine son elli temizlik geri alınabiliyor
+- Weight History aynı artışı iç içe klasörlerde tekrar tekrar yazmıyor. Artışın asıl yerini gösteriyor, yeni oluşan klasörleri de sayıyor
+
+**Henüz denenmedi**
+- Taşıma ExFAT, FAT32 ve APFS biçiminde sanal disklerle denendi. Gerçek bir harici diskle ve gerçek bir Windows bilgisayarda denenmedi
+- Ani artış bildirimi gerçek bir artışla denenmedi
+
 ## 0.11.1 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.11.1_aarch64.dmg` (Apple Silicon, imzasız)
