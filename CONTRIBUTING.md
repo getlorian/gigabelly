@@ -19,7 +19,7 @@ GigaBelly moves people's files. These are not up for discussion:
 
 A change to `guard.rs`, `rules.rs`, `diet.rs`, `undo.rs`, `erase.rs`, `relocate.rs` or `apps.rs` needs a test.
 
-Every text exists in English and Turkish (`ui/src/lib/i18n.ts`). Everything that opens or closes is animated through `ui/src/lib/motion.ts`. Belly has no mouth, and its eyes never change shape.
+Every text exists in English and Turkish (`ui/src/lib/i18n.ts`, for the HTML report `crates/core/src/report.rs`). Everything that opens or closes is animated through `ui/src/lib/motion.ts`. Belly has no mouth, and its eyes never change shape.
 
 ## Code style
 

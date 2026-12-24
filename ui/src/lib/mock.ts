@@ -117,7 +117,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     if (r !== undefined) return r;
   }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.12.5', now, rescued: q.has('rescued'), update: q.has('update') ? '0.13.0' : null } satisfies Boot;
+    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.12.6', now, rescued: q.has('rescued'), update: q.has('update') ? '0.13.0' : null } satisfies Boot;
     case 'list_disks': return disks;
     case 'places': return Array.from({ length: q.has('places') ? 3 : 1 }, (_, i) => ({ id: overview.scan - i * 7000, root: ['/', '/Volumes/Backup', '/Users/ada'][i]!, size: [735, 1310, 402][i]! * G, online: i !== 1 })).reverse();
     // `#ask=1` shows the question about permissions, `#update=1` a newer version.

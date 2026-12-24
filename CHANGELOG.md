@@ -2,6 +2,23 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.12.6 (24 Aralık 2026)
+
+Paketler: `GigaBelly_0.12.6_universal.dmg` (Apple Silicon ve Intel) ve `GigaBelly_0.12.6_x64-setup.exe` (Windows). İkisi de sertifikasız
+
+**Değişti**
+- Weight History yenilendi: üstte güncel boyut ve ilk taramadan beri değişim, altında yumuşak bir çizgi ve yuvarlak ölçek değerleri. Grafiğin üstünde gezince büyük sayı o güne geçiyor. Diskin bu hızla ne zaman dolacağı da yazıyor
+- HTML raporu yenilendi: disk doluluğu ve paylar çubukla gösteriliyor, alt klasörler ait oldukları klasörün altında, dosyalarda ad önde ve klasör altında. Uygulamanın dilinde yazılıyor, koyu temaya uyuyor, yazdırılabiliyor
+- CSV raporunda okunur boyut ve tarih sütunları var, ayraç kullanıcının bölgesine uyuyor. `modified_unix` sütununun yerini `modified` aldı
+
+**Düzeltildi**
+- CSV raporundaki Türkçe harfler Excel'de bozuk açılabiliyordu
+- İnternetten indirilen Mac uygulaması "hasarlı" uyarısı verip açılmayabiliyordu
+
+**Henüz denenmedi**
+- CSV dosyası gerçek Excel'de açılmadı
+- Windows uygulaması gerçek bir bilgisayarda, Mac uygulaması Intel işlemcide elle denenmedi
+
 ## 0.12.5 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.12.5_aarch64.dmg` (Apple Silicon, imzasız)

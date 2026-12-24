@@ -61,7 +61,12 @@ He eats everything, but he has manners.
 
 ## Get GigaBelly
 
-There is no ready-made download yet. The first one will appear under [Releases](https://github.com/getlorian/gigabelly/releases).
+Download it from [Releases](https://github.com/getlorian/gigabelly/releases/latest):
+
+- **Mac** (macOS 12 or later, Apple silicon and Intel): the `.dmg` file. Drag GigaBelly to Applications.
+- **Windows**: the `.exe` file. Run it to install.
+
+The packages are not signed with a paid certificate yet, so your computer warns you the first time. On a Mac, try to open the app once, then choose **Open Anyway** under System Settings > Privacy & Security. On Windows, choose **More info > Run anyway**.
 
 GigaBelly is young. It is developed and used on Macs with Apple silicon. The Windows version passes its automatic tests, but has not been tried on a real PC yet.
 

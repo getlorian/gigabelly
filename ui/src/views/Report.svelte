@@ -1,16 +1,17 @@
 <script lang="ts">
   import Page from '../lib/Page.svelte';
   import { api } from '../lib/api';
+  import { date, decimalComma } from '../lib/format';
   import { t } from '../lib/i18n';
   import { dim } from '../lib/motion';
   import { ledge } from '../lib/season.svelte';
-  import { attempt } from '../lib/state.svelte';
+  import { attempt, lang } from '../lib/state.svelte';
 
   let hide = $state(true);
   let saved = $state('');
   async function save(f: 'html' | 'csv' | 'json') {
     saved = '';
-    if (await attempt(api.saveReport(f, hide))) saved = f;
+    if (await attempt(api.saveReport(f, hide, { turkish: lang() === 'tr', comma: decimalComma(), date: date(Date.now() / 1000) }))) saved = f;
   }
 </script>
 
