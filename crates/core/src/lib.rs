@@ -1,8 +1,7 @@
 //! GigaBelly engine. No UI, no network, no telemetry.
 //!
-//! The one rule that matters: nothing in here deletes a path handed over by a
-//! caller. Callers name nodes of a finished scan; [`diet`] turns them into a
-//! plan, and [`guard`] re-checks every path right before it goes to the trash.
+//! Cleanup goes through a plan: [`diet`] builds it from the selection, and
+//! [`guard`] re-checks every path right before it is moved to the trash.
 
 pub mod apps;
 pub mod cache;

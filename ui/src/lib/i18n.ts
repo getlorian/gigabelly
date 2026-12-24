@@ -277,7 +277,7 @@ const pick = (p: Pair) => p[lang() === 'tr' ? 1 : 0];
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
   return pick(S[key]).replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
 }
-/** The sentence with its gaps still open, for whoever fills them in elsewhere. */
+/** The string with its placeholders unfilled, for callers that fill them elsewhere. */
 export function raw(key: Key): string {
   return pick(S[key]);
 }
@@ -286,7 +286,7 @@ export const tj = (joke: Key, plain: Key) => t(jokes() ? joke : plain);
 export const viewName = (v: View) =>
   app.boot?.saved.settings.names === 'plain' ? pick(NAMES[v][1]) : NAMES[v][0];
 export const viewSub = (v: View) => pick(NAMES[v][2]);
-/** What the page is for, in ordinary words. Empty when that already is its name. */
+/** Plain description of the page. Empty when the page name already is the plain one. */
 export const viewPlain = (v: View) => (app.boot?.saved.settings.names === 'plain' ? '' : pick(NAMES[v][1]));
 
 const KINDS: Record<Kind, Pair> = {
@@ -358,7 +358,7 @@ const MOODS: [number, Pair][] = [
   [0, ["I'm literally starving.", 'Açlıktan ölüyorum resmen.']],
 ];
 export function moodLine(full: number) {
-  // 99.7% is not "worth it" yet.
+  // Rounds down so that 99.7% does not count as 100%.
   const pct = Math.floor(full * 100);
   return pick((MOODS.find(([min]) => pct >= min) ?? MOODS[MOODS.length - 1]!)[1]);
 }
@@ -387,7 +387,7 @@ const WHIMS: Partial<Record<Mood, Pair>> = {
   newyear: ['Happy New Year!', 'Mutlu yıllar!'],
   caught: ['I was only looking at it.', 'Sadece bakıyordum.'],
 };
-/** What he says on stage, by the second it is said. */
+/** Stage lines, keyed by start time in seconds. */
 const STAGE: [number, Pair | null][] = [
   [0.3, ['Hang on. What time is it?', 'Bir saniye. Saat kaç oldu?']],
   [1.75, ['HAPPY NEW YEEEAR!', 'MUTLU YILLAAAR!']],
@@ -410,7 +410,7 @@ const CHEWING: Pair[] = [
 ];
 export const scanLine = (sec: number) => pick(CHEWING[Math.floor(sec / 3) % CHEWING.length]!);
 
-/** Before a scan nobody can prove anything. What he says on each empty page. */
+/** Belly's line on each empty page before a scan. */
 const BLUFFS: Partial<Record<View, Pair>> = {
   map: ['A map? You would only get lost.', 'Harita mı? Boş ver, kaybolursun.'],
   boys: ['Big files? In here? Come on.', 'Büyük dosya mı? Bende mi? Yok canım.'],
@@ -448,10 +448,10 @@ const GENERIC: Pair[] = [
   ['Define “ate”.', '“Yemek”ten kastınız ne?'], ['It was already open.', 'Paketi zaten açıktı.'],
   ['I was holding it for a friend.', 'Bir arkadaşın, bende duruyor.'], ['My doctor recommended it.', 'Doktorum önerdi.'],
 ];
-/** `again` = how many times he was already asked about this item. */
+/** `again` is the number of times Belly has already been asked about this item. */
 export function denial(item: Item, again = 0) {
   const path = `${item.place}/${item.name}`.toLowerCase();
-  // The item's own name is better evidence than where it was found.
+  // A match on the item name takes priority over one on its path.
   const hit = DENIALS.find(([re]) => re.test(item.name.toLowerCase())) ?? DENIALS.find(([re]) => re.test(path));
   const lines = [...(hit?.[1] ?? []), ...GENERIC.slice(item.id % 6), ...GENERIC.slice(0, item.id % 6)];
   return pick(lines[again % lines.length]!);

@@ -15,7 +15,7 @@
   let asking = $state(false);
   let busy = $state(false);
   let basin = $state<ReturnType<typeof ToiletBowl>>();
-  /** Gone, but still on its way down. */
+  /** True while the flush animation is running. */
   let going = $state(false);
   const counter = new Tween(0, { easing: cubicInOut });
   let past = $state.raw<Undoable[]>([]);
@@ -29,7 +29,7 @@
     load();
   });
 
-  // While you are being asked, Belly comes over and asks as well.
+  // Belly moves next to the bowl while the confirmation is shown.
   let place = $state<HTMLElement>();
   $effect(() => {
     if (!asking || !place) return;
@@ -44,7 +44,7 @@
   onDestroy(() => (app.pool = null));
 
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  /** Finder may take its time to answer. An empty trash is answer enough. */
+  /** Finder can be slow to reply. Also resolves as soon as the trash reads empty. */
   async function emptied() {
     let over = false;
     const told = api.toiletFlush().finally(() => (over = true));
@@ -59,8 +59,8 @@
   }
   async function flush() {
     busy = true;
-    // The lever goes down at once and the water turns for as long as the system needs.
-    // The drain opens only when the trash really is empty; if it isn't, the water calms down again.
+    // The lever moves at once and the water swirls for as long as the system needs.
+    // The drain opens only when the trash is empty. Otherwise the water calms down again.
     const show = !prefersReducedMotion.current;
     const bowl = basin!;
     const answer = emptied();
@@ -80,7 +80,7 @@
         await wait(bowl.turned());
         counter.set(0, { duration: 2600 });
         await wait(3900);
-        // Otherwise new blocks would drop in until the system has counted again.
+        // Prevents new blocks from appearing before the system has recounted.
         if (size) size = 0;
       }
       unlock('flush');
@@ -88,7 +88,7 @@
       if (d && app.boot) app.boot.disks = d;
       if (app.overview?.disk) app.overview.disk = d?.find((x) => x.mount === app.overview!.disk!.mount) ?? app.overview.disk;
     } catch (e) {
-      // He climbs out and comes back to explain.
+      // Brings the mascot back out of the water before showing the error.
       app.pool = null;
       bowl.stop();
       bowl.leave();
@@ -146,7 +146,7 @@
 <style>
   .body { flex: 1; display: flex; align-items: center; justify-content: center; gap: 48px; padding-bottom: 60px; }
   .bowl { width: clamp(220px, 25vw, 290px); flex: none; position: relative; }
-  /* On the floor next to it. */
+  /* On the floor beside the bowl. */
   .place { position: absolute; left: 57%; bottom: -8%; width: 43%; aspect-ratio: 1260 / 1180; pointer-events: none; }
   .text { flex: 0 1 360px; min-width: 0; display: grid; gap: 12px; justify-items: start; }
   .back { margin-left: -16px; }

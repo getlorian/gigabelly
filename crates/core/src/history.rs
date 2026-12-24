@@ -13,11 +13,11 @@ pub struct Snapshot {
     pub root: String,
     pub total: u64,
     pub files: u64,
-    /// Used space on the whole disk at the time, if known.
+    /// Used bytes on the whole disk at scan time; 0 if unknown.
     #[serde(default)]
     pub disk_used: u64,
-    /// Folders left out of this scan. A folder that is no longer counted is not
-    /// weight lost, so only scans with the same list are compared.
+    /// Folders left out of this scan. Skipping a folder frees no space, so only
+    /// scans with the same list are compared.
     #[serde(default)]
     pub skipped: Vec<String>,
     pub folders: Vec<(String, u64)>,
@@ -63,8 +63,8 @@ impl Snapshot {
     }
 }
 
-/// Only folders present in both: a missing one may just have dropped off the
-/// list, and we don't accuse Belly without evidence.
+/// Compares only folders present in both snapshots. A missing folder may only
+/// have dropped out of the stored largest folders.
 pub fn diff(old: &Snapshot, new: &Snapshot) -> Vec<Change> {
     let before: HashMap<_, _> = old.folders.iter().map(|(p, s)| (p, *s)).collect();
     let mut v: Vec<Change> = new
@@ -90,17 +90,17 @@ pub fn append(file: &Path, snap: Snapshot) -> io::Result<()> {
     write_atomic(file, &serde_json::to_vec(&all)?)
 }
 
-/// Write next to the target, then rename: a crash can't leave half a file.
+/// Writes to a temporary file and renames it, so a crash cannot leave a partial file.
 pub fn write_atomic(file: &Path, data: &[u8]) -> io::Result<()> {
     if let Some(d) = file.parent() {
         std::fs::create_dir_all(d)?;
     }
     let tmp = file.with_extension("tmp");
-    // On a full disk half a file would stay behind and make things worse.
+    // Remove the temporary file on failure so it does not take up space on a full disk.
     let write = || {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(data)?;
-        // Otherwise the new name may survive a power cut and its contents not.
+        // Without syncing, a power cut can keep the rename but lose the contents.
         f.sync_all()?;
         drop(f);
         std::fs::rename(&tmp, file)

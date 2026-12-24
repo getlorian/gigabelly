@@ -1,11 +1,11 @@
 /**
- * Paints the snowball pixel by pixel: a lumpy sphere lit from the upper left.
- * The lumps turn with the ball, the light stays where it is. Lumps keep their
- * size while the ball grows, so it gains snow at the rim instead of being scaled.
+ * Paints the snowball pixel by pixel as a lumpy sphere lit from the upper left.
+ * The lumps rotate with the ball and the light stays fixed. Lumps keep their size
+ * while the ball grows, so it gains snow at the rim instead of scaling.
  */
 export interface Tint { lit: [number, number, number]; dim: [number, number, number] }
 
-/** Half pixels per side of the surface pattern; it repeats beyond that. */
+/** Side of the repeating surface pattern, in half pixels. */
 const T = 160;
 const height = new Float32Array(T * T);
 const du = new Float32Array(T * T);
@@ -18,7 +18,7 @@ function prepare() {
     const s = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
     return s - Math.floor(s);
   };
-  // Soft random hills, `cell` half pixels apart, without a seam.
+  // Seamless value noise with a cell size of `cell` half pixels.
   const hills = (x: number, y: number, cell: number) => {
     const n = T / cell;
     const [i, j] = [Math.floor(x / cell), Math.floor(y / cell)];
@@ -39,7 +39,7 @@ function prepare() {
 const RIM = 256;
 const rim = new Float32Array(RIM);
 
-/** Returns the width of the picture in CSS pixels; the ball is in its middle. */
+/** Returns the image width in CSS pixels. The ball is centered. */
 export function paintBall(c: HTMLCanvasElement, r: number, turn: number, k: number, tint: Tint): number {
   if (!ready) prepare();
   const half = Math.ceil((r * 1.12 + 2) * k);
@@ -48,7 +48,7 @@ export function paintBall(c: HTMLCanvasElement, r: number, turn: number, k: numb
   const g = c.getContext('2d')!;
   const image = g.createImageData(w, w);
   const px = image.data;
-  // Never quite round, and not the same shape at every size.
+  // Irregular outline that changes with size.
   for (let i = 0; i < RIM; i++) {
     const a = (i / RIM) * Math.PI * 2;
     rim[i] = r * (1 + 0.03 * Math.sin(2 * a + r * 0.11) + 0.022 * Math.sin(3 * a + 1.7 - r * 0.16) + 0.014 * Math.sin(5 * a + r * 0.23) + 0.009 * Math.sin(11 * a + 0.6));
@@ -63,7 +63,7 @@ export function paintBall(c: HTMLCanvasElement, r: number, turn: number, k: numb
     const edge = rim[Math.floor((Math.atan2(v, u) / (Math.PI * 2) + 1) * RIM) % RIM]!;
     const p = ((Math.floor(v * 2) + T * 4) % T) * T + ((Math.floor(u * 2) + T * 4) % T);
     const h = height[p]!;
-    // Loose snow has no sharp outline.
+    // Soft, noisy edge.
     const alpha = Math.min(1, (edge - d + (h - 0.5) * 1.6) * 0.9 + 0.5);
     if (alpha <= 0) continue;
     const q = Math.min(1, d / edge);

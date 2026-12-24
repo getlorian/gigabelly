@@ -1,5 +1,5 @@
-//! Quick Look. The panel asks around in the window who wants to feed it, so a
-//! small responder stands behind the window and answers.
+//! Quick Look. The panel searches the responder chain for a controller, so a small
+//! responder is inserted after the window.
 
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject};
@@ -28,7 +28,7 @@ define_class!(
         }
         #[unsafe(method(beginPreviewPanelControl:))]
         fn begin(&self, panel: &AnyObject) {
-            // SAFETY: a QLPreviewPanel; it does not keep its source alive, but we live forever.
+            // SAFETY: a QLPreviewPanel; it does not retain its data source, but the host is never released.
             let _: () = unsafe { msg_send![panel, setDataSource: self] };
         }
         #[unsafe(method(endPreviewPanelControl:))]
@@ -51,7 +51,7 @@ thread_local! {
     static HOST: OnceCell<Retained<Host>> = const { OnceCell::new() };
 }
 
-/// Show this file, or close the panel when it already shows it.
+/// Shows this file, or closes the panel if it already shows it.
 pub fn toggle(app: &AppHandle, path: &Path) {
     let (Some(mtm), Some(path)) = (MainThreadMarker::new(), path.to_str()) else { return };
     let Some(window) = app.get_webview_window("main").and_then(|w| w.ns_window().ok()) else { return };

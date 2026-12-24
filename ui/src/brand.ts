@@ -1,11 +1,11 @@
 /**
- * The brand colour. Change this one line and buttons, links and Belly with all
- * his light and shade follow. Then run `npm run icon` for the app icon and the
+ * The brand color. Buttons, links and all of Belly's shading derive from this
+ * line. After changing it, run `npm run icon` to update the app icon and the
  * saved HTML report.
  */
 export const BRAND = '#ff7139';
 
-/** The colour every shade in the code was drawn for. Leave it alone. */
+/** The color that all shades in the code were designed for. Do not change. */
 const DRAWN_FOR = '#ff7139';
 
 type V = [number, number, number];
@@ -13,7 +13,7 @@ const linear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) 
 const gamma = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
 const rgb = (hex: string) => [1, 3, 5].map((i) => linear(parseInt(hex.slice(i, i + 2), 16) / 255)) as V;
 
-/** Lightness, chroma, hue in OKLab: equal steps look equal in every colour. */
+/** Lightness, chroma and hue (radians) in OKLab, where equal steps look equal in every color. */
 function lch(hex: string): V {
   const [r, g, b] = rgb(hex);
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
@@ -33,16 +33,16 @@ function hex([L, C, h]: V): string {
     .map((c) => Math.round(gamma(Math.min(1, Math.max(0, c))) * 255).toString(16).padStart(2, '0')).join('');
 }
 
-/** The brand's version of a shade that was drawn in the original orange. */
+/** Maps a shade designed for the original orange to the brand color. */
 export function tone(shade: string): string {
   if (BRAND.toLowerCase() === DRAWN_FOR) return shade;
   const [from, to, s] = [lch(DRAWN_FOR), lch(BRAND), lch(shade)];
-  // Lightness keeps its place between black, the brand colour and white.
+  // Lightness keeps its relative position between black, the brand color and white.
   const L = s[0] < from[0] ? (s[0] / from[0]) * to[0] : to[0] + ((s[0] - from[0]) / (1 - from[0])) * (1 - to[0]);
   return hex([L, (s[1] / from[1]) * to[1], s[2] - from[2] + to[2]]);
 }
 
-/** Dark enough to read on cream. The HTML report uses it too. */
+/** Text color that is readable on a cream background. Also used by the HTML report. */
 export const textOnLight = () => tone('#b83c0b');
 
 export function paintBrand(root: HTMLElement) {
@@ -53,6 +53,6 @@ export function paintBrand(root: HTMLElement) {
   set('--brand-text-on-light', textOnLight());
   set('--brand-focus-on-light', tone('#d94d18'));
   set('--brand-ink', tone('#55200a'));
-  // Dark letters on light colours, light letters on dark ones.
+  // Dark text on light brand colors, light text on dark ones.
   set('--ink-on-brand', lch(BRAND)[0] > 0.62 ? '#141414' : '#ffffff');
 }

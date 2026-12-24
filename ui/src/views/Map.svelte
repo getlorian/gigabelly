@@ -10,7 +10,7 @@
   import { rise } from '../lib/motion';
   import { app, complain, selection, toggle } from '../lib/state.svelte';
 
-  // The search lives in the full list.
+  // Search is part of the full list view.
   let view = $state<'simple' | 'full'>('simple');
   $effect(() => {
     if (app.find) view = 'full';
@@ -40,7 +40,7 @@
     e.preventDefault();
     if (item) app.menu = { x: e.clientX, y: e.clientY, item };
   }
-  // The space bar shows what the pointer is on.
+  // The space bar previews the hovered item.
   $effect(() => {
     if (view === 'simple') app.hot = folder?.items.find((i) => i.id === hover) ?? null;
   });

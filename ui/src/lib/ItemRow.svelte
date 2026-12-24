@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * One file or folder, the same everywhere. The icon turns into a tick box on
-   * hover. A click opens the folder when the page can do that, else unfolds actions.
+   * Row for one file or folder. The icon turns into a checkbox on hover. A click
+   * opens the folder if the page supports it, otherwise it unfolds the actions.
    */
   import FileIcon from './FileIcon.svelte';
   import { api, type Item } from './api';
@@ -78,7 +78,7 @@
   .row:hover .tick input, .any .tick input, .lead input:focus-visible { opacity: 1; transform: none; }
   .row:hover .tick > :global(svg), .any .tick > :global(svg), .lead:focus-within > :global(svg) { opacity: 0; transform: scale(0.7); }
   .main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; border: 0; background: none; text-align: left; padding: 9px 14px 9px 0; }
-  /* Separators start at the text, like every list on a Mac. */
+  /* Separators start at the text, as in macOS lists. */
   li:not(:last-child) .main { box-shadow: inset 0 -1px 0 var(--line); }
   .name, .sub { display: block; }
   .sub { font-size: var(--small); color: var(--muted); }

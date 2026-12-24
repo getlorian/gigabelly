@@ -1,13 +1,13 @@
 /**
- * The hat is a loose object with weight. Nothing here knows about moves or
- * timing: it has gravity, air, and a head that touches it at both ends of the
- * brim. Whether it stays on, comes off or lands crooked follows from that.
+ * Rigid-body simulation of the hat. Forces are gravity, air resistance and contact
+ * with the head at both ends of the brim. Whether the hat stays on, comes off or
+ * lands crooked results from these forces only.
  */
 export interface Head {
   /** Both ends of the line the brim rests on. */
   a: { x: number; y: number };
   b: { x: number; y: number };
-  /** Where the middle of the hat is when it sits properly. */
+  /** Center of the hat when seated. */
   x: number;
   y: number;
   /** Tilt in degrees, 0 = as drawn. */
@@ -18,30 +18,57 @@ export interface Hat { x: number; y: number; a: number; vx: number; vy: number; 
 
 const DEG = 180 / Math.PI;
 const GRAVITY = 3400;
-/** Wool is light: air slows it down, turning even more. */
+/** Air resistance: vertical, sideways and against turning, per second. */
 const AIR = 0.9;
 const AIR_SIDE = 6;
 const AIR_TURN = 3;
-/** Open at the bottom, so falling air turns it upright, like a parachute. */
+/** Falling turns the hat upright, because it is open at the bottom. */
 const PARACHUTE = 0.011;
-/** Resistance against turning, as the square of a length. */
+/** Moment of inertia per unit of mass, as a squared length. */
 const INERTIA = 205 ** 2;
 const STIFF = 9000;
 const DAMP = 105;
-/** How hard the knit holds on before the hat comes off. */
+/** Pull at which the hat comes off. */
 const GRIP = 12000;
 const RUB = 0.7;
-/** Both ends of the brim, seen from the middle of the hat. */
+/** Pulls the hat back to the angle of the head, per radian. */
+const RIGHTING = 55;
+/** Beyond this angle, in radians, a much stiffer pull applies: the hat never turns over. */
+const TILT_LIMIT = 0.5;
+const RIGHTING_HARD = 3000;
+/** Largest angle to the head, in radians, at which the hat counts as seated again. */
+const SEATED_WITHIN = 0.45;
+/** Both ends of the brim, relative to the center of the hat. */
 const BRIM = [{ x: -250, y: 248 }, { x: 280, y: -62 }];
+/** Largest speed relative to the head, in drawing units per second, and largest turn, in degrees per second. */
+const MAX_SPEED = 1450;
+const MAX_TURN = 420;
 const STEPS = 4;
 
 export const seated = (h: Head): Hat => ({ x: h.x, y: h.y, a: h.turn, vx: 0, vy: 0, va: 0, on: true });
 
-/** How far the hat is above its place, in drawing units. */
+/** Distance from the hat to its seat, in drawing units. Negative if it is below. */
 export const lift = (hat: Hat, h: Head) => Math.hypot(hat.x - h.x, hat.y - h.y) * Math.sign(h.y - hat.y);
 
-/** Moves the hat on by `dt` while the head goes from `from` to `to`. Returns how hard it hit the head. */
-export function moveHat(hat: Hat, from: Head, to: Head, dt: number) {
+/** Maps an angle in radians to -PI..PI. */
+const wrap = (a: number) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+
+/** Limits the speed of the hat relative to the head, so that it stays close however fast the head moves. */
+export function limitHat(hat: Hat, from: Head, to: Head, dt: number) {
+  const head = { x: (to.x - from.x) / dt, y: (to.y - from.y) / dt };
+  const fast = Math.hypot(hat.vx - head.x, hat.vy - head.y);
+  if (fast > MAX_SPEED) {
+    hat.vx = head.x + ((hat.vx - head.x) / fast) * MAX_SPEED;
+    hat.vy = head.y + ((hat.vy - head.y) / fast) * MAX_SPEED;
+  }
+  hat.va = Math.max(-MAX_TURN, Math.min(MAX_TURN, hat.va));
+}
+
+/**
+ * Advances the hat by `dt` while the head moves from `from` to `to`. `grip` scales how
+ * firmly it is held, 1 = normal. Returns the impact speed on the head, 0 if none.
+ */
+export function moveHat(hat: Hat, from: Head, to: Head, dt: number, grip = 1) {
   const step = dt / STEPS;
   const mix = (p: number, q: number, t: number) => p + (q - p) * t;
   let hit = 0;
@@ -67,7 +94,7 @@ export function moveHat(hat: Hat, from: Head, to: Head, dt: number) {
       const r = { x: end.x * cos - end.y * sin, y: end.x * sin + end.y * cos };
       const p = { x: hat.x + r.x, y: hat.y + r.y };
       const gap = (p.x - a.x) * up.x + (p.y - a.y) * up.y;
-      // Speed of this end against the bit of head below it.
+      // Velocity of this end relative to the point of the head below it.
       const s = Math.min(1.2, Math.max(-0.2, ((p.x - a.x) * along.x + (p.y - a.y) * along.y) / long));
       const w = hat.va / DEG;
       const vx = hat.vx - w * r.y - mix(a.vx, b.vx, s);
@@ -79,7 +106,7 @@ export function moveHat(hat: Hat, from: Head, to: Head, dt: number) {
         press = -STIFF * gap - DAMP * away;
         if (gap < 0) touching++;
         if (!hat.on) press = Math.max(0, press);
-        else if (press < -GRIP) off = true;
+        else if (press < -GRIP * grip) off = true;
         if (!hat.on && away < -200) hit = Math.max(hit, -away);
       }
       const rub = Math.max(-1, Math.min(1, slide / 60)) * -RUB * Math.max(0, press);
@@ -90,13 +117,17 @@ export function moveHat(hat: Hat, from: Head, to: Head, dt: number) {
       turn += r.x * py - r.y * px;
     }
     if (off) hat.on = false;
-    // The head is inside the hat, so it can't slip off sideways once it is down.
+    const angle = wrap((hat.a - mix(from.turn, to.turn, t)) / DEG);
+    const beyond = angle - Math.max(-TILT_LIMIT, Math.min(TILT_LIMIT, angle));
+    turn -= (RIGHTING * angle + RIGHTING_HARD * beyond + (beyond ? 70 * hat.va / DEG : 0)) * INERTIA;
+    // The head is inside the hat, which prevents it from slipping off sideways.
     const home = { x: mix(from.x, to.x, t), y: mix(from.y, to.y, t) };
     const above = (hat.x - home.x) * up.x + (hat.y - home.y) * up.y;
-    const inside = Math.max(0, 1 - Math.max(0, above) / (190 * scale));
+    // With a firmer grip the pull also acts from further away.
+    const inside = Math.max(grip > 1 ? 0.5 : 0, 1 - Math.max(0, above) / (190 * scale));
     if (inside) {
       const drift = hat.vx - (to.x - from.x) / dt;
-      fx += (-900 * (hat.x - home.x) - 130 * drift) * inside;
+      fx += (-900 * grip * (hat.x - home.x) - 130 * Math.sqrt(grip) * drift) * inside;
     }
     hat.vx += fx * step;
     hat.vy += fy * step;
@@ -104,8 +135,8 @@ export function moveHat(hat: Hat, from: Head, to: Head, dt: number) {
     hat.x += hat.vx * step;
     hat.y += hat.vy * step;
     hat.a += hat.va * step;
-    // Both ends down and quiet: the knit holds again.
-    if (!hat.on && touching === 2 && Math.abs(hat.va) < 60) hat.on = true;
+    // The contact points are symmetric, so contact alone would also accept an upside-down hat.
+    if (!hat.on && touching === 2 && Math.abs(angle) < SEATED_WITHIN && Math.abs(hat.va) < 60) hat.on = true;
   }
   return hit;
 }

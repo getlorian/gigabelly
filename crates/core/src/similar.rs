@@ -1,5 +1,5 @@
-//! Photos that look alike: resized, re-saved, lightly edited, or taken a second
-//! apart. Looking alike is an opinion, so nothing here is ever preselected.
+//! Finds similar photos: resized, re-saved, lightly edited, or taken a second
+//! apart. Similarity is a judgment, so results are never preselected.
 
 use crate::dupes::{CloneGroup, DupeProgress};
 use crate::guard::{is_package, Guard};
@@ -10,10 +10,11 @@ use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
 
 const SIDE: usize = 32;
-/// Comparing is quadratic; beyond this the smallest pictures are left out.
+/// Maximum number of pictures, because comparison is quadratic. The smallest files
+/// beyond this are left out.
 const MOST: usize = 60_000;
 
-/// A picture squeezed to 32x32, whatever shape it had, plus its real size.
+/// A picture scaled to 32x32 regardless of aspect ratio, plus its original size.
 pub struct Small {
     pub width: u32,
     pub height: u32,
@@ -37,8 +38,8 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
     tree.walk(ROOT, &mut |id, n| {
         if n.is_dir() {
             let name = tree.name(id);
-            // Pictures in a project belong to the project: icons in three sizes
-            // look alike on purpose, and removing one breaks something.
+            // Project folders are skipped: similar pictures there, such as icon
+            // sizes, are intentional and removing one breaks the project.
             let project = || tree.children(id).any(|c| matches!(tree.name(c), ".git" | "package.json" | "Cargo.toml" | "Package.swift" | "pubspec.yaml" | "Podfile" | "build.gradle" | "pyproject.toml" | "go.mod"));
             return id == ROOT
                 || !(n.flags & F_SKIPPED != 0
@@ -69,7 +70,7 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
                 look
             })
             .collect();
-        // Best first: the one with the most pixels leads its group.
+        // The picture with the most pixels leads its group.
         looks.sort_by_key(|l| (std::cmp::Reverse((l.pixels, l.bytes)), l.id));
         let mut taken = vec![false; looks.len()];
         let mut out = vec![];
@@ -77,8 +78,8 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
             if taken[i] || p.cancel.load(Relaxed) {
                 continue;
             }
-            // Everyone is compared with the leader, never with each other. Else a
-            // chain of small steps would tie a sunset to a cat.
+            // Candidates are compared only with the group leader. Otherwise a chain
+            // of small differences would group unrelated pictures.
             let near: Vec<usize> = (i + 1..looks.len()).into_par_iter().filter(|&j| !taken[j] && alike(&looks[i], &looks[j])).collect();
             if near.is_empty() {
                 continue;
@@ -102,7 +103,7 @@ fn describe(id: NodeId, bytes: u64, s: &Small) -> Option<Look> {
     let grey: Vec<f32> = s.rgb.iter().map(|c| 0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32).collect();
     let mean = grey.iter().sum::<f32>() / grey.len() as f32;
     let spread = (grey.iter().map(|g| (g - mean).powi(2)).sum::<f32>() / grey.len() as f32).sqrt();
-    // A blank wall looks like every other blank wall.
+    // Nearly uniform pictures all look alike, so they are ignored.
     if spread < 10.0 {
         return None;
     }
@@ -115,7 +116,7 @@ fn describe(id: NodeId, bytes: u64, s: &Small) -> Option<Look> {
         }
         sum / (w * h) as f32
     };
-    // Is each block brighter than its right neighbour?
+    // One bit per block: brighter than its right neighbor.
     let mut edges = 0u64;
     for y in 0..8 {
         for x in 0..8 {
@@ -123,7 +124,7 @@ fn describe(id: NodeId, bytes: u64, s: &Small) -> Option<Look> {
             edges = edges << 1 | u64::from(at(x) > at(x + 1));
         }
     }
-    // The slowest waves of the picture (a DCT), each above or below the middle one.
+    // Low-frequency DCT coefficients, one bit each: above the median or not.
     let mut waves = [0f32; 64];
     for (v, row) in waves.chunks_mut(8).enumerate() {
         for (u, w) in row.iter_mut().enumerate() {
@@ -162,7 +163,8 @@ fn alike(a: &Look, b: &Look) -> bool {
         && a.colour.iter().zip(&b.colour).all(|(x, y)| x.iter().zip(y).all(|(x, y)| (x - y).abs() < 22.0))
 }
 
-/// Uncompressed, because it only travels to our own window.
+/// Encodes RGBA pixels as a 24-bit BMP. Uncompressed because it is only sent to
+/// the app's own window.
 pub fn bmp(width: usize, height: usize, rgba: &[u8]) -> Vec<u8> {
     let line = (width * 3).next_multiple_of(4);
     let mut out = Vec::with_capacity(54 + line * height);
@@ -227,7 +229,7 @@ mod backend {
         fn CGContextFillRect(c: Ref, r: Rect);
     }
 
-    /// Owns one reference and gives it back.
+    /// Owns one Core Foundation reference and releases it.
     struct Own(Ref);
     impl Own {
         fn new(r: Ref) -> Option<Own> {
@@ -243,7 +245,8 @@ mod backend {
     }
     const SINT32: isize = 3;
 
-    /// The picture with its longer side at most `side`, and its real size.
+    /// Returns the picture with its longer side at most `side` pixels, and its
+    /// original width and height.
     fn open(path: &Path, side: i32) -> Option<(Own, u32, u32)> {
         let p = path.as_os_str().as_bytes();
         // SAFETY: every object is checked for null and outlives its use; the
@@ -262,7 +265,7 @@ mod backend {
             let values = [kCFBooleanTrue, kCFBooleanTrue, max.0];
             let opts = Own::new(CFDictionaryCreate(std::ptr::null(), keys.as_ptr(), values.as_ptr(), 3, &raw const kCFTypeDictionaryKeyCallBacks, &raw const kCFTypeDictionaryValueCallBacks))?;
             let img = Own::new(CGImageSourceCreateThumbnailAtIndex(src.0, 0, opts.0))?;
-            // The camera may have been held sideways: go by the turned picture.
+            // The thumbnail has EXIF rotation applied; swap the dimensions to match.
             let turned = (CGImageGetWidth(img.0) > CGImageGetHeight(img.0)) != (w > h) && w != h;
             Some(if turned { (img, h, w) } else { (img, w, h) })
         }
@@ -287,7 +290,7 @@ mod backend {
         let px = draw(&img, SIDE, SIDE)?;
         Some(Small { width, height, rgb: px.as_chunks::<4>().0.iter().map(|p| [p[0], p[1], p[2]]).collect() })
     }
-    /// A small BMP for the window.
+    /// Returns a small BMP for the window.
     pub fn thumb(path: &Path, side: u32) -> Option<Vec<u8>> {
         let (img, ..) = open(path, side as i32)?;
         // SAFETY: a live image.

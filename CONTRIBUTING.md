@@ -19,6 +19,12 @@ GigaBelly moves people's files. These are not up for discussion:
 
 A change to `guard.rs`, `rules.rs`, `diet.rs`, `undo.rs` or `apps.rs` needs a test.
 
-Every text exists in English and Turkish (`ui/src/lib/i18n.ts`). Everything that opens or closes is animated through `ui/src/lib/motion.ts`. Belly has no mouth, and his eyes never change shape.
+Every text exists in English and Turkish (`ui/src/lib/i18n.ts`). Everything that opens or closes is animated through `ui/src/lib/motion.ts`. Belly has no mouth, and its eyes never change shape.
+
+## Code style
+
+- Comments are short, plain technical English. They state what the code cannot: reasons, units, invariants and platform quirks. A comment that repeats the code is removed.
+- Humor belongs in the interface texts, not in the source.
+- Commit subjects are plain and imperative, such as "Fix undo after a renamed folder".
 
 By contributing you agree that your work is published under the GPL-3.0, like the rest.

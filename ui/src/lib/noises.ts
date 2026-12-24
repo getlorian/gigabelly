@@ -1,4 +1,4 @@
-/** Two sounds, made on the spot: a paper horn and a firework far away. Quiet on purpose. */
+/** Two synthesized sounds: a party horn and a distant firework. Deliberately quiet. */
 let hiss: AudioBuffer | undefined;
 function noise(c: BaseAudioContext) {
   if (hiss?.sampleRate === c.sampleRate) return hiss;
@@ -13,7 +13,7 @@ function volume(c: BaseAudioContext, points: [number, number][]) {
   points.forEach(([at, much], i) => (i ? v.gain.exponentialRampToValueAtTime(Math.max(0.0001, much), at) : v.gain.setValueAtTime(Math.max(0.0001, much), at)));
   return v;
 }
-/** A reed that slips up to its note, rattles, and gives out at the end. */
+/** Party horn: a reed that slides up to pitch, rattles and drops off at the end. `long` is in seconds. */
 export function toot(c: BaseAudioContext, at: number, long: number) {
   const out = volume(c, [[at, 0], [at + 0.03, 0.13], [at + long * 0.85, 0.1], [at + long + 0.05, 0]]);
   const body = new BiquadFilterNode(c, { type: 'lowpass', frequency: 2600, Q: 0.8 });

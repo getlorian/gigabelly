@@ -11,7 +11,7 @@
 
   const s = $derived(app.boot!.saved.settings);
   let jokes = $derived(s.jokes ? 'on' : 'off');
-  // Shows what is really the case, not what was asked for.
+  // Shows the actual state, not the requested one.
   let watch = $derived(s.watch ? 'on' : 'off');
   async function setWatch() {
     const on = watch === 'on';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** The logo of a removed app on its way to Belly: one honest throw. */
+  /** Throws the logo of a removed app to Belly along a ballistic arc. */
   import { onMount } from 'svelte';
   import AppIcon from './AppIcon.svelte';
   import type { Bait } from './state.svelte';

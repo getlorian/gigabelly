@@ -1,17 +1,16 @@
 :root {
   /* --orange and the other brand shades are set by brand.ts. */
   --pickle: #c4f36b;
-  /* Erasing for good. Far enough from the brand orange to never be mistaken for it. */
+  /* Permanent deletion. Distinct enough from the brand orange not to be confused with it. */
   --danger: #c4162a;
   --ink-on-danger: #ffffff;
   --ui: -apple-system, BlinkMacSystemFont, 'Geist Variable', system-ui, sans-serif;
   --mono: ui-monospace, 'Cascadia Mono', monospace;
-  /* Three voices. The logo speaks once. Display is what the app says out loud:
-     titles, the big numbers and Belly's own words. Everything you read, compare
-     or press is --ui, the letters of the system itself. */
+  /* --logo is for the logo only. --display is for titles, large numbers and
+     Belly's lines. Everything that is read, compared or pressed uses --ui. */
   --logo: 'DynaPuff Variable', var(--ui);
   --display: 'Nunito Variable', ui-rounded, var(--ui);
-  /* The only sizes there are. */
+  /* The complete type scale. */
   --small: 12px; --note: 13px; --base: 14px; --lead: 15px;
   --head: 18px; --title: 26px; --question: 36px; --number: 48px; --hero: 80px;
 }
@@ -46,9 +45,9 @@ body {
 h1, h2, h3 { font-family: var(--display); line-height: 1.2; margin: 0; text-wrap: balance; }
 h1 { font-size: var(--title); font-weight: 500; letter-spacing: -0.02em; }
 h2 { font-size: var(--head); font-weight: 600; letter-spacing: -0.01em; }
-/* One number that answers the page's question. */
+/* The main number of a page. */
 .figure { font-family: var(--display); font-size: var(--number); font-weight: 300; letter-spacing: -0.035em; line-height: 1.1; }
-/* Belly talking. */
+/* Text spoken by Belly. */
 .voice { font-family: var(--display); font-size: var(--lead); font-weight: 600; }
 b, strong { font-weight: 500; }
 p { margin: 0; }

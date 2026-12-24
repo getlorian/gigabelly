@@ -1,5 +1,5 @@
 name: build
-# Packages take long, so they are made only for a version tag or by hand.
+# Packages are slow to build, so only version tags and manual runs create them.
 on:
   push:
     branches: [main]
@@ -27,6 +27,7 @@ jobs:
       - run: npm --prefix ui run build
       - run: node ui/water.test.mjs
       - run: node ui/fling.test.mjs
+      - run: node ui/hat.test.mjs
       - run: node ui/snow.test.mjs
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace

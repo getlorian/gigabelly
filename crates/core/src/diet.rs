@@ -1,5 +1,5 @@
-//! Cleanup in two steps: make a plan the user can read, then execute exactly
-//! that plan. The UI holds only an unguessable token, never a list of paths.
+//! Two-step cleanup: build a plan the user can review, then execute exactly that
+//! plan. The UI executes it with an unguessable token, not a list of paths.
 
 use crate::dupes::CloneGroup;
 use crate::guard::{in_use, Guard, Refusal, Stamp};
@@ -12,21 +12,21 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct PlanItem {
-    /// Its place in the scan, if it has one.
+    /// Node in the scan, if any.
     pub id: Option<NodeId>,
     pub path: String,
     pub size: u64,
     pub files: u32,
     pub dir: bool,
     pub kind: Kind,
-    /// The folder is not what the scan saw. `size` and `files` are the new ones.
+    /// The folder changed since the scan. `size` and `files` hold the new values.
     pub changed: bool,
-    /// The service that would remove it from other devices, too.
+    /// Sync service that would also remove it from other devices.
     pub cloud: Option<String>,
-    /// Set for things found without a scan.
+    /// Set for items found without a scan.
     #[serde(skip)]
     stamp: Option<Stamp>,
-    /// Goes only if this one went, too.
+    /// Path of an item that must be removed before this one is.
     #[serde(skip)]
     after: Option<String>,
 }
@@ -45,13 +45,13 @@ pub struct Plan {
 }
 #[derive(Debug, Default, Serialize)]
 pub struct Outcome {
-    /// How many things went, with or without a place in the scan.
+    /// Number of items moved, whether or not they are in the scan.
     pub count: usize,
     pub moved: Vec<NodeId>,
     pub bytes: u64,
     pub files: u64,
     pub failed: Vec<Failure>,
-    /// Where everything is now, so it can come back.
+    /// New locations of the moved items, used for undo.
     #[serde(skip)]
     pub trail: Vec<Moved>,
 }
@@ -67,11 +67,11 @@ fn token() -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// What is in a folder right now: size, files, newest change.
+/// Returns the current size, file count and newest modification time of a folder.
 pub type Measure<'a> = &'a dyn Fn(&Path) -> Option<(u64, u32, u32)>;
 
-/// `measure` is given when the scan is not fresh: folders are then looked at again,
-/// because something may have been saved in them since.
+/// `measure` is passed when the scan is not fresh. Folders are then measured again,
+/// because files may have been saved in them since.
 pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGroup]>, measure: Option<Measure>) -> Plan {
     let mut ids: Vec<NodeId> = ids.iter().copied().filter(|&i| i != ROOT && tree.get(i).is_some()).collect();
     ids.sort_unstable();
@@ -87,7 +87,7 @@ pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGr
     for g in clones.unwrap_or_default() {
         let survivor = g.files.iter().any(|&f| !picked.contains(&f) && still_there(tree, f));
         if !survivor {
-            // Keep the first one the user would otherwise have wiped out.
+            // Every copy is selected or missing. Keep the first selected one.
             spared.extend(g.files.iter().find(|&&f| picked.contains(&f)));
         }
     }
@@ -100,7 +100,7 @@ pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGr
                 let n = tree.node(id);
                 let (mut size, mut files, mut changed) = (n.size, n.files, false);
                 if let Some((s, f, newest)) = measure.filter(|_| n.is_dir()).and_then(|m| m(&path)) {
-                    // Sizes alone may differ because of hard links into other folders.
+                    // Size is not compared: hard links into other folders can change it.
                     if f != n.files || newest > n.mtime {
                         (size, files, changed) = (s, f, true);
                     }
@@ -119,17 +119,17 @@ pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGr
     plan
 }
 
-/// One thing to remove that does not come from the scanned tree.
+/// An item to remove that does not come from the scanned tree.
 pub struct Loose {
     pub path: PathBuf,
     pub size: u64,
     pub files: u32,
     pub stamp: Stamp,
-    /// The app this belongs to. It must not be running.
+    /// The app this item belongs to. It must not be running.
     pub app: Option<PathBuf>,
 }
 
-/// The order is kept: an app comes before its leftovers.
+/// Preserves order: an app comes before its leftovers.
 pub fn plan_loose(tree: Option<&Tree>, guard: &Guard, parts: &[Loose]) -> Plan {
     let mut plan = Plan { token: token(), items: vec![], blocked: vec![], total: 0, files: 0 };
     let picked: HashSet<&Path> = parts.iter().map(|p| p.path.as_path()).collect();
@@ -153,7 +153,7 @@ pub fn plan_loose(tree: Option<&Tree>, guard: &Guard, parts: &[Loose]) -> Plan {
     plan
 }
 
-/// The surviving copy must really still be there, unmodified.
+/// Returns true if the file still exists on disk, unmodified.
 fn still_there(tree: &Tree, id: NodeId) -> bool {
     if tree.is_gone(id) {
         return false;
@@ -173,7 +173,7 @@ pub fn execute(
     let mut out = Outcome::default();
     let mut gone: HashSet<String> = HashSet::new();
     for (i, item) in plan.items.iter().enumerate() {
-        // Without its app gone, an app's data is not a leftover.
+        // App data is not a leftover while its app remains.
         if item.after.as_ref().is_some_and(|a| !gone.contains(a)) {
             out.failed.push(Failure { path: item.path.clone(), error: "app_stayed".into() });
             progress(i + 1, out.bytes);

@@ -1,7 +1,7 @@
 /**
- * Takes a picture of the mascot as he looks right now, for the graphics card.
- * Anything marked `data-loose` in his drawing gets a picture of its own, since it
- * parts from him in the water. `data-ground` (his shadow) is left out.
+ * Rasterizes the current mascot SVG into textures for WebGL. Elements marked
+ * `data-loose` get their own image because they separate from the body in the
+ * water. `data-ground` (the shadow) is left out.
  */
 import { PIECE } from './slime';
 
@@ -32,7 +32,7 @@ export async function shoot(svg: SVGSVGElement): Promise<Shot> {
   const toDrawing = svg.getScreenCTM()!.inverse();
   const loose = names.map(async (name) => {
     const g = [...svg.querySelectorAll<SVGGElement>(`[data-loose="${name}"]`)].at(-1)!;
-    // Its own box, seen in the coordinates of the whole drawing.
+    // Bounding box in the coordinates of the whole drawing.
     const b = g.getBBox(), m = toDrawing.multiply(g.getScreenCTM()!);
     const xs: number[] = [], ys: number[] = [];
     for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]] as const) {
@@ -42,7 +42,7 @@ export async function shoot(svg: SVGSVGElement): Promise<Shot> {
     const [x, y] = [Math.min(...xs) - 8, Math.min(...ys) - 8];
     const box = { x, y, w: Math.max(...xs) + 8 - x, h: Math.max(...ys) + 8 - y };
     const shot = await picture(svg, box, 320);
-    // Keeps only this part and the definitions it draws with.
+    // Keeps only this part and the defs it uses.
     for (const el of [...shot.copy.children]) if (el.tagName !== 'defs' && (el as SVGElement).dataset.loose !== name) el.remove();
     return { image: await shot.load(), box };
   });

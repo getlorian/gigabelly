@@ -19,7 +19,7 @@
     if (app.overview) attempt(api.bigBoys(k || null)).then((r) => { if (k === kind) list = { kind: k, items: r ?? [] }; });
   });
 
-  // Picking one of the really big ones: Belly wants to show that he can lift it.
+  // Picking a file at least half the size of the largest one makes Belly react to its weight.
   let picked = 0;
   $effect(() => {
     const biggest = list?.items[0]?.size ?? Infinity;

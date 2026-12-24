@@ -1,4 +1,4 @@
-// Throws Belly around and fails if he ever leaves the window, gets lost or never comes home.
+// Throws the mascot in all directions and fails if it leaves the window or does not return home.
 import { rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';

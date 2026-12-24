@@ -1,4 +1,4 @@
-// Bullies the water in the toilet and fails if it ever turns spiky or does not calm down.
+// Stress test for the toilet water. Fails if the surface turns spiky or does not calm down.
 import { rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';
@@ -14,7 +14,7 @@ function look(w) {
   for (let a = -0.9; a < 0.91; a += 0.05) for (let b = -0.9; b < 0.91; b += 0.05) {
     if (a * a + b * b > 0.85) continue;
     const h = w.height(a, b);
-    // NaN must not slip through a comparison.
+    // NaN would pass the comparisons below.
     if (!Number.isFinite(h)) return [Infinity, Infinity];
     top = Math.max(top, Math.abs(h));
     steep = Math.max(steep, Math.abs(w.height(a + 0.05, b) - h) / (0.05 * 50));
@@ -37,7 +37,7 @@ for (const [name, seconds, act] of [
   for (let f = 0; f < seconds * 60; f++) {
     act(w, f);
     w.run(1 / 60, 0.4);
-    // The whirlpool itself is steep on purpose.
+    // The whirlpool is steep by design.
     if (f % 5 === 0 && w.swirl < 0.01) steepest = Math.max(steepest, look(w)[1]);
   }
   for (let f = 0; f < 360; f++) w.run(1 / 60, 0.4);

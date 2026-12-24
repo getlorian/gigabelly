@@ -42,14 +42,14 @@ fn wide(p: &Path) -> Vec<u16> {
 pub fn list(path: &Path, vol: &Volume, out: &mut Vec<RawEntry>) -> io::Result<()> {
     use std::os::windows::fs::MetadataExt;
     use windows_sys::Win32::Storage::FileSystem::*;
-    // Cloud placeholders: they look big but take no space here.
+    // Cloud placeholders report a size but take no local space.
     const CLOUD: u32 =
         FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
     for e in std::fs::read_dir(path)? {
         let e = e?;
         let Ok(m) = e.metadata() else { continue };
         let attr = m.file_attributes();
-        // FILETIME (100 ns since 1601) to unix seconds.
+        // FILETIME (100 ns since 1601) to Unix seconds.
         let mtime = (m.last_write_time() / 10_000_000)
             .saturating_sub(11_644_473_600)
             .min(u32::MAX as u64) as u32;
@@ -59,8 +59,8 @@ pub fn list(path: &Path, vol: &Volume, out: &mut Vec<RawEntry>) -> io::Result<()
             flags |= F_SPECIAL;
         } else if attr & FILE_ATTRIBUTE_DIRECTORY != 0 {
             flags |= F_DIR;
-            // Junctions and mount points lead elsewhere. OneDrive folders are also
-            // reparse points, but real ones: only those may be entered.
+            // Junctions and mount points lead elsewhere and are skipped. OneDrive
+            // folders are also reparse points but are real folders, so they are entered.
             if attr & FILE_ATTRIBUTE_REPARSE_POINT != 0 && std::fs::read_link(e.path()).is_ok() {
                 flags |= F_SKIPPED;
             }

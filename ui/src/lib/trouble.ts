@@ -1,7 +1,7 @@
 /**
- * What the user reads when something fails. The engine only sends a word (see
- * trouble.rs); raw system text goes to the console and never on screen. Every
- * entry says what happened, whether anything was lost, and what to do next.
+ * User-facing error messages. The engine sends only a code word (see
+ * trouble.rs). Raw system text goes to the console, never to the screen. Every
+ * entry says what happened, whether anything was lost and what to do next.
  */
 import { api } from './api';
 import { lang, jokes, type View } from './state.svelte';
@@ -9,7 +9,7 @@ import { lang, jokes, type View } from './state.svelte';
 type Pair = readonly [en: string, tr: string];
 export type Fix = 'finder' | 'disk' | 'trash' | 'rescan' | 'keep';
 interface Trouble {
-  /** Belly's version. Shown when his comments are on. */
+  /** Belly's wording. Shown when jokes are on. */
   say: Pair;
   plain: Pair;
   help: Pair;
@@ -98,7 +98,7 @@ const TROUBLES = {
     help: ['A later cleanup took the folder this was in. Put that one back first. Nothing is lost.', 'Bunun durduğu klasör daha sonraki bir temizlikte çöpe gitti. Önce onu geri al. Kaybolan bir şey yok.'],
   },
   keep_lost: {
-    // No joke here: something the user relied on is gone.
+    // No joke in either variant: data the user relied on is lost.
     say: ['Your “Hands off” list is lost', '“Dokunulmayacaklar” listen kayboldu'], plain: ['Your “Hands off” list is lost', '“Dokunulmayacaklar” listen kayboldu'], fix: 'keep',
     help: ['The settings file was damaged. Nothing can be removed until you have checked the list. Your files are untouched.', 'Ayar dosyası bozulmuş. Listeyi gözden geçirene kadar hiçbir şey silinemez. Dosyalarına bir şey olmadı.'],
   },
@@ -139,7 +139,7 @@ const FIXES: Record<Fix, Pair> = {
 };
 const pick = (p: Pair) => p[lang() === 'tr' ? 1 : 0];
 
-/** Finds the entry for whatever was thrown. */
+/** Returns the entry for a thrown value. */
 export function find(e: unknown): Trouble {
   const word = String(e).split(':')[0]!.trim();
   const name = SAME[word] ?? word;
@@ -149,7 +149,7 @@ export function explain(e: unknown) {
   const x = find(e);
   return { title: pick(jokes() ? x.say : x.plain), help: pick(x.help), fix: x.fix };
 }
-/** A few words, for lists. */
+/** Short message for lists. */
 export const brief = (e: unknown) => pick(find(e).plain);
 
 export const fixName = (f: Fix) => pick(FIXES[f]);

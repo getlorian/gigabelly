@@ -1,5 +1,5 @@
-//! Life outside the window: the menu bar, a look at the disk now and then, and
-//! a scan by itself while nobody is watching. All of it is off until asked for.
+//! Background features: menu bar icon, periodic disk checks and automatic scans
+//! while the window is hidden. All are off by default.
 
 use crate::commands::Belly;
 use crate::store::Every;
@@ -15,10 +15,10 @@ use tauri_plugin_notification::NotificationExt;
 
 const TRAY: &str = "belly";
 const ROUND: Duration = Duration::from_secs(600);
-/// A notice about growth below this would only be noise.
+/// Minimum growth in bytes that triggers a notification.
 const FEAST: u64 = 10_000_000_000;
 
-/// `{p}` is a number of percent and `{a}` an amount.
+/// `{p}` is a percentage and `{a}` a size.
 #[derive(Clone, Deserialize)]
 pub struct Texts {
     open: String,
@@ -55,7 +55,7 @@ pub fn show(app: &AppHandle) {
         let _ = w.set_focus();
     }
 }
-/// Out of sight, also out of the Dock. Still in the menu bar.
+/// Hides the window and the Dock icon. The menu bar icon remains.
 pub fn hide(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
@@ -64,7 +64,7 @@ pub fn hide(app: &AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
-/// Make the menu bar match the settings and the language.
+/// Updates the menu bar to match the settings and language.
 pub fn refresh(app: &AppHandle) -> tauri::Result<()> {
     let b = app.state::<Arc<Belly>>();
     let on = b.store.lock().unwrap().data.settings.watch;
@@ -94,14 +94,15 @@ pub fn refresh(app: &AppHandle) -> tauri::Result<()> {
     look_at_disk(app, false);
     Ok(())
 }
-/// The menu bar belongs to the main thread.
+/// Runs `refresh` on the main thread, which owns the menu bar.
 pub fn refresh_soon(app: &AppHandle) -> Result<(), String> {
     let a = app.clone();
     app.run_on_main_thread(move || drop(refresh(&a))).map_err(|e| e.to_string())
 }
 
-/// macOS runs an app that was never moved out of the download from a made-up
-/// place. An entry pointing there, or into a disk image, would soon be dead.
+/// macOS runs an app that was never moved from its download location from a
+/// temporary path (App Translocation). A login item pointing there, or into a disk
+/// image, would soon break.
 fn settled() -> bool {
     std::env::current_exe().is_ok_and(|p| {
         let p = p.to_string_lossy().into_owned();
@@ -111,14 +112,14 @@ fn settled() -> bool {
 pub fn start_with_computer(app: &AppHandle, on: bool) -> Result<(), String> {
     let auto = app.autolaunch();
     if !on {
-        // Not being there is just as good as being removed.
+        // A missing entry is as good as a removed one, so errors are ignored.
         let _ = auto.disable();
         return Ok(());
     }
     if !settled() {
         return Err("move_first".into());
     }
-    // A build from the workshop must not end up in someone's login items.
+    // Debug builds must not be added to login items.
     if cfg!(debug_assertions) {
         return Ok(());
     }
@@ -127,14 +128,14 @@ pub fn start_with_computer(app: &AppHandle, on: bool) -> Result<(), String> {
 
 pub fn start(app: &AppHandle) {
     let auto = app.autolaunch();
-    // If it was switched off in the system settings it stays off; if it is on,
-    // it should point to where the app is today.
+    // If autostart was disabled in system settings, leave it off. If enabled,
+    // update it to the app's current path.
     if !cfg!(debug_assertions) && settled() && auto.is_enabled().unwrap_or(false) {
         let _ = auto.enable();
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        // Let the computer finish starting up first.
+        // Wait for system startup to finish.
         std::thread::sleep(Duration::from_secs(60));
         loop {
             if app.state::<Arc<Belly>>().store.lock().unwrap().data.settings.watch {
@@ -153,7 +154,8 @@ fn notify(app: &AppHandle, title: String, body: String) {
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
-/// Say it once when the line is crossed, and again only after it got better.
+/// Returns (notify, alerted). Notifies once when the threshold is crossed, and
+/// again only after usage has dropped.
 fn crossed(percent: u64, line: u8, alerted: bool) -> (bool, bool) {
     if line == 0 {
         return (false, false);
@@ -162,12 +164,12 @@ fn crossed(percent: u64, line: u8, alerted: bool) -> (bool, bool) {
     if percent >= line {
         (!alerted, true)
     } else {
-        // Hovering around the line must not ring every ten minutes.
+        // 2-point hysteresis prevents repeated notifications near the threshold.
         (false, alerted && percent + 2 > line)
     }
 }
 
-/// `speak` is false while the app starts: it does not know the language yet.
+/// `speak` is false during startup, before the UI has sent the language strings.
 fn look_at_disk(app: &AppHandle, speak: bool) {
     let b = app.state::<Arc<Belly>>();
     let Some(d) = disks::list().into_iter().next() else { return };
@@ -184,7 +186,7 @@ fn look_at_disk(app: &AppHandle, speak: bool) {
         (tell && speak, line)
     };
     if let Some(tray) = app.tray_by_id(TRAY) {
-        // The number appears only when it matters.
+        // Show the percentage only above the threshold.
         let full = line > 0 && percent >= u64::from(line);
         let _ = tray.set_title(full.then(|| fill(&t.percent, percent, 0)));
         let _ = tray.set_tooltip(Some(fill(&t.free, percent, d.free)));
@@ -198,7 +200,7 @@ fn due(every: Every, last: u64, now: u64) -> bool {
     const HOUR: u64 = 3600;
     let gap = match every {
         Every::Never => return false,
-        // A little less than a day, or it would drift later every day.
+        // Slightly less than a full period, so the time does not drift later.
         Every::Day => 20 * HOUR,
         Every::Week => 6 * 24 * HOUR + 20 * HOUR,
     };
@@ -209,7 +211,7 @@ fn scan_if_due(app: &AppHandle) {
     let b = app.state::<Arc<Belly>>().inner().clone();
     let hidden = || app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(true));
     let every = b.store.lock().unwrap().data.settings.every;
-    // Only the place the user has chosen before, and only behind their back.
+    // Only rescan the previously chosen folder, and only while the window is hidden.
     if !hidden() || !b.recall() {
         return;
     }
@@ -218,7 +220,7 @@ fn scan_if_due(app: &AppHandle) {
         return;
     }
     if let Ok(Some(_)) = b.run_scan(root, true, |_| {}) {
-        // The window has to let go of everything it knew about the old scan.
+        // The window must discard all data from the old scan.
         let _ = app.emit("rescanned", ());
         let more = b.growth();
         if more >= FEAST {

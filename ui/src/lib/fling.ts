@@ -1,10 +1,8 @@
 /**
- * Belly between your fingers. He sticks to the floor and stretches like slime,
- * comes loose when you pull hard enough and then hangs from the spot you hold
- * him by, swinging. Let go and he is a soft, bottom-heavy body: edges of the
- * window press him flat before they throw him back, and he rocks until he stands.
- * He gets home the way he came down: in jumps.
- * Works in pixels and knows nothing about drawing.
+ * Physics of picking up and throwing the mascot. While the feet stick to the floor it
+ * stretches; pulled far enough it comes loose and swings from the held point. When
+ * released it is a soft, bottom-heavy body that bounces off the edges of the window,
+ * comes to rest and returns home in jumps. Units are pixels, independent of the drawing.
  */
 export interface Spot { x: number; y: number }
 export interface Box extends Spot { w: number }
@@ -12,43 +10,60 @@ export type Phase = 'rest' | 'stuck' | 'held' | 'flying' | 'dazed' | 'home';
 
 const GRAVITY = 2700;
 const FASTEST = 2600;
-/** How far he stretches before he comes loose, in widths of his box. */
+/** Stretch at which the feet come loose, in widths of the box. */
 const HOLD = 0.5;
+/** Seconds spent dazed before returning home. */
 const DAZED = 1.7;
-/** Middle of his body inside his box, and how far it reaches, in widths. */
+/** Center of the body inside its box, and its extents from there, in widths. */
 export const MIDDLE = { x: 0.505, y: 0.56 };
 const REACH = { side: 0.44, down: 0.34, up: 0.46 };
-/** Pressed flat for about a tenth of a second, and gives back a good half of the speed. */
+/** Edge contact: lasts about 0.1 s and returns slightly more than half of the speed. */
 const SOFT = 30 ** 2;
 const LOSS = 2 * 0.17 * 30;
 const RUB = 0.13;
-/** Further over than this he never goes, or the hat would be under him. */
+/** Largest tilt in radians. Beyond it the hat would end up below the body. */
 const OVER = 1;
+/** Seconds of crouching before a jump. */
 const CROUCH = 0.26;
-/** One jump along the floor. */
+/**
+ * Soft-body bending. `mid` is driven by the acceleration of the held point, `tip`
+ * follows `mid`, so a shake travels through the body as a wave.
+ */
+const FLEX = { drive: 0.34, k: 150, c: 9, tipK: 210, tipC: 12, most: 0.24 };
+/** Spring of `stretch` while held. */
+const LENGTH = { k: 190, c: 10, rest: 0.14 };
+/** Length of one jump along the floor. */
 const HOP = 270;
 const clamp = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 const turned = (p: Spot, a: number): Spot => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
 
 export class Fling {
   phase: Phase = 'rest';
-  /** Middle of his body, and its speed. */
+  /** Center of the body, and its velocity. */
   at: Spot = { x: 0, y: 0 };
   v: Spot = { x: 0, y: 0 };
   /** Radians, clockwise. */
   tilt = 0;
   spin = 0;
-  /** How far he is stretched while his feet stick, in widths. */
+  /** Stretch while the feet stick to the floor, in widths. */
   pull: Spot = { x: 0, y: 0 };
-  /** Longer (above 0) or flatter (below) than usual. */
+  /** Relative change in height: above 0 is longer, below 0 is flatter. */
   stretch = 0;
+  /**
+   * Sideways displacement of the body relative to `pivot`, in widths, in the
+   * body's own frame. `pivot` is the height of the fixed point, measured from the
+   * middle of the body in widths (positive is down).
+   */
+  flex = { mid: 0, tip: 0, pivot: 0 };
+  #flexV = { mid: 0, tip: 0 };
+  #stretchV = 0;
   /** Speed of the last bump, in widths per second. `n` counts them. */
   jolt = { x: 0, y: 0, n: 0 };
-  /** What the edges push into him: the drawing stays outside by as much. */
+  /** Penetration into the edges. The drawing is moved back by this amount. */
   #dent: Spot = { x: 0, y: 0 };
   #touch = { x: false, y: false };
   #hand: Spot = { x: 0, y: 0 };
-  /** The spot he is held by, seen from his middle, and where that is now. */
+  /** The held point relative to the center of the body, and its current position and velocity. */
   #grip: Spot = { x: 0, y: 0 };
   #hook: Spot = { x: 0, y: 0 };
   #hookV: Spot = { x: 0, y: 0 };
@@ -63,11 +78,12 @@ export class Fling {
     this.#hand = hand;
     this.#hook = { ...hand };
     this.#hookV = fresh ? { x: 0, y: 0 } : { ...this.v };
+    this.#stretchV = 0;
     this.#grip = turned({ x: hand.x - this.at.x, y: hand.y - this.at.y }, -this.tilt);
     this.#dent = { x: 0, y: 0 };
     this.#go(fresh ? 'stuck' : 'held');
   }
-  /** Jumps at something himself, and a little too far. */
+  /** Jumps at `prey`, slightly overshooting. */
   pounce(prey: Spot, home: Box) {
     if (this.phase !== 'rest') return;
     this.at = Fling.middle(home);
@@ -81,7 +97,7 @@ export class Fling {
   drop() {
     if (this.phase === 'stuck') this.#go('rest');
     else if (this.phase === 'held') {
-      // What the hand did counts, not where he hung at that moment.
+      // The throw uses the velocity of the hand, not that of the swinging body.
       const fast = Math.hypot(this.#hookV.x, this.#hookV.y);
       const k = fast > FASTEST ? FASTEST / fast : 1;
       this.v = { x: this.#hookV.x * k, y: this.#hookV.y * k };
@@ -89,12 +105,12 @@ export class Fling {
     }
     this.pull = { x: 0, y: 0 };
   }
-  /** Something else needs him: straight home. */
+  /** Ends any interaction and returns home. */
   recall() {
     if (this.phase === 'stuck') this.drop();
     else if (this.phase !== 'rest' && this.phase !== 'home') this.#go('home');
   }
-  /** Where to draw the middle of his body. */
+  /** Where to draw the center of the body. */
   get spot(): Spot { return { x: this.at.x - this.#dent.x, y: this.at.y - this.#dent.y }; }
 
   #go(p: Phase) { this.phase = p; this.#c = 0; this.#air = 0; }
@@ -110,6 +126,25 @@ export class Fling {
     if (Math.abs(this.tilt) > OVER && this.phase !== 'stuck') this.spin -= ((this.tilt - clamp(this.tilt, OVER)) * 700 + this.spin * 9) * dt;
     this.spin = clamp(this.spin, 13);
     this.tilt += this.spin * dt;
+    this.#bend(dt, home.w);
+  }
+
+  /** Acceleration felt by the body in this step, in pixels per second squared, without gravity. */
+  #felt: Spot = { x: 0, y: 0 };
+  #bend(dt: number, w: number) {
+    const { flex, tilt } = this;
+    const v = this.#flexV;
+    const side = this.#felt.x * Math.cos(tilt) + this.#felt.y * Math.sin(tilt);
+    this.#felt = { x: 0, y: 0 };
+    // Bounded, so that very fast shaking saturates instead of tearing the shape apart.
+    const goal = -FLEX.most * Math.tanh((side / w) * (FLEX.drive / FLEX.k) / FLEX.most);
+    v.mid += ((goal - flex.mid) * FLEX.k - v.mid * FLEX.c) * dt;
+    v.tip += ((flex.mid * 1.25 - flex.tip) * FLEX.tipK - v.tip * FLEX.tipC) * dt;
+    flex.mid = clamp(flex.mid + v.mid * dt, 0.3);
+    flex.tip = clamp(flex.tip + v.tip * dt, 0.38);
+    // Held: fixed at the hand. Standing: fixed at the feet.
+    const pivot = this.phase === 'held' ? this.#grip.y / w : this.phase === 'flying' ? 0 : REACH.down;
+    flex.pivot += (pivot - flex.pivot) * Math.min(1, dt * 9);
   }
 
   #stuck(home: Box) {
@@ -124,60 +159,68 @@ export class Fling {
   }
 
   #hang(dt: number, w: number, room: { w: number; h: number }) {
-    // The hand may leave the window, he can't.
+    // The pointer may leave the window, the body may not.
     const hand = { x: Math.max(0, Math.min(room.w, this.#hand.x)), y: Math.max(0, Math.min(room.h, this.#hand.y)) };
     const [h, hv] = [this.#hook, this.#hookV];
     const ax = (hand.x - h.x) * 1600 - hv.x * 80;
+    const ay = (hand.y - h.y) * 1600 - hv.y * 80;
     hv.x += ax * dt;
-    hv.y += ((hand.y - h.y) * 1600 - hv.y * 80) * dt;
+    hv.y += ay * dt;
+    this.#felt = { x: ax, y: ay };
     h.x += hv.x * dt;
     h.y += hv.y * dt;
-    // A pendulum. Held at the side he hangs crooked, but never upside down: the hat.
+    // Pendulum. The rest angle depends on the held point and is limited, so that the body never hangs upside down.
     const g = this.#grip;
     const long = Math.max(0.3 * w, Math.hypot(g.x, g.y));
     const hangs = clamp(-Math.atan2(g.x, Math.max(0.25 * w, -g.y)), 0.6);
-    this.spin += ((-GRAVITY * Math.sin(this.tilt - hangs) + clamp(ax, 9000) * Math.cos(this.tilt)) / long - 3.6 * this.spin) * dt;
+    this.spin += ((-GRAVITY * Math.sin(this.tilt - hangs) + clamp(ax, 6500) * Math.cos(this.tilt)) / long - 3.6 * this.spin) * dt;
     const r = turned(g, this.tilt);
     const to = { x: h.x - r.x, y: h.y - r.y };
     this.v = { x: clamp((to.x - this.at.x) / dt, FASTEST), y: clamp((to.y - this.at.y) / dt, FASTEST) };
     this.at = to;
-    this.stretch = 0.12 + Math.min(0.2, this.spin ** 2 * 0.004 + Math.abs(hv.y) / 9000);
+    // The body hangs from the hand: pulling up makes it longer, pushing down shorter.
+    const along = ax * Math.sin(this.tilt) - ay * Math.cos(this.tilt);
+    const goal = LENGTH.rest + 0.24 * Math.tanh(along / w / 90) + Math.min(0.1, this.spin ** 2 * 0.002);
+    this.#stretchV += ((goal - this.stretch) * LENGTH.k - this.#stretchV * LENGTH.c) * dt;
+    this.stretch = Math.max(-0.2, Math.min(0.46, this.stretch + this.#stretchV * dt));
   }
 
   #fly(dt: number, w: number, room: { w: number; h: number }) {
     const { at, v } = this;
     const [sin, cos] = [Math.sin(this.tilt), Math.cos(this.tilt)];
-    // Lying on his side he is as wide as he is usually tall.
+    // Extents of the tilted body.
     const side = w * Math.hypot(REACH.side * cos, REACH.down * sin);
     const down = w * Math.hypot(REACH.side * sin, REACH.down * cos);
     const over = {
       x: at.x < side ? at.x - side : Math.max(0, at.x - (room.w - side)),
       y: at.y < REACH.up * w ? at.y - REACH.up * w : Math.max(0, at.y - (room.h - down)),
     };
-    // Let go half outside: pushed back in, not shot across the room.
+    // Released partly outside the window: move back in without gaining speed.
     const most = 0.32 * w;
     for (const a of ['x', 'y'] as const) if (Math.abs(over[a]) > most) {
       at[a] -= over[a] - clamp(over[a], most);
       over[a] = clamp(over[a], most);
     }
     let twist = 0;
+    const before = { ...v };
     let ground = 0;
     for (const a of ['x', 'y'] as const) {
       const d = over[a];
       if (d && !this.#touch[a] && v[a] * d > 0 && Math.abs(v[a]) > 150) this.#bump(a === 'x' ? v.x : 0, a === 'y' ? v.y : 0, w);
       this.#touch[a] = !!d;
       if (!d) continue;
-      // The flatter, the harder it gets.
+      // Resistance grows with compression.
       const force = SOFT * d * (1 + 3 * (d / (0.2 * w)) ** 2) + LOSS * v[a];
       if (force * d <= 0) continue;
       v[a] -= force * dt;
       if (a === 'x') twist -= (force / w) * 0.22;
       else if (d > 0) ground = force;
     }
+    this.#felt = { x: (v.x - before.x) / dt, y: (v.y - before.y) / dt };
     v.y += GRAVITY * dt;
     v.x -= v.x * 0.15 * dt;
     if (ground) {
-      // The floor holds his feet back while the rest of him goes on.
+      // Floor friction acts on the feet and tips the body forward.
       const rub = Math.min(Math.abs(v.x), RUB * ground * dt) * Math.sign(v.x);
       v.x -= rub;
       twist += (rub / dt / w) * 1.1;
@@ -187,14 +230,14 @@ export class Fling {
     at.y += v.y * dt;
     this.#dent = { x: clamp(over.x, most), y: clamp(over.y, most) };
     const pressed = this.#dent.y / (0.72 * w);
-    // Falling makes him long, the floor makes him flat, a wall squeezes him upwards.
+    // Falling lengthens the body, the floor flattens it, walls squeeze it upwards.
     this.stretch = over.y ? -Math.abs(pressed) : Math.abs(this.#dent.x) / w * 0.9 + clamp((Math.abs(v.y) - Math.abs(v.x) * 0.6) / 8000, 0.2);
     const quiet = over.y > 0 && Math.hypot(v.x, v.y) < 45 && Math.abs(this.tilt) < 0.14 && Math.abs(this.spin) < 0.9;
     if (this.phase === 'flying' && (quiet || this.#c > 7)) this.#go('dazed');
     else if (this.phase === 'dazed' && this.#c > DAZED) this.#go('home');
   }
 
-  /** Crouch, jump, land; as often as it takes. The last one ends exactly at home. */
+  /** Repeats crouch, jump and landing. The last jump ends exactly at home. */
   #leap(dt: number, home: Box, room: { w: number; h: number }) {
     const { at, v } = this;
     const goal = Fling.middle(home);
@@ -212,7 +255,7 @@ export class Fling {
       const rise = Math.max(0, at.y - to.y) + home.w * 0.55;
       this.#air = Math.sqrt((2 * rise) / GRAVITY) + Math.sqrt((2 * (rise + to.y - at.y)) / GRAVITY);
     }
-    // Home may move under him (scrolling), so he keeps aiming; standing still it is one plain arc.
+    // Re-aimed every step, because home may move while scrolling.
     const to = this.#to ?? goal;
     const left = this.#air;
     v.x = (to.x - at.x) / left;
@@ -229,6 +272,8 @@ export class Fling {
     this.#c = 0;
     if (this.#to) return;
     this.tilt = this.spin = this.stretch = 0;
+    this.flex = { mid: 0, tip: 0, pivot: 0 };
+    this.#flexV = { mid: 0, tip: 0 };
     this.#go('rest');
   }
   #to: Spot | null = null;

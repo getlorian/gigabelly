@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// Broad file families. Kept to six colours plus neutrals on purpose: more hues
-/// than that stop being distinguishable, especially for colour-blind users.
+/// Broad file families. Limited to six colors plus neutrals: more hues are hard
+/// to distinguish, especially for color-blind users.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[repr(u8)]

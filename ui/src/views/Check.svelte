@@ -14,7 +14,7 @@
 
   const o = $derived(app.overview);
   let picking = $state(false);
-  /** The number of the scan is the time it was made. */
+  /** The scan id is the time of the scan, in Unix seconds. */
   const old = $derived(!!o && Date.now() / 1000 - o.scan > 600);
   const stage = $derived(app.scanning ? 'scan' : app.recalling ? 'recall' : !o || picking ? 'pick' : 'result');
   let seconds = $state(0);
@@ -34,7 +34,7 @@
   });
   $effect(() => {
     void app.rev;
-    // Disks come and go while the app is open.
+    // Disks can be connected or removed while the app is open.
     attempt(api.disks()).then((d) => {
       if (d && app.boot) app.boot.disks = d;
     });
@@ -48,11 +48,11 @@
   const kind = $derived(o?.kinds.find((k) => k.kind === focus));
   const kindSum = $derived(o?.kinds.reduce((a, k) => a + k.size, 0) || 1);
 
-  // The one big number: scan progress, the total, or whatever is pointed at.
+  // The large number: scan progress, the total, or the hovered kind.
   const number = Tween.of(() => (app.scanning ? (app.tick?.bytes ?? 0) : (kind?.size ?? o?.size ?? 0)), { duration: numberMs(), easing: cubicOut });
   const big = $derived(splitBytes(number.current));
 
-  /** One short sentence about the trend, or nothing when there is nothing to say. */
+  /** A short sentence about the size trend, or an empty string. */
   const trend = $derived.by(() => {
     const [first, prev, now] = [past[0], past.at(-2), past.at(-1)];
     if (!first || !prev || !now || !o?.disk) return '';
@@ -150,7 +150,7 @@
 <style>
   .page { height: 100%; overflow: auto; padding: 44px 32px 48px; display: flex; flex-direction: column; align-items: center; position: relative; }
   .again { position: absolute; top: 30px; right: 32px; }
-  /* Belly is the same Belly in every state; only his size changes. */
+  /* The mascot stays mounted across stages. Only its size changes. */
   .belly { width: 250px; flex: none; margin-top: 40px; transition: width 0.5s cubic-bezier(0.25, 0.8, 0.3, 1), margin 0.5s cubic-bezier(0.25, 0.8, 0.3, 1); }
   .belly.result { width: 176px; margin-top: 0; }
   .body { width: min(600px, 100%); display: flex; flex-direction: column; align-items: center; margin-top: 22px; }
@@ -175,7 +175,7 @@
   .win { display: flex; align-items: stretch; gap: 20px; margin-top: 32px; padding: 3px 3px 3px 22px; border-radius: 22px; background: var(--pickle); color: #1d2a05; }
   .win p { font-size: var(--note); }
   .win > .grow { padding: 15px 0; }
-  /* As tall as the box, with the same thin line of green all around; the corners share one centre. */
+  /* Full height of the box with an even green border; the corner radii are concentric. */
   .win .btn { background: #141414; color: #f7f4ed; border-radius: 19px; padding: 0 28px; }
   .win .btn:hover { background: #2e2e2b; }
   .head { align-self: flex-start; margin: 34px 0 10px 4px; }

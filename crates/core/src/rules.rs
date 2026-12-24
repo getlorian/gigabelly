@@ -1,5 +1,5 @@
-//! What Belly Diet and Dev Calories suggest. A folder name alone is never
-//! enough: `target` only counts next to a `Cargo.toml`, and so on.
+//! Cleanup suggestion rules for developer and junk files. A folder name alone is
+//! not enough; for example, `target` only counts next to a project file.
 
 use crate::guard::{is_package, Guard};
 use crate::tree::{NodeId, Tree, F_SKIPPED, ROOT};
@@ -11,9 +11,9 @@ use std::path::Path;
 pub enum Risk {
     /// Rebuilt automatically by the tool that made it.
     Safe,
-    /// Probably fine, but only the user can know. Never preselected.
+    /// Probably removable, but only the user can decide. Never preselected.
     Careful,
-    /// Shown so the user knows; has to be cleaned with its own tool.
+    /// Informational only. Must be cleaned with its own tool.
     Info,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -35,8 +35,8 @@ pub struct Finding {
 use Menu::*;
 use Risk::*;
 
-/// Paths relative to the home folder. `*` stands for every folder in that place,
-/// and each match counts on its own.
+/// Paths relative to the home folder. `*` matches every entry at that position,
+/// and each match is counted separately.
 const HOME: &[(&str, &str, Menu, Risk)] = &[
     ("Library/Developer/Xcode/DerivedData", "xcode_derived", Dev, Safe),
     ("Library/Developer/Xcode/iOS DeviceSupport", "xcode_devices", Dev, Careful),
@@ -57,8 +57,8 @@ const HOME: &[(&str, &str, Menu, Risk)] = &[
     ("go/pkg/mod", "pkg_cache", Dev, Safe),
     (".yarn/berry/cache", "pkg_cache", Dev, Safe),
     (".bun/install/cache", "pkg_cache", Dev, Safe),
-    // Its files are shared with every node_modules through hard links. Throwing
-    // the store away frees almost nothing; pnpm itself knows what is unused.
+    // Store files are hard-linked into node_modules folders, so deleting the store
+    // frees almost nothing. pnpm can prune unused files itself.
     ("Library/pnpm/store", "pnpm_store", Dev, Info),
     ("AppData/Local/pnpm/store", "pnpm_store", Dev, Info),
     (".local/share/pnpm/store", "pnpm_store", Dev, Info),
@@ -86,7 +86,7 @@ const CHROMIUM: &[&str] = &[
     "AppData/Local/Vivaldi/User Data/*",
 ];
 
-/// Every node a pattern stands for.
+/// Returns every node matching a pattern.
 fn matches(tree: &Tree, home: &Path, pattern: &str) -> Vec<NodeId> {
     let Some((dir, rest)) = pattern.split_once("/*") else {
         return tree.find(&home.join(pattern)).into_iter().collect();
@@ -103,8 +103,8 @@ fn matches(tree: &Tree, home: &Path, pattern: &str) -> Vec<NodeId> {
 
 const MIN: u64 = 1_000_000;
 
-/// Time Machine's copies on this disk. macOS removes them by itself when space
-/// runs out, and nobody but root can see how big they are.
+/// Number of local Time Machine snapshots on this disk. macOS removes them when
+/// space runs low, and only root can see their size.
 pub fn local_snapshots() -> usize {
     if !cfg!(target_os = "macos") {
         return 0;
@@ -114,7 +114,7 @@ pub fn local_snapshots() -> usize {
     })
 }
 
-/// `now` is the time of the scan: a file that was fresh then may still be in use.
+/// `now` is the scan time: a file that was recent then may still be in use.
 pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec<Finding> {
     let mut found: Vec<Finding> = Vec::new();
     let mut add = |rule, menu, risk, id: NodeId| {
@@ -134,9 +134,9 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
     if let Some(home) = home {
         for &(rel, rule, menu, risk) in HOME {
             for c in matches(tree, home, rel) {
-                // Apple's own caches are managed (and locked) by the system.
+                // Apple's caches are managed and locked by the system.
                 let apple = tree.name(c).starts_with("com.apple.");
-                // Something may still be using a fresh temp file.
+                // Temp files changed in the last two days may still be in use.
                 let fresh = rule == "temp" && now.saturating_sub(tree.node(c).mtime as u64) < 2 * 86_400;
                 if !apple && !fresh {
                     add(rule, menu, risk, c);
@@ -144,7 +144,7 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
             }
         }
         for profile in CHROMIUM.iter().flat_map(|p| matches(tree, home, p)) {
-            // "Cache" alone could be anybody's. These three together are Chromium's.
+            // "Cache" alone is ambiguous. All three folders together identify a Chromium profile.
             let parts: Vec<_> = ["Cache", "Code Cache", "GPUCache"].iter().filter_map(|n| tree.child_named(profile, n)).collect();
             if parts.len() == 3 {
                 parts.into_iter().for_each(|c| add("app_cache", Junk, Safe, c));
@@ -185,8 +185,8 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
             add(rule, Dev, risk, id);
             return false;
         }
-        // Editors, version managers and apps keep their own node_modules in
-        // places like these. Cleaning those breaks the tool, so stay out.
+        // Editors, version managers and apps keep their own node_modules in these
+        // places. Removing them breaks the tool, so they are not searched.
         !(name.starts_with('.')
             || is_package(name)
             || matches!(name, "Library" | "AppData" | "System" | "usr" | "opt" | "private" | "Windows"

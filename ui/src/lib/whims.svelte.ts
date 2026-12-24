@@ -1,6 +1,6 @@
 /**
- * What gets Belly going besides his own moods: a delete button within reach of
- * the pointer, and you looking the other way.
+ * External triggers for Belly's moods: the pointer near a delete button, the window
+ * losing focus, inactivity and New Year.
  */
 import { listen } from '@tauri-apps/api/event';
 import { inApp } from './api';
@@ -11,21 +11,21 @@ import type { Mood } from '../mascot';
 
 export const whim = $state({
   mood: null as Extract<Mood, 'eager' | 'letdown' | 'sneaking' | 'caught' | 'dozing' | 'woken' | 'countdown' | 'newyear'> | null,
-  /** How close the pointer is to the button, 0 to 1. */
+  /** Pointer proximity to the delete button, 0 to 1. */
   bait: 0,
 });
 
 let party = false;
 let over: ReturnType<typeof setTimeout>;
 function feel(mood: typeof whim.mood, seconds = 0) {
-  // Nothing gets between him and midnight.
+  // During the party only party moods and reset are accepted.
   if (party && mood !== 'countdown' && mood !== 'newyear' && mood) return;
   clearTimeout(over);
   whim.mood = mood;
   if (seconds) over = setTimeout(() => (whim.mood = null), seconds * 1000);
 }
 
-/** Pixels around the button in which he notices. */
+/** Distance in pixels at which the pointer is noticed. */
 const REACH = 110;
 const baits = new Set<HTMLElement>();
 let since = 0;
@@ -52,16 +52,16 @@ function sniff(e: PointerEvent) {
   }
   closest = Math.max(closest, near);
   if (near <= 0 && whim.mood === 'eager') {
-    // Only passing by is no broken promise.
+    // A quick pass does not count as a letdown.
     if (closest > 0.8 && performance.now() - since > 450) feel('letdown', 3.2);
     else feel(null);
   }
 }
-/** Put on every button that deletes: `{@attach bait}`. */
+/** Attach to every delete button: `{@attach bait}`. */
 export function bait(el: HTMLElement) {
   if (!baits.size) window.addEventListener('pointermove', sniff);
   baits.add(el);
-  // Pressed: he got what he wanted, nothing to sulk about.
+  // A click resets the mood, so no letdown follows.
   el.addEventListener('click', calm);
   return () => {
     el.removeEventListener('click', calm);
@@ -71,7 +71,7 @@ export function bait(el: HTMLElement) {
   };
 }
 
-/** He starts a moment after you left, and it only counts if he had time to start. */
+/** Milliseconds after losing focus before sneaking starts. */
 const COAST_CLEAR = 1200;
 export function watchBack() {
   let left = 0;
@@ -84,7 +84,7 @@ export function watchBack() {
   const come = () => {
     if (!left) return;
     clearTimeout(start);
-    // A hidden window stands still, so he is caught even if nobody saw him start.
+    // Timers pause in hidden windows, so elapsed time decides whether the mascot was caught.
     if (Date.now() - left > COAST_CLEAR + 700) feel('caught', 5);
     else if (whim.mood === 'sneaking') feel(null);
     left = 0;
@@ -100,39 +100,39 @@ export function watchBack() {
   };
 }
 
-/** Seconds until he gets up to something by himself. */
+/** Returns seconds until the next idle antic. */
 export const boredom = (first: boolean) => Number(wish('idle') ?? 0) || (first ? 45 + Math.random() * 30 : 70 + Math.random() * 70);
 
 const NAP = wish('now') ? 5 : 25;
 const PARTY = 'belly-new-year';
-/** The last day of January on which a happy new year is not embarrassing. */
+/** Last day of January on which the New Year show still plays. */
 const LATE = 7;
 let last = '';
 const seen = () => {
-  // A preview with its own date starts afresh.
-  if (!last && !shift) try { last = localStorage.getItem(PARTY) ?? ''; } catch { /* Then he may celebrate twice. */ }
+  // A preview with a shifted date ignores the stored year.
+  if (!last && !shift) try { last = localStorage.getItem(PARTY) ?? ''; } catch { /* Without storage the show may play twice. */ }
   return last;
 };
 function remember(year: number) {
   last = String(year);
-  try { if (!shift) localStorage.setItem(PARTY, last); } catch { /* see above */ }
+  try { if (!shift) localStorage.setItem(PARTY, last); } catch { /* Without storage the show may play twice. */ }
 }
-/** Every Belly on the page who could go on stage now. */
+/** Mascot instances on the page that can currently go on stage. */
 export const stars = new Set<symbol>();
 export const partying = () => (whim.mood === 'countdown' || whim.mood === 'newyear') && !prefersReducedMotion.current;
-/** Where he stands for it, in the window. */
+/** Returns the stage position in window coordinates. */
 export function stagePlace() {
   const w = Math.min(300, innerHeight * 0.37, innerWidth * 0.3);
   return { x: (innerWidth - w) / 2 - w * 0.12, y: innerHeight - 74 - w * 0.936, w };
 }
-/** Over, or you have seen enough. */
+/** Ends the show, whether finished or skipped. */
 export function endParty() {
-  // Sent away before midnight means not this year.
+  // Dismissing during the countdown also skips the coming year's show.
   if (whim.mood === 'countdown') remember(clock().getFullYear() + (clock().getMonth() === 11 ? 1 : 0));
   party = false;
   feel(null);
 }
-/** Midnight, and the hours after it. */
+/** Drives the countdown, the New Year show and late-night dozing. */
 export function watchClock() {
   let moved = performance.now();
   const stir = () => {
@@ -143,7 +143,7 @@ export function watchClock() {
   const tick = setInterval(() => {
     const d = clock();
     if (!jokes() || document.hidden) return;
-    // Everybody has his own midnight: this is the clock of this computer.
+    // Uses local time.
     const year = d.getFullYear();
     const free = stars.size > 0 && !document.querySelector('dialog[open]');
     const eve = d.getMonth() === 11 && d.getDate() === 31 && d.getHours() === 23 && d.getMinutes() === 59 && d.getSeconds() >= 50;
@@ -151,7 +151,7 @@ export function watchClock() {
       party = true;
       feel('countdown');
     }
-    // Whoever was not there at midnight gets it the first time he comes by that week.
+    // A user who missed midnight gets the show on the first visit that week.
     const first = d.getMonth() === 0 && d.getDate() <= LATE;
     if (first && whim.mood !== 'newyear' && free && seen() !== String(year) && (party || performance.now() - opened > 2500)) {
       remember(year);

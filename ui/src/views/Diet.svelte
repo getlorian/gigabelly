@@ -31,7 +31,7 @@
   function set(ids: number[], on: boolean) {
     for (const i of ids) {
       const size = sizes.get(i);
-      // The few beyond the listed ones can't be shown, so they can't be picked here.
+      // Items beyond the listed details are not shown and cannot be selected here.
       if (on && size !== undefined) selection.set(i, size);
       else selection.delete(i);
     }

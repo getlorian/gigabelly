@@ -4,8 +4,7 @@ dist/
 .DS_Store
 src-tauri/gen/
 
-# The mascot as first supplied. The app draws its own; decide before adding it for good.
+# Original mascot artwork. The app draws its own version.
 GigaBelly-Original.svg
 *.log
 .env*
-.claude/

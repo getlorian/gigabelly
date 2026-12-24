@@ -1,9 +1,8 @@
 <script lang="ts">
   /**
-   * The Belly who lives in the corner. A page with nothing to show offers him a
-   * place (`app.place`) and he slides over; when it goes away he slides back.
-   * It is one and the same Belly all the way: he has a position and a speed and
-   * is only ever pulled towards where he should be.
+   * The mascot in the corner of the window. Empty pages offer it a place (`app.place`);
+   * it slides there and back again when the place disappears. A single instance is kept
+   * throughout: springs pull it towards its goal, so its movement is continuous.
    */
   import { onMount, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
@@ -20,7 +19,7 @@
   let { corner }: { corner: HTMLElement | undefined } = $props();
 
   const WIDTH = 210;
-  /** Upwards he is quicker than sideways, which bends his way into a curve around the text. */
+  /** Vertical movement is faster than horizontal, which curves the path around the text. */
   const PULL = { x: { k: 32, c: 9.2 }, y: { k: 52, c: 11.5 }, w: { k: 34, c: 10 } };
   type Axis = keyof typeof PULL;
   const axes = Object.keys(PULL) as Axis[];
@@ -30,22 +29,22 @@
   const speed = { x: 0, y: 0, w: 0 };
   let dive: Dive | null = null;
   let el = $state<HTMLElement>();
-  /** On his way through the pipes: in the air, or in the water, where the bowl draws him. */
+  /** During a dive: 'jumps' in the air, 'swims' in the water, where the bowl draws the mascot. */
   let away = $state<'' | 'jumps' | 'swims'>('');
   let lean = $state(0);
   let shot: Shot | null = null;
-  /** Glad for a moment after he came out of the pipe. */
+  /** Briefly true after returning from the pipe. */
   let back = $state(false);
-  /** On his way out he does not change his story. */
+  /** Last line shown. Kept while leaving, so that the text does not change. */
   let said: string | undefined;
   const story = $derived.by(() => (said = app.part ? t(app.part === 'asking' ? 'flush_sure' : 'flush_go') : bluff(app.view) ?? said));
   let frame = 0;
   let before = 0;
 
   const peeking = $derived(!app.place && !app.hiding && !!app.perch && !prefersReducedMotion.current);
-  /** Behind the notice, near its right end, so far down that only his hat sticks out. */
+  /** Position behind a notice, near its right end, with only the hat visible above it. */
   function behind(card: HTMLElement): Record<Axis, number> {
-    // Its own box is still flying in; the frame around it is already in place.
+    // The card is still animating in. Its frame is already in place.
     const frame = card.parentElement!.getBoundingClientRect();
     const w = Math.min(128, card.offsetHeight * 1.3);
     return { x: frame.left + card.offsetWidth - w - 28, y: frame.bottom - card.offsetHeight - w * 0.216, w };
@@ -54,9 +53,9 @@
     if (peeking) return behind(app.perch!);
     const box = (app.place ?? corner)?.getBoundingClientRect();
     if (app.hiding && ducked && box?.width) return { x: box.left, y: innerHeight + 30, w: box.width };
-    // Makes room for two.
+    // Makes room for the twin.
     if (twin && box?.width) return { x: box.left - 48, y: box.top, w: box.width };
-    // Low windows have no corner for him, so he comes from below the edge.
+    // Low windows have no corner, so the mascot waits below the edge.
     return box?.width ? { x: box.left, y: box.top, w: box.width } : { x: 76, y: innerHeight + 30, w: 92 };
   }
   function run(ms: number) {
@@ -92,7 +91,7 @@
     if (away === 'jumps') {
       at = dive!.step(dt);
       lean = dive!.lean;
-      // His picture is taken just before he lands, so that nobody sees the change.
+      // The snapshot is taken just before landing, so that the switch is not visible.
       if (dive!.left < 0.16 && !shooting) {
         shooting = true;
         shoot(el!.querySelector('svg')!).then((s) => (shot = s), (e) => { console.warn(e); app.pool = null; });
@@ -110,7 +109,7 @@
       return;
     }
     if ((quiet -= dt) > 0) return;
-    // Every pipe ends somewhere: he comes up from under the floor of his corner.
+    // Reappears from below the edge of the window.
     app.pool = null;
     at = { ...goal(), y: innerHeight + 24 };
     Object.assign(speed, { x: 0, y: 0, w: 0 });
@@ -128,9 +127,9 @@
     if (!dive) lean = 0;
     wake();
   });
-  /** Where he is, without following it. */
+  /** Current position, read without tracking it. */
   const at0 = () => untrack(() => at);
-  /** Pages glide in for a moment, so the place itself still moves a little after it appears. */
+  /** Keeps the loop running until this time, because a place still moves during the page transition. */
   let awake = 0;
   function wake() {
     awake = performance.now() + 500;
@@ -138,7 +137,7 @@
     before = 0;
     frame = requestAnimationFrame(run);
   }
-  /** Has had his look around and goes down. */
+  /** Moving down out of the corner, after a short look around. */
   let ducked = $state(false);
   $effect(() => {
     if (app.hiding !== 'slips') return;
@@ -151,7 +150,7 @@
   $effect(() => {
     if (app.hiding) return;
     ducked = false;
-    // Hops off from wherever he was found.
+    // Starts from where the mascot was found.
     if (app.exit) {
       at = app.exit;
       app.exit = null;
@@ -167,10 +166,10 @@
     chews = true;
     setTimeout(() => (chews = false), 3100);
   }
-  /** Only where there is a corner to stand in, and nothing else going on. */
+  /** True while the mascot is in the corner and nothing else is going on. */
   const free = $derived(!app.place && !peeking && !app.hiding && !app.scanning && !away && !prefersReducedMotion.current);
   $effect(() => {
-    // Nobody there to catch it.
+    // The mascot is not available to catch it.
     if (app.snack && (app.hiding || app.place || prefersReducedMotion.current)) app.snack = null;
   });
   const twin = $derived(app.twin && free && innerHeight >= 740);

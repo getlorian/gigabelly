@@ -20,11 +20,11 @@ use portable as backend;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Appetite {
-    /// Two threads. For servers and for people who are in a meeting.
+    /// Two threads, for servers or to leave the machine free for other work.
     Nibble,
     #[default]
     Normal,
-    /// Every core.
+    /// All cores.
     Feast,
 }
 
@@ -51,7 +51,7 @@ impl ScanOptions {
     }
 }
 
-/// Shared with the UI thread; plain atomics so polling never slows the scan.
+/// Shared with the UI thread. Counters are atomics so polling does not slow the scan.
 #[derive(Default)]
 pub struct Progress {
     pub files: AtomicU64,
@@ -92,7 +92,7 @@ pub fn scan(opts: &ScanOptions, progress: &Progress) -> io::Result<Tree> {
     let mut tree = ctx.tree.into_inner().unwrap();
     tree.finish();
     tree.scanned_at = crate::now_secs();
-    // Only what lies inside this root makes a difference to its size.
+    // Only skipped folders inside this root affect its size.
     let root = key(&tree.root_path);
     tree.skipped = ctx.skip.into_iter().filter(|s| *s != root && crate::guard::inside(s, &root)).collect();
     tree.skipped.sort_unstable();
@@ -129,7 +129,7 @@ fn visit<'s>(s: &rayon::Scope<'s>, ctx: &'s Ctx<'s>, id: NodeId, path: PathBuf) 
     let start = {
         let mut tree = ctx.tree.lock().unwrap();
         let start = tree.add_children(id, &entries);
-        // A listing that broke off halfway keeps what it got, but says so.
+        // A partial listing keeps its entries but is marked as denied.
         if read.is_err() || start.is_none() {
             tree.set_flag(id, F_DENIED);
             p.denied.fetch_add(1, Relaxed);
@@ -146,7 +146,8 @@ fn visit<'s>(s: &rayon::Scope<'s>, ctx: &'s Ctx<'s>, id: NodeId, path: PathBuf) 
     }
 }
 
-/// `C:\x` instead of `\\?\C:\x`, which Explorer and people both dislike.
+/// Returns `C:\x` instead of `\\?\C:\x`, which Explorer handles poorly and is
+/// harder to read.
 fn strip_verbatim(p: PathBuf) -> PathBuf {
     if cfg!(windows) {
         if let Some(s) = p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
@@ -158,7 +159,7 @@ fn strip_verbatim(p: PathBuf) -> PathBuf {
     p
 }
 
-/// Never let a scan, hash or stat pull cloud-only files down from iCloud.
+/// Prevents scans, hashing and stat calls from downloading iCloud-only files.
 pub fn dont_download_cloud_files() {
     backend::prepare_process();
 }

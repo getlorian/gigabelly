@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  /** When everything was last measured. */
+  /** Time of the last full measurement. Milliseconds since the epoch. */
   let measured = 0;
 </script>
 
@@ -28,10 +28,10 @@
   let request = 0;
   $effect(() => {
     void app.rev;
-    // After an undo things are back that the kept list has already forgotten.
+    // After an undo, restored items are missing from the cached list.
     const fresh = !!untrack(() => app.restored) || Date.now() - measured > 600_000;
     const mine = ++request;
-    // Names and icons are there at once, sizes take a few seconds.
+    // Names and icons are available at once. Sizes take a few seconds.
     if (!untrack(() => list)) attempt(api.glanceApps()).then((g) => { if (g) seen = g; });
     attempt(api.listApps(fresh, (x) => { if (mine === request) tick = x; })).then((r) => {
       if (r && fresh) measured = Date.now();
@@ -47,12 +47,12 @@
     const all = list
       ? list.apps.map((a) => ({ path: a.parts[0]!.path, name: a.name, size: sum(a.parts), info: a }))
       : seen.map((g) => ({ ...g, size: 0, info: null }));
-    // Unknown is not the same as never: those go last.
+    // Unknown last-use times are not the same as never used. They sort last.
     return all.sort((a, b) => (list && sort === 'size' && b.size - a.size)
       || (list && sort === 'used' && (a.info!.used ?? 1e12) - (b.info!.used ?? 1e12))
       || a.name.localeCompare(b.name));
   });
-  // "Şiir" is found by "siir", too.
+  // Makes "siir" match "Şiir".
   const plain = (s: string) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ı', 'i');
   const shown = $derived(cards.filter((c) => plain(c.name).includes(plain(text.trim()))));
   const orphans = $derived((list?.orphans ?? []).filter((o) => plain(o.id).includes(plain(text.trim()))));
@@ -66,11 +66,11 @@
     return d < 730 ? t('a_months', { n: Math.floor(d / 30.5) }) : t('a_years', { n: Math.floor(d / 365.25) });
   }
 
-  // Belly among the apps. He slips out of his corner, and a card appears that is not an app.
+  // Belly leaves its corner and appears in the grid as a fake app card.
   let grid = $state<HTMLElement>();
   let slot = $state(-1);
   let found = $state(false);
-  /** He is gone again; the empty place stays for a moment. */
+  /** The mascot has left the fake card. The empty tile stays for a moment. */
   let hole = $state(false);
   let fake = $state<HTMLElement>();
   let visits = 0;
@@ -86,7 +86,7 @@
     if (!ready || app.hiding || slot >= 0) return;
     const wait = visits ? 60_000 + Math.random() * 40_000 : 5000 + Math.random() * 3000;
     let timer = setTimeout(function go() {
-      // Never moves a card away from under the pointer.
+      // Does not move cards under the pointer, or while the page is busy.
       if (text || app.leaving || app.plan || app.outcome || app.restored || app.toasts.length || snack || app.snack || grid?.matches(':hover')) timer = setTimeout(go, 1500);
       else app.hiding = 'slips';
     }, wait);
@@ -119,7 +119,7 @@
     app.hiding = app.exit = app.gaze = null;
   });
 
-  // His eyes go from logo to logo, and stay with the one you point at.
+  // Belly's eyes move from icon to icon and stay on the hovered one.
   let pointed = false;
   function gaze(card: Element | undefined, close: boolean) {
     const b = card?.querySelector('span')?.getBoundingClientRect();
@@ -136,7 +136,7 @@
     return () => clearInterval(i);
   });
 
-  // The logo of an app that is really gone belongs to him, once the sheet is closed.
+  // After an app is removed and the sheet is closed, its icon becomes Belly's snack.
   let snack = $state.raw<Bait | null>(null);
   let from = { x: 0, y: 0 };
   $effect(() => {
@@ -145,7 +145,7 @@
       const eaten = l.parts.some((p) => p.what === 'app' && l.picked.has(p.key)) && !o.failed.some((f) => f.path === l.path);
       snack = eaten && o.count ? { path: l.path, name: l.name, ...from } : null;
     } else if (!o && snack && !app.toasts.length) {
-      // Not while a notice stands in front of him. In hiding he gives himself away: food is food.
+      // Waits until no notice covers the mascot. If it is hiding in the grid, the snack reveals it.
       if (app.restored || !jokes()) snack = null;
       else if (slot >= 0) untrack(caught);
       else if (!app.hiding) {
@@ -161,7 +161,7 @@
     app.leaving = {
       name, parts, path: a && parts[0]!.path, locked: a?.locked ?? null,
       note: !a ? t('a_orphans') : a.used ? t('a_used', { d: date(a.used) }) : t('a_unknown'),
-      // What is left of a removed app is for the user to judge.
+      // Leftovers of removed apps are not preselected; the user decides.
       picked: new SvelteSet(a && !a.locked ? parts.filter((p) => !p.risky).map((p) => p.key) : []),
     };
   }
@@ -187,7 +187,7 @@
         {#each entries as c (c?.path ?? 'belly')}
           <li animate:flip={{ duration: numberMs() }} transition:pop>
             {#if !c}
-              <!-- Nothing here can be removed. Pressing it only finds him out. -->
+              <!-- Nothing here can be removed. Pressing it only exposes the mascot. -->
               <div class="card fake" role="presentation" onclickcapture={(e) => { e.stopPropagation(); caught(); }}>
                 <span class={['tile', { hole }]}><span class="him" bind:this={fake}>{#if !hole}<Mascot bubble={false} mood={found ? 'found' : 'posing'} />{/if}</span></span>
                 <span class="cut name">{t(found ? 'fake_found' : 'fake_name')}</span>
@@ -239,14 +239,14 @@
   .search input::placeholder { color: var(--muted); }
   ul { list-style: none; margin: 0; padding: 0; }
   .sum { margin-bottom: 10px; }
-  /* The cards have no box of their own until the pointer is on them: the icons do the talking. */
+  /* Cards have no background until hovered. */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 6px; margin: 0 -10px; }
   .card { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; border: 0; background: none; border-radius: 20px; padding: 16px 8px 14px; text-align: center; min-height: 164px; transition: background 0.18s; }
   .card > :global(span:first-child) { transition: transform 0.28s cubic-bezier(0.3, 1.5, 0.6, 1); }
   .card:hover { background: var(--card); }
   .card:hover > :global(span:first-child) { transform: translateY(-3px) scale(1.05); }
   .card:active > :global(span:first-child) { transform: scale(0.96); }
-  /* Drawn like the other icons: the same margin, the same corners. */
+  /* Same margin and corner radius as the other icons. */
   .tile { position: relative; display: grid; place-items: center; width: 80px; aspect-ratio: 1; flex: none; }
   .tile::before { content: ''; position: absolute; inset: 9%; border-radius: 23%; background: var(--pickle); border: 1.5px dashed transparent; transition: background 0.25s, border-color 0.25s, opacity 0.25s; }
   .hole::before { background: transparent; border-color: var(--muted); opacity: 0.55; }

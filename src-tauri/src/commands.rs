@@ -1,5 +1,5 @@
-//! Everything the window may ask for. It speaks in node ids and plan tokens;
-//! no command accepts a file path.
+//! Commands exposed to the window. Files are referred to by node id, part key or
+//! plan token. Only `unkeep` and `app_icon` take a path, and neither removes files.
 
 use crate::store::{Keep, Saved, Settings, Store};
 use crate::watch::{self, Texts};
@@ -30,7 +30,7 @@ use tauri_plugin_dialog::DialogExt;
 type Res<T> = Result<T, String>;
 type App<'a> = State<'a, Arc<Belly>>;
 
-/// A scan older than this is checked again before anything is removed.
+/// Seconds. Folders from an older scan are measured again before removal.
 const FRESH: u64 = 600;
 
 pub struct Belly {
@@ -42,15 +42,15 @@ pub struct Belly {
     looks: Mutex<Vec<CloneGroup>>,
     apps: Mutex<Option<Apps>>,
     plan: Mutex<Option<Plan>>,
-    /// Cleanups that can be taken back, oldest first.
+    /// Cleanups that can be undone, oldest first.
     undo: Mutex<Vec<undo::Batch>>,
-    /// The scan going on, and whether it started by itself.
+    /// Running scan, and whether it was started automatically.
     scanning: Mutex<Option<(Arc<Progress>, bool)>>,
     hunting: Mutex<Option<Arc<DupeProgress>>>,
     cleaning: AtomicBool,
-    /// One writer at a time for the saved scan.
+    /// Serializes writes of the saved scan.
     saving: Mutex<()>,
-    /// The folder last dropped on the window. The window itself never sends paths.
+    /// Folder last dropped on the window, held here so the window does not send paths.
     pub dropped: Mutex<Option<PathBuf>>,
     pub texts: Mutex<Texts>,
 }
@@ -92,22 +92,22 @@ impl Belly {
     pub fn scanned(&self) -> Option<(PathBuf, u64)> {
         self.tree.read().unwrap().as_ref().map(|t| (t.root_path.clone(), t.scanned_at))
     }
-    /// Nothing going on that a scan of our own would disturb.
+    /// Returns true if no scan, search or cleanup is running.
     pub fn idle(&self) -> bool {
         self.scanning.lock().unwrap().is_none() && self.hunting.lock().unwrap().is_none() && !self.cleaning.load(Relaxed)
     }
 
-    /// Bring back the last scan. It never replaces one made in the meantime.
+    /// Loads the last scan. Never replaces a scan made in the meantime.
     pub fn recall(&self) -> bool {
         if self.tree.read().unwrap().is_some() {
             return true;
         }
-        // An unplugged disk: keep the file, it may be back tomorrow.
+        // If the disk is unplugged, keep the file; the disk may return.
         let Some(t) = cache::load(&self.dir.join("scan.bin")).filter(|t| t.root_path.is_dir()) else { return false };
         self.tree.write().unwrap().get_or_insert(t);
         true
     }
-    /// Save the scan as it is now, without keeping anyone waiting.
+    /// Saves the current scan on a background thread.
     fn remember(self: &Arc<Self>) {
         let b = self.clone();
         std::thread::spawn(move || {
@@ -124,12 +124,12 @@ impl Belly {
             _ => drop(std::fs::remove_file(&file)),
         }
     }
-    /// While nobody knows what was on the "hands off" list, nothing is removed.
+    /// Blocks removal while the contents of the "hands off" list are unknown.
     fn list_known(&self) -> Res<()> {
         if self.store.lock().unwrap().data.keep_lost { Err("keep_lost".into()) } else { Ok(()) }
     }
 
-    /// Scan and put the result in place. `None` when cancelled.
+    /// Scans and installs the result. Returns the scan number, or `None` if cancelled.
     pub fn run_scan(self: &Arc<Self>, root: PathBuf, auto: bool, mut on_tick: impl FnMut(&Progress)) -> Res<Option<u64>> {
         let progress = Arc::new(Progress::default());
         for tries in 0.. {
@@ -139,7 +139,7 @@ impl Belly {
                     *s = Some((progress.clone(), auto));
                     break;
                 }
-                // The user goes first: a scan that started by itself steps aside.
+                // A user scan has priority: cancel an automatic scan and wait for it.
                 Some((p, true)) if !auto && tries < 200 => p.cancel.store(true, Relaxed),
                 _ => return Err("busy".into()),
             }
@@ -169,7 +169,7 @@ impl Belly {
     fn install(self: &Arc<Self>, mut tree: Tree) -> u64 {
         let used = disk_of(&tree).map_or(0, |d| d.used);
         let _ = history::append(&self.history_file(), Snapshot::take(&tree, now_secs(), used));
-        // Node ids from the old scan mean nothing now, so stop a hunt using them.
+        // Old node ids are now invalid, so cancel any search that uses them.
         if let Some(h) = &*self.hunting.lock().unwrap() {
             h.cancel.store(true, Relaxed);
         }
@@ -177,7 +177,7 @@ impl Belly {
         self.clones.lock().unwrap().clear();
         self.looks.lock().unwrap().clear();
         *self.plan.lock().unwrap() = None;
-        // This number is how the window proves which scan its ids are from.
+        // The window sends this number back to show which scan its ids come from.
         if let Some(old) = &*slot {
             tree.scanned_at = tree.scanned_at.max(old.scanned_at + 1);
         }
@@ -187,7 +187,7 @@ impl Belly {
         self.remember();
         at
     }
-    /// How much more there is than at the scan before this one.
+    /// Bytes gained since the previous comparable scan.
     pub fn growth(&self) -> u64 {
         let all = history::load(&self.history_file());
         let Some((last, before)) = all.split_last() else { return 0 };
@@ -199,13 +199,13 @@ impl Belly {
     }
 }
 
-/// Run blocking work off the UI thread.
+/// Runs blocking work off the UI thread.
 async fn work<T: Send + 'static>(app: &App<'_>, f: impl FnOnce(&Belly) -> Res<T> + Send + 'static) -> Res<T> {
     let app = app.inner().clone();
     tauri::async_runtime::spawn_blocking(move || f(&app)).await.map_err(|e| format!("crashed: {e}"))?
 }
 
-/// For commands that hand the app itself on to a background job.
+/// Like `work`, for jobs that need the `Arc` to spawn further work.
 async fn work_arc<T: Send + 'static>(app: &App<'_>, f: impl FnOnce(&Arc<Belly>) -> Res<T> + Send + 'static) -> Res<T> {
     let app = app.inner().clone();
     tauri::async_runtime::spawn_blocking(move || f(&app)).await.map_err(|e| format!("crashed: {e}"))?
@@ -222,7 +222,7 @@ pub struct Boot {
     os: &'static str,
     version: &'static str,
     now: u64,
-    /// The settings were damaged and could be brought back.
+    /// The settings file was damaged and has been recovered.
     rescued: bool,
 }
 
@@ -230,11 +230,11 @@ pub struct Boot {
 pub async fn bootstrap(app: App<'_>) -> Res<Boot> {
     work(&app, |b| {
         let mut store = b.store.lock().unwrap();
-        // The UI gets the previous visit, for "you left me alone".
+        // The UI receives the previous `last_open` time.
         let saved = store.data.clone();
         store.data.last_open = now_secs();
         let _ = store.save();
-        // Said once.
+        // Reported only once.
         let rescued = std::mem::take(&mut store.rescued);
         Ok(Boot { rescued, saved, disks: disks::list(), os: std::env::consts::OS, version: env!("CARGO_PKG_VERSION"), now: now_secs() })
     })
@@ -250,7 +250,7 @@ pub async fn list_disks(app: App<'_>) -> Res<Vec<Disk>> {
 pub async fn save_settings(app: App<'_>, settings: Settings) -> Res<()> {
     work(&app, move |b| {
         let mut s = b.store.lock().unwrap();
-        // Watching is more than a setting; only `set_watch` turns it on.
+        // `watch` also affects login items and the menu bar, so only `set_watch` changes it.
         s.data.settings = Settings { watch: s.data.settings.watch, ..settings };
         s.save()
     })
@@ -282,9 +282,9 @@ pub enum Target {
     Home,
     /// Opens the system folder picker.
     Pick,
-    /// The same place as last time.
+    /// The previously scanned folder.
     Again,
-    /// What was just dropped on the window.
+    /// The folder dropped on the window.
     Dropped,
 }
 
@@ -296,7 +296,7 @@ pub struct Tick {
     current: String,
 }
 
-/// Resolves to false when the user backed out.
+/// Returns false if the user cancelled.
 #[tauri::command]
 pub async fn scan(handle: AppHandle, app: App<'_>, target: Target, on_tick: Channel<Tick>) -> Res<bool> {
     work_arc(&app, move |b| {
@@ -325,7 +325,7 @@ pub async fn scan(handle: AppHandle, app: App<'_>, target: Target, on_tick: Chan
     .await
 }
 
-/// Loads the scan from last time. False when there is none.
+/// Loads the previous scan. Returns false if there is none.
 #[tauri::command]
 pub async fn recall(app: App<'_>) -> Res<bool> {
     work(&app, |b| Ok(b.recall())).await
@@ -356,7 +356,7 @@ pub struct Item {
     mtime: u32,
     kind: Kind,
     dir: bool,
-    /// Why this can't be cleaned, if it can't.
+    /// Why this cannot be removed, if it cannot.
     locked: Option<guard::Refusal>,
 }
 
@@ -384,7 +384,7 @@ pub struct KindTotal {
 }
 #[derive(Serialize)]
 pub struct Overview {
-    /// Goes back with every plan, to prove which scan the ids are from.
+    /// Scan number. Sent back with plan requests to identify which scan the ids are from.
     scan: u64,
     root: String,
     whole_disk: bool,
@@ -427,13 +427,13 @@ pub async fn overview(app: App<'_>) -> Res<Overview> {
     .await
 }
 
-/// "Users is big" helps nobody. Follow the weight down until it splits up, so
-/// the list names the folder that is actually responsible.
+/// Returns up to six large folders or files, descending into folders whose size is
+/// concentrated deeper, so the list names what actually takes the space.
 fn suspects(t: &Tree) -> Vec<NodeId> {
     let mut list = t.children_by_size(ROOT);
     list.truncate(40);
     for _ in 0..60 {
-        // Open the largest folder that is just a wrapper around bigger things.
+        // Expand the first large folder that mostly wraps a large child.
         let Some(at) = list.iter().take(8).position(|&id| {
             let n = t.node(id);
             let top = t.children(id).map(|c| t.node(c).size).max().unwrap_or(0);
@@ -456,7 +456,7 @@ pub struct Query {
     text: String,
     kind: Option<Kind>,
     min_mb: u64,
-    /// Not changed for this many days, or with a minus, changed within them.
+    /// Positive: not changed for this many days. Negative: changed within them.
     days: i64,
 }
 
@@ -483,11 +483,11 @@ pub async fn search(app: App<'_>, query: Query) -> Res<Contents> {
 #[derive(Serialize)]
 pub struct Contents {
     items: Vec<Item>,
-    /// Smaller items that were left out of the list.
+    /// Number of smaller items left out of the list.
     more: usize,
 }
 
-/// What is directly inside a folder, biggest first.
+/// Direct children of a folder, largest first.
 #[tauri::command]
 pub async fn folder(app: App<'_>, id: NodeId) -> Res<Contents> {
     work(&app, move |b| {
@@ -536,7 +536,7 @@ pub async fn fossils(app: App<'_>, years: u32) -> Res<Vec<Item>> {
         let guard = b.guard();
         b.with_tree(|t| {
             let limit = now_secs().saturating_sub(years.clamp(1, 50) as u64 * 31_557_600) as u32;
-            // mtime 0 means "unknown", not 1970. Protected files aren't exhibits.
+            // An mtime of 0 means unknown. Protected files are excluded.
             let ids = t.biggest(200, |i, n| {
                 n.mtime > 86_400 && n.mtime < limit && n.size > 1_000_000 && guard.check_location(&t.path(i)).is_ok()
             });
@@ -585,7 +585,7 @@ pub async fn find_clones(app: App<'_>, min_mb: u64, on_tick: Channel<HuntTick>) 
     work(&app, move |b| hunt(b, &b.clones, on_tick, |t, g, n, p| dupes::find(t, g, min, n, p))).await
 }
 
-/// Photos that look alike. Anything under 50 KB is an icon, not a memory.
+/// Similar photos. Files under 50 KB are skipped as likely icons.
 #[tauri::command]
 pub async fn find_looks(app: App<'_>, on_tick: Channel<HuntTick>) -> Res<Vec<Army>> {
     work(&app, move |b| hunt(b, &b.looks, on_tick, |t, g, n, p| similar::find(t, g, 50_000, n, p))).await
@@ -646,7 +646,7 @@ pub async fn make_plan(app: App<'_>, ids: Vec<NodeId>, groups: Groups, scan: u64
     work(&app, move |b| {
         b.list_known()?;
         b.with_tree(|t| {
-            // Numbers from an earlier scan would name other files now.
+            // Ids from an earlier scan would refer to other files.
             if t.scanned_at != scan {
                 return Err("stale_plan".into());
             }
@@ -674,14 +674,14 @@ pub async fn make_plan(app: App<'_>, ids: Vec<NodeId>, groups: Groups, scan: u64
 pub struct Done {
     #[serde(flatten)]
     out: Outcome,
-    /// The number to take it all back with.
+    /// Number used to undo this cleanup.
     undo: Option<u64>,
 }
 
 #[tauri::command]
 pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, u64)>) -> Res<Done> {
     work_arc(&app, move |b| {
-        // A plan works once, and only the plan the user was looking at.
+        // A plan runs once, and only if its token matches the one the user saw.
         let plan = b.plan.lock().unwrap().take_if(|p| p.token == token).ok_or("stale_plan")?;
         let mut slot = b.tree.write().unwrap();
         b.cleaning.store(true, Relaxed);
@@ -716,7 +716,7 @@ pub struct Undoable {
     bytes: u64,
 }
 
-/// Cleanups of which anything is still in the trash, newest first.
+/// Cleanups with items still in the trash, newest first.
 #[tauri::command]
 pub async fn undo_list(app: App<'_>) -> Res<Vec<Undoable>> {
     work(&app, |b| {
@@ -736,13 +736,13 @@ pub async fn undo_list(app: App<'_>) -> Res<Vec<Undoable>> {
 #[tauri::command]
 pub async fn undo_batch(app: App<'_>, ts: u64) -> Res<undo::Restored> {
     work_arc(&app, move |b| {
-        // Same order as when cleaning: the tree first.
+        // Lock order as in `execute_plan`: the tree first.
         let mut slot = b.tree.write().unwrap();
         let mut all = b.undo.lock().unwrap();
         let at = all.iter().position(|u| u.ts == ts).ok_or("undo_lost")?;
         let (batch, newer) = all[at..].split_first_mut().ok_or("undo_lost")?;
         let done = undo::restore(batch, newer);
-        // Ids of another scan would revive something else.
+        // Ids from another scan would restore the wrong nodes.
         if let Some(t) = slot.as_mut().filter(|t| t.scanned_at == batch.scan) {
             done.ids.iter().for_each(|&i| t.restore(i));
         }
@@ -760,8 +760,8 @@ pub async fn undo_batch(app: App<'_>, ts: u64) -> Res<undo::Restored> {
     .await
 }
 
-/// Installed apps with everything they own. Measuring takes a few seconds, so
-/// the list is kept; `fresh` measures again.
+/// Installed apps with their files. Measuring takes a few seconds, so the list is
+/// cached; `fresh` measures again.
 #[tauri::command]
 pub async fn list_apps(app: App<'_>, fresh: bool, on_tick: Channel<HuntTick>) -> Res<Apps> {
     work(&app, move |b| {
@@ -775,7 +775,7 @@ pub async fn list_apps(app: App<'_>, fresh: bool, on_tick: Channel<HuntTick>) ->
                     if a.parts.first().is_some_and(|p| p.what == apps::What::App) {
                         return true;
                     }
-                    // The app went, some of its data was left on purpose.
+                    // The app was removed but some of its data was deliberately kept.
                     l.orphans.push(Orphan { id: a.name.clone(), parts: std::mem::take(&mut a.parts) });
                     false
                 });
@@ -795,13 +795,13 @@ pub async fn list_apps(app: App<'_>, fresh: bool, on_tick: Channel<HuntTick>) ->
     .await
 }
 
-/// Which apps there are, at once and without sizes.
+/// Installed apps without sizes. Returns quickly.
 #[tauri::command]
 pub async fn glance_apps(app: App<'_>) -> Res<Vec<apps::Glance>> {
     work(&app, |_| Ok(apps::glance())).await
 }
 
-/// The path only ever leads to a picture, and only to that of an installed app.
+/// The path is only used to return an icon, and only for an installed app.
 #[tauri::command]
 pub async fn app_icon(app: App<'_>, path: PathBuf) -> Res<tauri::ipc::Response> {
     work(&app, move |_| {
@@ -843,7 +843,7 @@ pub async fn reveal_part(app: App<'_>, key: u32) -> Res<()> {
     .await
 }
 
-/// Put something on the "hands off" list. `skip` leaves it out of scans, too.
+/// Adds an item to the "hands off" list. `skip` also excludes it from scans.
 #[tauri::command]
 pub async fn keep(app: App<'_>, id: NodeId, skip: bool, scan: u64) -> Res<Vec<Keep>> {
     work(&app, move |b| {
@@ -861,12 +861,12 @@ pub async fn keep(app: App<'_>, id: NodeId, skip: bool, scan: u64) -> Res<Vec<Ke
     })
     .await
 }
-/// Only ever removes an entry, so taking a path from the window is harmless.
+/// Only removes a list entry, so accepting a path from the window is safe.
 #[tauri::command]
 pub async fn unkeep(app: App<'_>, path: String) -> Res<Vec<Keep>> {
     work(&app, move |b| change_keep(b, |list| list.retain(|k| k.path != path))).await
 }
-/// The user has seen that the list was lost and has put back what matters.
+/// Records that the user has seen the list was lost and has restored what matters.
 #[tauri::command]
 pub async fn accept_keep(app: App<'_>) -> Res<()> {
     work(&app, |b| {
@@ -880,7 +880,7 @@ fn change_keep(b: &Belly, f: impl FnOnce(&mut Vec<Keep>)) -> Res<Vec<Keep>> {
     let mut s = b.store.lock().unwrap();
     f(&mut s.data.keep);
     *b.guard.lock().unwrap() = guard_for(&s.data.keep);
-    // A plan made under the old list no longer counts.
+    // Discard plans made under the old list.
     *b.plan.lock().unwrap() = None;
     s.save()?;
     Ok(s.data.keep.clone())
@@ -897,7 +897,7 @@ fn path_of(b: &Belly, id: NodeId) -> Res<PathBuf> {
     Ok(path)
 }
 
-/// Quick Look. Shows a file without opening it.
+/// Shows a file in Quick Look.
 #[tauri::command]
 pub async fn preview(handle: AppHandle, app: App<'_>, id: NodeId) -> Res<()> {
     work(&app, move |b| {
@@ -916,7 +916,7 @@ pub async fn preview(handle: AppHandle, app: App<'_>, id: NodeId) -> Res<()> {
     .await
 }
 
-/// A small picture of a picture, as BMP.
+/// Thumbnail of an image, as BMP.
 #[tauri::command]
 pub async fn thumb(app: App<'_>, id: NodeId) -> Res<tauri::ipc::Response> {
     work(&app, move |b| {
@@ -931,7 +931,7 @@ pub async fn local_snapshots(app: App<'_>) -> Res<usize> {
     work(&app, |_| Ok(rules::local_snapshots())).await
 }
 
-/// The words for the menu bar and for notices, in the user's language.
+/// Sets the localized strings for the menu bar and notifications.
 #[tauri::command]
 pub async fn set_texts(handle: AppHandle, app: App<'_>, texts: Texts) -> Res<()> {
     *app.texts.lock().unwrap() = texts;
@@ -959,7 +959,7 @@ fn show_in_folder(path: PathBuf) -> Res<()> {
     #[cfg(windows)]
     let r = {
         use std::os::windows::process::CommandExt;
-        // Explorer has its own quoting; `"` can't appear in a Windows path.
+        // Explorer has its own quoting rules. `"` cannot appear in a Windows path.
         std::process::Command::new("explorer.exe").raw_arg(format!("/select,\"{}\"", path.display())).spawn()
     };
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -1009,7 +1009,7 @@ pub struct Point {
     files: u64,
 }
 
-/// History of the folder scanned last, compared with the scan before it.
+/// History of the last scanned folder, with changes since the scan before it.
 #[tauri::command]
 pub async fn weight_history(app: App<'_>) -> Res<Weigh> {
     work(&app, |b| {
@@ -1064,7 +1064,7 @@ pub async fn save_report(handle: AppHandle, app: App<'_>, format: Format, privat
 pub enum Privacy {
     /// macOS hides many folders until the user grants Full Disk Access.
     Disk,
-    /// Emptying the trash needs leave to talk to Finder.
+    /// Emptying the trash needs permission to control Finder.
     Finder,
 }
 

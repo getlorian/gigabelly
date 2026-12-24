@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Snowfall behind the page, snow on top of one box, and a snowball. Both
-   * canvases let every click through; the snow listens to the window instead.
+   * Snowfall behind the page, snow on top of one box, and snowballs. Both canvases
+   * ignore pointer events. Input is read from window listeners instead.
    */
   import { untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
@@ -14,35 +14,35 @@
   let { on }: { on: boolean } = $props();
   let back: HTMLCanvasElement;
   let front: HTMLCanvasElement;
-  /** Belly Check has the real winter. Elsewhere people pick files: a thin layer, and fewer flakes. */
+  /** Snow amount outside Belly Check: a thin layer and fewer flakes, since those pages are for picking files. */
   const THIN = 0.34;
   let drift = new Drift();
-  /** What lies on the other pages, and when it was last seen. */
+  /** Saved drifts of the other pages and when each was last shown. */
   const drifts = new Map<View, { drift: Drift; left: number }>();
   let page: View | null = null;
-  /** 1 on Belly Check, 0 elsewhere, and in between on the way. */
+  /** 1 on Belly Check, 0 elsewhere, interpolated during the transition. */
   let thick = 1;
-  /** 0 once the box has gone up behind the top of its page. */
+  /** Opacity factor. 0 once the box has scrolled behind the top of its page. */
   let veil = 1;
   let edge: Edge | null = null;
   let balls: Ball[] = [];
-  /** How much of the winter has arrived: comes slowly, leaves a little faster. */
+  /** Snowfall intensity, 0 to 1. Rises slowly and falls faster. */
   let amount = 0;
   let shown = 1;
   let crumbs: Crumb[] = [];
-  /** `vx`, `vy`: how fast it moves, for the flakes around it. */
+  /** `vx`, `vy`: pointer velocity in pixels per second, used to push nearby flakes. */
   const mouse = { x: -99, y: -99, vx: 0, vy: 0, at: 0, down: false, way: 1 };
 
   interface Flake { x: number; y: number; r: number; fall: number; sway: number; pace: number; phase: number; alpha: number; vx: number; vy: number }
   const flake = (y: number): Flake => {
-    // Far away: small, slow and pale.
+    // Distant flakes are smaller, slower and fainter.
     const near = Math.random();
     return { x: Math.random() * innerWidth, y, r: 0.6 + near * 1.15, fall: 15 + near * 24, sway: 6 + Math.random() * 13, pace: 0.35 + Math.random() * 0.6, phase: Math.random() * 7, alpha: 0.32 + near * 0.42, vx: 0, vy: 0 };
   };
   let flakes: Flake[] = [];
   let time = 0;
 
-  // On cream paper white snow needs a cool shadow to be seen.
+  // The light theme needs cool shades for white snow to be visible.
   const paint = $derived(isDark()
     ? { flake: '236,240,246', top: '#f4f1ea', low: '#cdd2da', line: 'rgba(255,255,255,0.5)', shade: 'rgba(120,130,150,0.4)', under: '70,82,106', ball: { lit: [250, 248, 243], dim: [122, 136, 160] } as Tint }
     : { flake: '142,158,184', top: '#fffefb', low: '#dfe5ec', line: 'rgba(118,132,156,0.6)', shade: 'rgba(134,148,172,0.32)', under: '112,130,160', ball: { lit: [255, 255, 254], dim: [158, 174, 200] } as Tint });
@@ -61,7 +61,7 @@
   }
   let lies: HTMLElement | null = null;
   const hosts = new WeakMap<HTMLElement, HTMLElement>();
-  /** What scrolls the box. */
+  /** Returns the scroll container of the box. */
   function hostOf(el: HTMLElement) {
     let host = hosts.get(el);
     if (host) return host;
@@ -70,7 +70,7 @@
     hosts.set(el, host);
     return host;
   }
-  /** Every page keeps its own snow. A ball that was left behind falls apart there. */
+  /** Switches to the drift of another page. Balls left behind are merged into the old drift. */
   function turnTo(view: View) {
     if (page) {
       for (const b of balls) if (edge && b.over) drift.mound(b.x - edge.x, b.mass * 0.85);
@@ -95,7 +95,7 @@
       if (b.width > 160 && b.height > 30 && (!best || b.top < best.top)) [best, on] = [b, el];
     }
     if (on && !corners.has(on)) corners.set(on, parseFloat(getComputedStyle(on).borderTopLeftRadius) || 0);
-    // The page was scrolled: whatever lies on the box goes with it.
+    // On scroll, everything lying on the box moves with it.
     if (edge && best && on === lies) {
       const [dx, dy] = [best.left - edge.x, best.top - edge.y];
       if (dx || dy) for (const o of [...balls.filter((b) => b.state !== 'held'), ...crumbs]) {
@@ -109,7 +109,7 @@
     veil = Math.max(0, Math.min(1, 1 - (hostOf(on!).getBoundingClientRect().top - edge.y) / 12));
     const first = !drift.width;
     drift.resize(edge.w, edge.r);
-    // `#deep=1` in `npm run ui`: as if it had been snowing for a while.
+    // Dev only: `#deep=1` in `npm run ui` starts at full depth.
     if (first && wish('deep')) drift.settle();
   }
 
@@ -125,9 +125,9 @@
       g.fill();
     }
   }
-  /** A wobble that belongs to the place, like a line drawn by hand. */
+  /** Position dependent jitter for a hand-drawn look. */
   const hand = (i: number) => Math.sin(i * 0.83) * 0.4 + Math.sin(i * 0.31 + 2) * 0.7;
-  /** Through the middles between the points, so there is no corner anywhere. */
+  /** Draws a smooth curve through the midpoints between points. */
   function curve(g: CanvasRenderingContext2D, p: (i: number) => [number, number], n: number) {
     for (let i = 1; i < n; i++) {
       const [a, b] = [p(i), p(i + 1)];
@@ -140,7 +140,7 @@
     const seen = shown * veil;
     if (seen < 0.01) return;
     g.globalAlpha = seen;
-    // Behind the snow it lies in, unless it was taken round the box.
+    // Balls on the box are drawn behind the snow they sit in.
     const inside = balls.filter((b) => b.size > 1.2 && edge && b.over);
     for (const b of inside) drawBall(g, b);
     if (edge) {
@@ -148,7 +148,7 @@
       const { h } = drift;
       const n = h.length - 1;
       const top = (i: number): [number, number] => [x + i * STEP, y + drift.base(i * STEP) - h[i]! - hand(i) * Math.min(1, h[i]! / 7)];
-      // Hangs over the edge a little, more where more of it lies.
+      // Overhangs the edge, more where the snow is deeper.
       const low = (i: number): [number, number] => [x + (n - i) * STEP, y + drift.base((n - i) * STEP) + Math.min(6, h[n - i]! * 0.26) * (0.75 + 0.45 * hand((n - i) * 0.55))];
       g.beginPath();
       g.moveTo(...top(0));
@@ -163,7 +163,7 @@
       g.fillStyle = fill;
       g.fill();
       if (inside.length) {
-        // The shadow a ball leaves on the snow around it.
+        // Ball shadows on the surrounding snow.
         g.save();
         g.clip();
         for (const b of inside) {
@@ -179,7 +179,7 @@
         g.restore();
       }
       g.lineCap = g.lineJoin = 'round';
-      // The outline is drawn piece by piece: a pencil that is lifted now and then.
+      // The outline has occasional gaps for a hand-drawn look.
       g.strokeStyle = paint.line;
       g.lineWidth = 1.1;
       g.beginPath();
@@ -216,7 +216,7 @@
     }
     g.globalAlpha = 1;
   }
-  /** Painted again only when it turned, grew or the theme changed. */
+  /** Cached ball images, repainted only after rotation, growth or a theme change. */
   const pictures = new WeakMap<Ball, { c: HTMLCanvasElement; size: number; turn: number; tint: Tint; wide: number }>();
   function drawBall(g: CanvasRenderingContext2D, b: Ball) {
     let p = pictures.get(b);
@@ -229,14 +229,14 @@
     g.drawImage(p.c, b.x - p.wide / 2, b.y - p.wide / 2, p.wide, p.wide);
   }
 
-  /** Flakes this near feel the pointer go by. */
+  /** Radius in pixels within which the pointer pushes flakes. */
   const DRAUGHT = 95;
   function step(dt: number) {
     time += dt;
     thick += ((page === 'check' ? 1 : 0) - thick) * Math.min(1, 1.6 * dt);
     amount = on ? Math.min(1, amount + dt / 5) : Math.max(0, amount - dt / 1.4);
     shown += ((on ? 1 : 0) - shown) * Math.min(1, dt * (on ? 6 : 2.6));
-    // The air calms down soon after the hand.
+    // Pointer wind decays quickly.
     const calm = Math.max(0, 1 - 7 * dt);
     mouse.vx *= calm;
     mouse.vy *= calm;
@@ -267,7 +267,7 @@
     else drift.melt(dt);
     crumbs = moveCrumbs(crumbs, dt).filter((c) => {
       if (!edge || c.vy <= 0 || c.x <= edge.x || c.x >= edge.x + edge.w) return true;
-      // Back on the snow it is snow again.
+      // Crumbs that land on the snow are removed.
       const deep = c.y - (edge.y - drift.top(c.x - edge.x));
       return deep < 0 || deep > 14;
     });
@@ -288,7 +288,7 @@
       }
       gather(b, from);
     }
-    // Two that meet become one.
+    // Balls that meet merge.
     for (const a of balls) for (const b of balls) {
       if (a === b || !a.mass || !b.mass || b.state !== 'lying' || (a.state !== 'rolled' && a.state !== 'held')) continue;
       if (Math.hypot(a.x - b.x, a.y - b.y) > (a.r + b.r) * 0.75) continue;
@@ -298,17 +298,17 @@
     balls = balls.filter((b) => b.mass > 1 || b.state === 'rolled' || b.state === 'held');
   }
 
-  /** What one ball can carry, and what the pointer gathers just by passing. */
+  /** Maximum ball mass, and maximum mass gathered by the passing pointer. */
   const most = () => (drift.deep < 1 ? 520 : 5000);
   const passing = () => (drift.deep < 1 ? 360 : 2400);
-  /** What is left on the box where a ball went. */
+  /** Depth left behind by a passing ball. */
   const rest = (floor: number) => floor * Math.sqrt(drift.deep);
-  /** A ball that rolls takes up the snow under it. */
+  /** A rolling ball picks up the snow under it. */
   function gather(b: Ball, from: number) {
     if (!edge || !b.low || !b.mass || b.state === 'rolled' || Math.abs(b.x - from) < 0.05) return;
     const n = Math.ceil(Math.abs(b.x - from) / 6);
     let taken = 0;
-    // A bigger ball takes a wider track, until it can't carry any more.
+    // Track width grows with the ball. A full ball pushes snow aside instead.
     const full = b.mass >= most();
     for (let i = 1; i <= n; i++) taken += drift.carve(from + ((b.x - from) * i) / n - edge.x, rest(1.5), Math.max(9, b.size * 0.8), full ? 0.55 : 0);
     if (!full) b.mass = Math.min(most(), b.mass + taken);
@@ -321,9 +321,9 @@
     loose -= n;
     if (n && crumbs.length < 160) crumbs.push(...powder(b.x, b.y + b.size * 0.8, b.size, way, n));
   }
-  /** The pointer from one place to the next: in small steps, or a quick hand would leave gaps. */
+  /** Plows along the pointer path in small steps so that fast movement leaves no gaps. */
   function plough(x0: number, y0: number, x1: number, y1: number) {
-    // One in the hand gathers for itself.
+    // A held ball gathers on its own.
     if (!edge || mouse.down || veil < 0.6) return;
     let ball = balls.find((b) => b.state === 'rolled');
     let touched = false;
@@ -332,10 +332,10 @@
       const [x, y] = [x0 + ((x1 - x0) * i) / n - edge.x, edge.y - (y0 + ((y1 - y0) * i) / n)];
       if (x < 0 || x > edge.w) continue;
       const [deep, up] = [drift.at(x), y + drift.base(x)];
-      // Only what it really touches: the snow, or the ball itself.
+      // Only direct contact with the snow or the ball counts.
       const onBall = ball && Math.hypot(x + edge.x - ball.x, edge.y - y - ball.y) < ball.size + 4;
       if (!onBall && (up < -5 || up > deep + 5)) continue;
-      // One that lies in the way is taken along.
+      // A lying ball in the path is picked up.
       if (!ball) {
         ball = balls.find((b) => b.state === 'lying' && Math.abs(b.x - edge!.x - x) < b.r + 9);
         if (!ball && deep > 3 * drift.deep + 0.5) {
@@ -360,7 +360,7 @@
   }
   const onSnow = (x: number, y: number) => {
     if (!edge || veil < 0.6 || x < edge.x || x > edge.x + edge.w) return false;
-    // On the way here the pointer has dug a hollow, so what lies around it counts as well.
+    // The approaching pointer digs a hollow, so nearby depth counts too.
     const deep = Math.max(...[-34, -17, 0, 17, 34].map((d) => drift.at(x - edge!.x + d)));
     const line = edge.y + drift.base(x - edge.x);
     return deep > 2 * drift.deep + 0.4 && y > line - deep - 5 && y < line + 5;
@@ -373,7 +373,7 @@
     if (e.button || still || !on || inDialog()) return;
     const [x, y] = [e.clientX, e.clientY];
     let ball = balls.find((b) => Math.hypot(x - b.x, y - b.y) < b.r + 7);
-    // Snow never gets in the way of something you can press.
+    // Snow never blocks clicks on controls.
     if (!ball && (!onSnow(x, y) || (e.target as Element).closest('button,a,input'))) return;
     ball ??= balls.find((b) => b.state === 'rolled');
     if (!ball) {
@@ -394,7 +394,7 @@
     mouse.vy += (Math.max(-1600, Math.min(1600, dy / dt)) - mouse.vy) * 0.4;
     if (Math.abs(dx) > 1) mouse.way = Math.sign(dx);
     dragged += Math.hypot(dx, dy);
-    // Belly being thrown, or a selection, is none of our business.
+    // Ignores other drags, such as throwing the mascot or selecting text.
     if (inDialog() || (e.buttons && !mouse.down)) return;
     plough(x, y, mouse.x, mouse.y);
   }
@@ -406,10 +406,10 @@
     threw = dragged > 5;
     setTimeout(() => (threw = false));
     const fast = Math.hypot(ball.vx, ball.vy);
-    // Let go, not thrown: it goes back onto the snow instead of dropping past it.
+    // A released ball that was not thrown returns to the snow instead of falling past it.
     const beside = edge && ball.x > edge.x && ball.x < edge.x + edge.w && Math.abs(ball.y - edge.y) < 80;
     ball.age = 0;
-    // On the snow it rolls out; a gentle hand puts it back there.
+    // A ball released on the snow rolls to a stop.
     if (beside && ball.over && ball.low && ball.vy > -260) {
       ball.vx = Math.max(-900, Math.min(900, ball.vx));
       ball.state = 'lying';
@@ -426,7 +426,7 @@
     }
     ball.state = 'flying';
   }
-  /** Letting go of the ball over a button is not a click on it. */
+  /** Suppresses the click when a dragged ball is released over a button. */
   let threw = false;
   function onclickcapture(e: MouseEvent) {
     if (!threw) return;
@@ -441,7 +441,7 @@
     void paint;
     fit();
     if (still) {
-      // A picture of winter: nothing moves, nothing reacts.
+      // Reduced motion: a static scene without interaction.
       balls = [];
       crumbs = [];
       amount = shown = on ? 1 : 0;
@@ -461,7 +461,7 @@
       };
       draw();
       if (!on) return;
-      // The page below still opens and closes things.
+      // The page layout can still change, so redraw periodically.
       const timer = hidden ? 0 : setInterval(draw, 200);
       window.addEventListener('scroll', draw, { capture: true, passive: true });
       return () => {
@@ -471,7 +471,7 @@
     }
     if (hidden) return;
     const wants = on;
-    // Switched on again: the first flakes come in from above.
+    // When switched back on, flakes start above the window.
     if (wants && !amount) for (const f of flakes) f.y = -6 - Math.random() * innerHeight * 0.55;
     let before = 0;
     let frame = requestAnimationFrame(function run(ms) {
@@ -487,7 +487,7 @@
       drawFlakes();
       drawSnow();
       if (wants || amount || shown > 0.02) return;
-      // All gone. Nothing runs until it is wanted again.
+      // Stops the loop until snow is switched on again.
       cancelAnimationFrame(frame);
       balls = [];
       crumbs = [];
@@ -501,7 +501,7 @@
 </script>
 
 <svelte:window onresize={() => { if (!still) fit(); }} {onpointerdown} {onpointermove} onpointerup={release} onpointercancel={release} onblur={release} {onclickcapture} />
-<!-- Coming back somewhere else is not a stroke across the snow. -->
+<!-- Forgets the pointer position on leave, so re-entry elsewhere does not plow a line. -->
 <svelte:document onvisibilitychange={() => (hidden = document.hidden)} onmouseleave={() => { if (!mouse.down) mouse.x = -99; }} />
 
 <canvas class="back" bind:this={back} aria-hidden="true"></canvas>

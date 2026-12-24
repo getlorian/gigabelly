@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** What can be done with one file or folder, at the pointer. */
+  /** Context menu for one file or folder, opened at the pointer. */
   import { api, type Item } from './api';
   import { t } from './i18n';
   import { pop } from './motion';
@@ -14,7 +14,7 @@
 
   const mac = onMac();
   const mod = mac ? '⌘' : 'Ctrl ';
-  // Read once: the menu is about this item, whatever happens to the row.
+  // Read once: the menu stays bound to this item even if the row changes.
   // svelte-ignore state_referenced_locally
   const me = item;
   const path = me.place + (me.place.endsWith('/') || me.place.endsWith('\\') ? '' : mac ? '/' : '\\') + me.name;

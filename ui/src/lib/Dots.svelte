@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** "One moment." Breathes in place; nothing slides back and forth. */
+  /** Busy indicator: three dots that fade in place. */
 </script>
 
 <span aria-hidden="true"><i></i><i></i><i></i></span>

@@ -1,11 +1,11 @@
 <script lang="ts" module>
-  /** Icons stay for as long as the window lives; there are only a few dozen. */
+  /** Icons are cached for the lifetime of the window. There are only a few dozen. */
   const known = new Map<string, Promise<string>>();
   function iconUrl(path: string) {
     let p = known.get(path);
     if (!p) {
       p = api.appIcon(path).then((d) => URL.createObjectURL(new Blob([d], { type: 'image/png' })));
-      // Maybe it works the next time.
+      // Removes failed requests from the cache so that they are retried.
       p.catch(() => known.delete(path));
       known.set(path, p);
     }
@@ -14,7 +14,7 @@
 </script>
 
 <script lang="ts">
-  /** An app the way the Dock shows it. Without a path: the hole a removed app left behind. */
+  /** An app icon as shown in the Dock. Without a path, a placeholder for a removed app. */
   import { api } from './api';
   let { path, name = '' }: { path?: string; name?: string } = $props();
   let url = $state('');
@@ -32,7 +32,7 @@
 </span>
 
 <style>
-  /* The icon brings its own margin, so the stand-in is drawn a little smaller. */
+  /* The icon includes its own margin, so the placeholder is drawn slightly smaller. */
   span { position: relative; display: grid; place-items: center; width: var(--icon, 80px); aspect-ratio: 1; flex: none; color: var(--muted); font: 300 calc(var(--icon, 80px) * 0.38) var(--display); }
   span::before { content: ''; position: absolute; inset: 9%; border-radius: 23%; background: var(--fill); transition: opacity 0.25s; }
   .gone::before { background: none; border: 1.5px dashed var(--muted); opacity: 0.55; }

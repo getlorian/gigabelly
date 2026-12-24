@@ -1,8 +1,8 @@
-//! Installed apps, what they left around the home folder, and leftovers of apps
-//! that are gone. macOS only: Windows programs bring their own uninstaller, and
-//! throwing their folder away would break it.
+//! Installed apps, their files around the home folder, and leftovers of removed
+//! apps. macOS only: Windows programs have their own uninstallers, and deleting
+//! their folders would break uninstallation.
 //!
-//! Ownership goes by bundle id. A name match is a guess and is marked as one.
+//! Ownership is decided by bundle id. A name match is a guess and is marked as one.
 
 use crate::guard::{Guard, Refusal, Stamp};
 use serde::Serialize;
@@ -14,23 +14,23 @@ pub enum What {
     App,
     Cache,
     Logs,
-    /// Window positions and the like.
+    /// Window positions and similar UI state.
     State,
     /// Settings, sign-ins, maybe documents.
     Data,
-    /// Starts something at login.
+    /// Launch agent: starts a program at login.
     Agent,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Part {
-    /// Never reused, so an old list can't point at new things.
+    /// Never reused, so keys from an old list cannot refer to new entries.
     pub key: u32,
     pub path: PathBuf,
     pub what: What,
     pub size: u64,
     pub files: u32,
-    /// Only the name matches, or it may hold things the user made. Never preselected.
+    /// Matched by name only, or may contain user-created files. Never preselected.
     pub risky: bool,
     #[serde(skip)]
     pub stamp: Stamp,
@@ -42,10 +42,10 @@ pub struct Part {
 pub struct App {
     pub id: String,
     pub name: String,
-    /// Last opened, unix seconds. `None` means unknown, not never.
+    /// Last opened, Unix seconds. `None` means unknown, not never.
     pub used: Option<u64>,
     pub locked: Option<Refusal>,
-    /// The app itself comes first.
+    /// The app itself is first.
     pub parts: Vec<Part>,
 }
 
@@ -66,7 +66,7 @@ impl Apps {
     }
 }
 
-/// An app before it is measured.
+/// An installed app before its size is measured.
 #[derive(Clone, Debug, Serialize)]
 pub struct Glance {
     pub path: PathBuf,
@@ -99,7 +99,7 @@ mod mac {
 
     static KEY: AtomicU32 = AtomicU32::new(1);
 
-    /// Where macOS keeps things per app: folder, kind, is it risky, ending to ignore.
+    /// Per-app folders in `~/Library`: folder, kind, risky flag, name suffix to strip.
     const PLACES: &[(&str, What, bool, &str)] = &[
         ("Caches", What::Cache, false, ""),
         ("Logs", What::Logs, false, ""),
@@ -129,7 +129,7 @@ mod mac {
         app.file_stem().unwrap_or_default().to_string_lossy().into_owned()
     }
 
-    /// `tell` hears how many of how many apps are measured.
+    /// `tell` receives the number of apps measured so far and the total.
     pub fn list(guard: &Guard, appetite: Appetite, tell: &dyn Fn(u64, u64)) -> Apps {
         let Some(home) = home() else { return Apps::default() };
         let found = installed(&home);
@@ -144,7 +144,7 @@ mod mac {
             .filter_map(|(i, (f, used))| {
                 tell(i as u64, found.len() as u64);
                 let mut parts = vec![part(&f.path, What::App, false, None, appetite)?];
-                // With a second copy installed, the data still has an owner.
+                // Another installed copy still uses this data.
                 let twin = found.iter().any(|o| o.path != f.path && o.id == f.id);
                 for (path, place, entry) in rooms.iter().filter(|_| !twin) {
                     let (dir, what, risky, _) = PLACES[*place];
@@ -153,7 +153,7 @@ mod mac {
                         && f.names.contains(entry)
                         && !found.iter().any(|o| o.path != f.path && o.names.contains(entry));
                     if (by_id || by_name) && guard.check_location(path).is_ok() {
-                        // Somebody else's folder may carry the same name.
+                        // A folder matched by name may belong to another app.
                         parts.extend(part(path, what, risky || !by_id, Some(&f.path), appetite));
                     }
                 }
@@ -173,7 +173,7 @@ mod mac {
         Apps { apps, orphans }
     }
 
-    /// Every entry of the per-app folders: path, index into PLACES, id-like name in lower case.
+    /// Every entry of the per-app folders: path, index into PLACES, lowercase id-like name.
     fn rooms(library: &Path) -> Vec<(PathBuf, usize, String)> {
         let mut out = vec![];
         for (i, (dir, _, _, ending)) in PLACES.iter().enumerate() {
@@ -190,8 +190,8 @@ mod mac {
         out
     }
 
-    /// The installed app whose id is the longest beginning of this name, so that
-    /// `com.x.app.pro` never hands its things to `com.x.app`.
+    /// Returns the longest installed app id that prefixes this name, so that files
+    /// of `com.x.app.pro` are not assigned to `com.x.app`.
     fn owner<'a>(entry: &str, ids: &'a [String]) -> Option<&'a String> {
         ids.iter()
             .filter(|id| entry.strip_prefix(id.as_str()).is_some_and(|r| r.is_empty() || r.starts_with('.')))
@@ -205,7 +205,7 @@ mod mac {
                 if is_app(&p) {
                     out.extend(look(p));
                 } else {
-                    // Some vendors put theirs into a folder of their own.
+                    // Some vendors install into their own subfolder.
                     out.extend(folders(&p).into_iter().filter(|p| is_app(p)).filter_map(look));
                 }
             }
@@ -241,7 +241,7 @@ mod mac {
     fn info(app: &Path) -> Option<plist::Dictionary> {
         let read = |p: PathBuf| plist::Value::from_file(p).ok()?.into_dictionary();
         read(app.join("Contents/Info.plist"))
-            // iPhone apps on a Mac are wrapped once more.
+            // iPhone apps on a Mac are nested inside a `Wrapper` folder.
             .or_else(|| folders(&app.join("Wrapper")).into_iter().find(|p| is_app(p)).and_then(|p| read(p.join("Info.plist"))))
     }
 
@@ -265,7 +265,7 @@ mod mac {
         Some(Part { key: KEY.fetch_add(1, Relaxed), path: path.into(), what, size, files, risky, stamp, app: app.map(Into::into) })
     }
 
-    /// Spotlight remembers when an app was last opened.
+    /// Reads the last-opened date of each app from Spotlight.
     fn last_used(apps: &[Found]) -> Vec<Option<u64>> {
         let none = vec![None; apps.len()];
         if apps.is_empty() {
@@ -274,10 +274,10 @@ mod mac {
         let Ok(out) = Command::new("/usr/bin/mdls").args(["-raw", "-name", "kMDItemLastUsedDate"]).args(apps.iter().map(|a| &a.path)).output() else { return none };
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
         let dates: Vec<_> = text.split('\0').map(date).collect();
-        // One answer per app, or we can't tell which is whose.
+        // Requires one value per app; otherwise values cannot be matched to apps.
         if dates.len() == apps.len() { dates } else { none }
     }
-    /// "2026-03-01 09:30:00 +0000" to unix seconds.
+    /// Converts "2026-03-01 09:30:00 +0000" to Unix seconds.
     pub(super) fn date(s: &str) -> Option<u64> {
         let mut n = s.get(..19)?.split(['-', ' ', ':']).map(|x| x.parse::<i64>().ok());
         let mut next = || n.next().flatten();
@@ -288,7 +288,8 @@ mod mac {
         u64::try_from(days * 86_400 + h * 3600 + min * 60 + sec).ok()
     }
 
-    /// "com.vendor" of "com.vendor.app.helper", if it looks like a bundle id at all.
+    /// Returns "com.vendor" for "com.vendor.app.helper", or `None` if `id` does not
+    /// look like a bundle id.
     pub(super) fn vendor(id: &str) -> Option<&str> {
         let mut dots = id.match_indices('.').map(|(i, _)| i);
         let (first, second) = (dots.next()?, dots.next()?);
@@ -298,11 +299,11 @@ mod mac {
         (known && clean).then(|| &id[..second])
     }
 
-    /// Things whose maker has nothing installed any more. Better to miss some
-    /// than to accuse a helper, a command line tool or an app on another disk.
+    /// Files whose vendor has nothing installed anymore. Errs toward missing some,
+    /// to avoid flagging a helper, a command line tool or an app on another disk.
     fn orphans(guard: &Guard, found: &[Found], rooms: &[(PathBuf, usize, String)], appetite: Appetite) -> Vec<Orphan> {
-        // Spotlight knows apps in unusual places, too. If it can't even name the
-        // ones we have seen ourselves, its silence about others proves nothing.
+        // Spotlight also finds apps in unusual places. If it does not list at least
+        // 90% of the apps found here, its index cannot be trusted.
         let Ok(out) = Command::new("/usr/bin/mdfind").arg("kMDItemContentTypeTree == 'com.apple.application'").output() else { return vec![] };
         let text = String::from_utf8_lossy(&out.stdout).into_owned();
         let known: HashSet<&str> = text.lines().collect();
@@ -315,7 +316,7 @@ mod mac {
             let id = info(Path::new(p)).and_then(|d| d.get("CFBundleIdentifier")?.as_string().map(str::to_lowercase));
             vendors.extend(id.as_deref().and_then(vendor).map(String::from));
         }
-        // Drivers and services may have no app at all, only a system-wide part.
+        // Drivers and services may have no app, only system-wide files.
         for d in ["LaunchAgents", "LaunchDaemons", "PrivilegedHelperTools", "Application Support", "Extensions"] {
             for e in std::fs::read_dir(Path::new("/Library").join(d)).into_iter().flatten().flatten() {
                 vendors.extend(vendor(&e.file_name().to_string_lossy().to_lowercase()).map(String::from));
@@ -326,7 +327,7 @@ mod mac {
         let mut alive: HashSet<String> = HashSet::new();
         for (path, place, entry) in rooms {
             let (_, what, ..) = PLACES[*place];
-            // A login item without its app may well be a tool installed another way.
+            // A login item without an app may belong to a tool installed another way.
             let Some(v) = vendor(entry).filter(|v| *v != "com.apple" && !vendors.contains(*v)) else { continue };
             if what == What::Agent {
                 alive.insert(v.to_string());
@@ -336,7 +337,7 @@ mod mac {
                 continue;
             }
             if newest(path).is_none_or(|t| now.saturating_sub(t) < MONTH) {
-                // Something wrote here lately, so somebody still lives in it.
+                // Recently written to, so it is still in use.
                 alive.insert(v.to_string());
                 continue;
             }
@@ -351,7 +352,8 @@ mod mac {
         out.sort_by_key(|o| std::cmp::Reverse(o.parts.iter().map(|p| p.size).sum::<u64>()));
         out
     }
-    /// Newest change of the folder itself or anything in it. `None` when unreadable.
+    /// Newest modification time of the path or anything in it, Unix seconds.
+    /// `None` when unreadable.
     fn newest(path: &Path) -> Option<u64> {
         let m = std::fs::symlink_metadata(path).ok()?;
         let own = m.mtime().max(0) as u64;

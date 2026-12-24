@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** A size that runs to its new value. `from` is where it starts the first time. */
+  /** A byte size that animates to its new value. `from` is the initial value. */
   import { cubicOut } from 'svelte/easing';
   import { Tween } from 'svelte/motion';
   import { bytes } from './format';

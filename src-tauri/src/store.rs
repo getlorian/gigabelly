@@ -1,5 +1,5 @@
-//! Settings and achievements: one small JSON file on this computer, and a copy
-//! of it, because it also says what must never be removed.
+//! Settings and achievements in a small local JSON file. A backup copy is kept
+//! because the file also lists what must never be removed.
 
 use belly_core::{history::write_atomic, Appetite};
 use serde::{Deserialize, Serialize};
@@ -31,11 +31,11 @@ pub struct Settings {
     pub appetite: Appetite,
     /// Key into the UI's mascot registry.
     pub mascot: String,
-    /// Stay in the menu bar, start with the computer. Off until asked for.
+    /// Stay in the menu bar and start at login. Off by default.
     pub watch: bool,
-    /// How often to scan again by itself while watching.
+    /// How often to rescan automatically while watching.
     pub every: Every,
-    /// Tell the user when the disk is this full, in percent. 0 means never.
+    /// Notify when the disk is this full, in percent. 0 disables.
     pub alert: u8,
 }
 impl Default for Settings {
@@ -54,11 +54,11 @@ impl Default for Settings {
     }
 }
 
-/// A place Belly keeps his hands off.
+/// An entry of the "hands off" list.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Keep {
     pub path: String,
-    /// Not even looked into when scanning.
+    /// Excluded from scans.
     pub skip: bool,
 }
 
@@ -71,22 +71,22 @@ pub struct Saved {
     pub cleaned: u64,
     pub last_open: u64,
     pub keep: Vec<Keep>,
-    /// The user was told the disk is full and it has not got better since.
+    /// The user was notified of a full disk and usage has not dropped since.
     pub alerted: bool,
-    /// The "hands off" list could not be read. Nothing is removed until the user
-    /// has seen that.
+    /// The "hands off" list could not be read. Nothing is removed until the user has
+    /// acknowledged this.
     pub keep_lost: bool,
 }
 
 pub struct Store {
     file: PathBuf,
     pub data: Saved,
-    /// The file was damaged, but everything that matters could be saved.
+    /// The file was damaged, but the important data was recovered.
     pub rescued: bool,
 }
 
-/// Takes what can still be read. `None` unless the whole "hands off" list is
-/// there: half a list looks like protection and isn't.
+/// Recovers what is still readable. Returns `None` unless the whole "hands off"
+/// list is present: a partial list would give false protection.
 fn salvage(json: &[u8]) -> Option<Saved> {
     if let Ok(s) = serde_json::from_slice(json) {
         return Some(s);
@@ -97,7 +97,7 @@ fn salvage(json: &[u8]) -> Option<Saved> {
     }
     let mut settings = serde_json::to_value(Settings::default()).ok()?;
     for (k, x) in v.get("settings").and_then(Value::as_object).into_iter().flatten() {
-        // One choice this version doesn't know must not cost all the others.
+        // Apply settings one by one, so an unknown value does not discard the others.
         let mut tried = settings.clone();
         tried[k] = x.clone();
         if Settings::deserialize(&tried).is_ok() {
@@ -126,7 +126,7 @@ impl Store {
         if none(&main) && none(&second) {
             return Store { file, data: Saved::default(), rescued: false };
         }
-        // Put aside, not overwritten: someone may still get something out of it.
+        // Keep the damaged file for possible manual recovery.
         if !none(&main) {
             let _ = std::fs::rename(&file, file.with_extension("damaged.json"));
         }
@@ -139,7 +139,7 @@ impl Store {
     pub fn save(&self) -> Result<(), String> {
         let json = serde_json::to_vec_pretty(&self.data).map_err(|e| e.to_string())?;
         write_atomic(&self.file, &json).map_err(|e| belly_core::trouble::describe(&e))?;
-        // A second copy, for the day the first one can't be read.
+        // Backup copy in case the main file becomes unreadable.
         let _ = write_atomic(&self.file.with_extension("backup.json"), &json);
         Ok(())
     }
@@ -193,7 +193,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let file = saved(d.path());
         fs::write(&file, "x").unwrap();
-        // Half a list is not a list.
+        // A partially valid list is rejected.
         fs::write(d.path().join("state.backup.json"), r#"{"keep":[{"path":"/a","skip":false},{"path":5}]}"#).unwrap();
         assert!(Store::open(file.clone()).data.keep_lost);
         let mut again = Store::open(file.clone());

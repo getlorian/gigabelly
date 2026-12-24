@@ -12,7 +12,7 @@ use std::sync::Arc;
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
-/// Given to us when we start together with the computer.
+/// Argument passed when the app is launched at login.
 const HIDDEN: &str = "--hidden";
 
 fn main() {
@@ -31,7 +31,7 @@ fn main() {
             app.manage(belly);
             watch::refresh(app.handle())?;
             watch::start(app.handle());
-            // Without a place in the menu bar, hidden would mean lost.
+            // Start hidden only with a menu bar icon; otherwise the app would be unreachable.
             if watching && std::env::args().any(|a| a == HIDDEN) {
                 watch::hide(app.handle());
             } else {
@@ -46,8 +46,8 @@ fn main() {
                     api.prevent_close();
                     watch::hide(w.app_handle());
                 }
-                // The window learns that something hangs over it, and later that it
-                // may ask for a scan. The path stays here.
+                // The window is told about hover and drop, then requests the scan itself.
+                // The path is not sent to it.
                 WindowEvent::DragDrop(DragDropEvent::Enter { paths, .. }) => {
                     let _ = w.emit("hover", paths.len() == 1 && paths[0].is_dir());
                 }
@@ -107,7 +107,7 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("GigaBelly could not start")
         .run(|_app, _event| {
-            // A click on the Dock icon, or opening the app again from Finder.
+            // Dock icon click, or reopening the app from Finder.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _event {
                 watch::show(_app);

@@ -1,4 +1,4 @@
-/** Shortcuts. None of them removes anything: the furthest they go is the question. */
+/** Keyboard shortcuts. None removes anything directly; removal always asks for confirmation. */
 import { tick } from 'svelte';
 import { api } from './api';
 import { app, attempt, busy, go, onMac, openPlan, scan, selection } from './state.svelte';
@@ -6,7 +6,7 @@ import { app, attempt, busy, go, onMac, openPlan, scan, selection } from './stat
 const typing = (e: Element | null) => !!e?.matches('input:not([type=checkbox]), textarea');
 
 export async function press(e: KeyboardEvent) {
-  // The sheet and the menu have their own keys.
+  // The sheet and the menu handle their own keys.
   if (e.isComposing || app.menu || document.querySelector('dialog[open]')) return;
   const mod = onMac() ? e.metaKey : e.ctrlKey;
   const here = document.activeElement;
@@ -24,7 +24,7 @@ export async function press(e: KeyboardEvent) {
       ',': () => go('prefs'),
       backspace: () => openPlan([...selection.keys()]),
     }[e.key.toLowerCase()];
-    // In a text field these keys belong to the text.
+    // In a text field, Backspace edits the text.
     if (!does || (e.key === 'Backspace' && typing(here))) return;
     e.preventDefault();
     does();

@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** What is about to go: the app, or the three heaviest things. */
+  /** Icons of what is about to be removed: the app, or the three largest items. */
   import AppIcon from './AppIcon.svelte';
   import FileIcon from './FileIcon.svelte';
   import type { Plan } from './api';

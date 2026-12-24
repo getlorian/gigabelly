@@ -7,7 +7,7 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "ui": "npm --prefix ui run dev",
-    "test": "cargo test --workspace && npm --prefix ui run check && node ui/water.test.mjs && node ui/fling.test.mjs && node ui/snow.test.mjs",
+    "test": "cargo test --workspace && npm --prefix ui run check && node ui/water.test.mjs && node ui/fling.test.mjs && node ui/hat.test.mjs && node ui/snow.test.mjs",
     "icon": "node ui/icon.mjs"
   },
   "devDependencies": {

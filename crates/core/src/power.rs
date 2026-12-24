@@ -1,4 +1,4 @@
-//! Background work waits for the charger.
+//! Battery detection. Background scans do not run on battery power.
 
 #[cfg(target_os = "macos")]
 pub fn on_battery() -> bool {

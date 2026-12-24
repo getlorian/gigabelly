@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Shown while there is nothing to show. The empty place is for Belly: he comes over from his corner. */
+  /** Empty state before a scan. Belly moves from its corner into the reserved space. */
   import { count } from './format';
   import { t, tj } from './i18n';
   import { app, go, scan } from './state.svelte';
@@ -7,7 +7,7 @@
   let place: HTMLElement;
   $effect(() => {
     app.place = place;
-    // The next page may have called him already.
+    // The next page may already have set its own place.
     return () => { if (app.place === place) app.place = null; };
   });
   function start() {
@@ -18,7 +18,7 @@
 
 <div class="yet">
   <div class="place" bind:this={place}></div>
-  <!-- He comes first, then the words. -->
+  <!-- The text appears after the mascot arrives. -->
   <div class={['words', { here: app.seated }]}>
     {#if app.scanning}
       <h1>{t('scanning')}</h1>

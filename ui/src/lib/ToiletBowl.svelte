@@ -14,20 +14,20 @@
   const seat = stack([{ w: 98, l: 122, y: 4, z: SEAT - 4 }, { w: 101, l: 125, y: 4, z: SEAT }, { w: 101, l: 125, y: 4, z: SEAT + 7 }, { w: 97, l: 121, y: 4, z: SEAT + 13 }]);
   const hole = slice({ ...HOLE, z: SEAT + 12 });
   const seatTop = slice({ w: 97, l: 121, y: 4, z: SEAT + 13 });
-  /** Outlines that throw a shadow on what is below them. */
+  /** Outlines that cast shadows downward. */
   const seatEdge = slice({ w: 101, l: 125, y: 4, z: SEAT - 4 });
   const capEdge = slice({ w: 103, l: 45, y: -128, z: 319, box: 5 });
   const steps = (n: number, by: number) => Array.from({ length: n }, (_, i) => (i + 1) * by);
   const lip = slice({ w: 70, l: 90, y: 6, z: SEAT + 13 }) + hole;
-  /** Where the front of the tank turns into its side. */
+  /** Screen x where the tank front turns into its side. */
   const corner = see(-95, -90, 0)[0];
   const FRONT = -128 + 38;
-  /** Place on the water (share of its size), turn, size, colour. */
+  /** Position on the water (share of its size), rotation in degrees, scale, color. */
   const BLOCKS = [[-0.42, 0.1, -10, 1, 'var(--orange)'], [0.4, -0.34, 14, 0.86, 'var(--image)'], [0.28, 0.42, 6, 0.72, 'var(--pickle)']] as const;
 </script>
 
 <script lang="ts">
-  /** The toilet, made of the same clay as Belly. His blocks float in it until you flush. */
+  /** The toilet, in the same clay style as Belly. Its blocks float in it until flushed. */
   import { onMount, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { standing, type Pose } from './dive';
@@ -35,14 +35,14 @@
   import { image, type Shot } from './snapshot';
   import { BOX, MIDDLE, painter, Water, type Drop, type Floater, type Worn } from './water';
 
-  let { level, full }: { /** Where the water settles, 0 to 1. */ level: number; full: boolean } = $props();
+  let { level, full }: { /** Resting water level, 0 to 1. */ level: number; full: boolean } = $props();
   const id = $props.id();
   const url = (n: string) => `url(#${id}-${n})`;
 
   const sea = new Water(untrack(() => level));
   let frame: HTMLElement;
   let canvas: HTMLCanvasElement;
-  /** Without a graphics card the water is a plain oval. */
+  /** Without WebGL2 the water is a plain oval. */
   let plain = $state(false);
   let pulled = $state(false);
   let water = $state.raw(sea.size);
@@ -62,7 +62,7 @@
     blocks = sea.floaters.filter((f) => f.size > 0).map((f) => ({ ...f })).sort((a, b) => a.y - b.y);
   }
 
-  /** Pulls the lever. The water takes about five seconds to come to rest again. */
+  /** Pulls the lever. The water takes about five seconds to come to rest. */
   export function flush() {
     if (prefersReducedMotion.current) return;
     pulled = true;
@@ -70,17 +70,17 @@
     sea.stop();
     sea.flush = 0;
   }
-  /** Until then the water only goes round. */
+  /** Opens the drain. Until then the water only swirls. */
   export const drain = () => { sea.open = true; };
-  /** Milliseconds until the water is fast enough to run out. */
+  /** Returns milliseconds until the swirl is fast enough to drain. */
   export const turned = () => Math.max(0, 2 - sea.flush) * 1000;
   export const stop = () => sea.stop();
-  /** Is there somebody in the water who has not left yet? */
+  /** The mascot in the water, or null. */
   let slime: Slime | null = null;
   let paint: ReturnType<typeof painter> = null;
-  /** Hat and block. They stay on until his head goes under. */
+  /** Loose items such as hat and block. Worn until the head goes under. */
   let worn: { art: number; at: { x: number; y: number }; w: number; h: number }[] = [];
-  /** Water units he is wide, and where his feet land (shares of the surface). */
+  /** Mascot width in water units, and the landing point of its feet (surface shares). */
   const WIDE = 86, LAND = { a: 0.3, b: 0.12 };
   const toScreen = (x: number, y: number) => {
     const b = frame.getBoundingClientRect();
@@ -114,11 +114,11 @@
     slime.run(seconds, sea, MIDDLE);
     const { w, l, z } = sea.size;
     const placed = worn.map((o) => ({ o, c: slime!.carry(o.at.x, o.at.y) }));
-    // His head goes under; hat and block stay on the water.
+    // When the head goes under, worn items stay floating.
     if (worn.length && slime.sinking) {
       const { a, b } = slime.place;
       for (const { o, c } of placed) {
-        // From the screen back to the water, at the height it has now.
+        // Converts the screen position back to water coordinates at its current height.
         const [px, py] = see(a * w, MIDDLE + b * l, z);
         const up = Math.max(0, (py - c.y) / -see(0, 0, 1)[1]);
         sea.floaters.push({ art: o.art, w: o.w * c.k, h: o.h * c.k, x: a * w + (c.x - px) * 0.8, y: b * l - (c.x - px) * 0.58, z: z + up, vx: 0, vy: 0, vz: 0, turn: c.tilt, spin: 0, size: 1, big: 1, sunk: false });
@@ -128,7 +128,7 @@
     if (slime.gone) leave();
     return worn.length ? placed.map(({ o, c }) => ({ art: o.art, x: c.x, y: c.y, w: o.w * c.k, h: o.h * c.k, turn: c.tilt })) : [];
   }
-  /** The middle of the water on screen, and how many pixels one unit of the drawing is. */
+  /** Returns the water center on screen, pixels per drawing unit, and the water size. */
   export function spot() {
     const b = frame.getBoundingClientRect();
     const unit = b.width / 330;
@@ -137,7 +137,7 @@
     return { x: b.left + (px + 160) * unit, y: b.top + (py + 372) * unit, unit, w, l };
   }
 
-  /** A finger in the water. */
+  /** Last pointer position on the water. */
   let last: { a: number; b: number; at: number } | null = null;
   function place(e: PointerEvent) {
     const s = spot();
@@ -170,7 +170,7 @@
   onMount(() => {
     paint = painter(canvas, { ...HOLE, z: SEAT + 12 });
     plain = !paint;
-    // The blocks as pictures, in the colours of the moment.
+    // Renders the block textures with the current theme colors.
     const colour = getComputedStyle(frame);
     BLOCKS.forEach(([, , , , fill], i) => {
       const c = colour.getPropertyValue(fill.slice(4, -1)).trim();
@@ -188,7 +188,7 @@
       if (!still) sea.run(passed, level);
       const on = swim(passed);
       before = ms;
-      // Whatever was flushed away is gone; new blocks come only with new rubbish.
+      // Flushed blocks are removed. New ones appear only while `full` is true.
       if (sea.flush < 0 && sea.floaters.length && sea.floaters.every((f) => f.sunk && !f.size)) sea.floaters = full ? fresh() : [];
       show();
       paint?.draw(sea, slime, on);
@@ -230,7 +230,7 @@
     <clipPath id="{id}-pool"><path d={slice(water)} /></clipPath>
   </defs>
 
-  <!-- Light comes from the upper left: a long soft shadow away from it, a dark line where things touch. -->
+  <!-- Light comes from the upper left: a long soft shadow opposite, a dark line at contact points. -->
   <g transform={onFloor}>
     <ellipse class="light" cx="20" cy="-40" rx="270" ry="250" fill={url('pool-light')} />
     <ellipse cx="62" cy="-66" rx="190" ry="176" fill={url('far')} />
@@ -240,13 +240,13 @@
 
   <path d={deck} fill={url('box')} />
   <path d={tank} fill={url('box')} />
-  <!-- Shadows are the thing that casts them, moved down in thin steps. -->
+  <!-- Shadows are copies of the casting shape, offset in thin steps. -->
   <g clip-path={url('tank')} fill="#7a5f45" opacity="0.55">{#each steps(16, 1.5) as d (d)}<path d={capEdge} transform="translate(2 {d})" opacity="0.045" />{/each}</g>
   <g clip-path={url('tank')}>
     <ellipse cx={corner + 38} cy="-196" rx="13" ry="76" fill={url('gloss')} opacity="0.8" transform="rotate(-2 {corner + 38} -196)" />
   </g>
   <g clip-path={url('back')}>
-    <!-- The seat keeps light away from the tank behind it. -->
+    <!-- Seat shadow on the tank. -->
     <g fill="#7a5f45">{#each steps(14, 2) as d (d)}<path d={seatEdge} transform="translate({-d * 0.3} {-d})" opacity="0.022" />{/each}</g>
   </g>
   <g transform={onFront(18, FRONT, 262)}>
@@ -280,7 +280,7 @@
   <path d={seatTop} fill={url('top')} stroke={url('edge')} stroke-width="2.4" />
   <path d={hole} fill={url('in')} />
   {#if plain}<g clip-path={url('hole')}><path d={slice(water)} fill={url('water')} /></g>{/if}
-  <!-- Under the canvas: whoever stands in the water is in front of the far edge. -->
+  <!-- Below the canvas, so objects in the water are drawn over the far edge. -->
   <path d={lip} fill-rule="evenodd" fill="#cdbca6" opacity="0.55" />
 </svg>
 <canvas bind:this={canvas} style="left:{((BOX.x + 160) / 330) * 100}%;top:{((BOX.y + 372) / 452) * 100}%;width:{(BOX.w / 330) * 100}%;height:{(BOX.h / 452) * 100}%"></canvas>
@@ -305,7 +305,7 @@
 </div>
 
 <style>
-  /* On a dark floor a shadow needs some light around it to be seen. */
+  /* On a dark floor, shadows are visible only with light around them. */
   :global(:root[data-theme='dark']) svg { --shade: #000; }
   :global(:root[data-theme='light']) .light { display: none; }
   .frame { position: relative; }

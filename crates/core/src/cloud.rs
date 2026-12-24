@@ -1,11 +1,11 @@
-//! Folders that are kept the same on several devices. Trashing something in one
-//! of them takes it away everywhere, so the user has to hear it before saying yes.
+//! Folders synced across devices. Trashing something in one removes it from all
+//! devices, so the user must be told before confirming.
 
 use crate::diet::Plan;
 use crate::guard::{home, inside, key};
 use std::path::{Path, PathBuf};
 
-/// Folders in the home folder that belong to a service, by how their name begins.
+/// Sync folders in the home folder: lowercase name prefix and service.
 const IN_HOME: &[(&str, &str)] = &[
     ("dropbox", "Dropbox"), ("onedrive", "OneDrive"), ("google drive", "Google Drive"),
     ("googledrive", "Google Drive"), ("iclouddrive", "iCloud"), ("icloudphotos", "iCloud"),
@@ -17,7 +17,8 @@ pub struct Places {
 }
 
 impl Places {
-    /// Asked anew every time: syncing can be switched on while the app is open.
+    /// Reads the current state on every call, because syncing can be enabled while
+    /// the app is open.
     pub fn now() -> Self {
         let mut p = home().map_or(Places { roots: vec![] }, |h| Self::for_home(&h, icloud_has));
         if cfg!(windows) {
@@ -30,7 +31,7 @@ impl Places {
         p
     }
 
-    /// `synced` says whether iCloud keeps this folder, for Desktop and Documents.
+    /// `synced` reports whether iCloud syncs a folder. Used for Desktop and Documents.
     pub fn for_home(home: &Path, synced: impl Fn(&Path) -> bool) -> Self {
         let mut p = Places { roots: vec![] };
         p.add(&home.join("Library/Mobile Documents"), "iCloud");
@@ -41,19 +42,19 @@ impl Places {
         }
         for name in names_in(home) {
             let low = name.to_lowercase();
-            // "OneDrive - Company" and "Dropbox (Team)", but not "dropbox-api".
+            // Matches "OneDrive - Company" and "Dropbox (Team)", but not "dropbox-api".
             let ours = |begin: &str| low.strip_prefix(begin).is_some_and(|r| r.is_empty() || r.starts_with(" - ") || r.starts_with(" ("));
             if let Some((_, service)) = IN_HOME.iter().find(|(begin, _)| ours(begin)) {
                 p.add(&home.join(&name), service);
             }
         }
-        // "GoogleDrive-ada@example.com": only the service is named, never the account.
+        // Names look like "GoogleDrive-ada@example.com". Only the service is shown, never the account.
         let mounted = home.join("Library/CloudStorage");
         for name in names_in(&mounted) {
             let service = name.split('-').next().unwrap_or(&name);
             p.add(&mounted.join(&name), if service == "GoogleDrive" { "Google Drive" } else { service });
         }
-        // Last, for whatever could not be listed.
+        // Added last as a fallback for entries that could not be listed.
         p.add(&mounted, "Cloud");
         p
     }
@@ -61,8 +62,8 @@ impl Places {
         self.roots.push((key(dir), service.to_string()));
     }
 
-    /// The service that would carry the loss of this to other devices. A folder
-    /// around a synced one counts as well.
+    /// Returns the service that would propagate removal of this path to other
+    /// devices. A folder containing a synced folder also matches.
     pub fn of(&self, path: &Path) -> Option<&str> {
         let k = key(path);
         self.roots.iter().find(|(d, _)| inside(&k, d) || inside(d, &k)).map(|(_, s)| s.as_str())

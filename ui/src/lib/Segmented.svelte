@@ -9,7 +9,7 @@
     const b = box.querySelectorAll('button')[at];
     if (!b) return;
     thumb = { x: b.offsetLeft, w: b.offsetWidth };
-    // The first placement must not slide in from the left.
+    // Enables the transition only after the first placement, to avoid sliding in from the left.
     const f = requestAnimationFrame(() => (ready = true));
     return () => cancelAnimationFrame(f);
   });

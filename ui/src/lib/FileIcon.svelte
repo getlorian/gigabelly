@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Quiet objects, not signs: a folder of two sheets and a page with a turned
-   * corner. Colour is kept for the folder and for one small mark on the page.
+   * File, folder and disk icons. Color is limited to the folder and to one small
+   * mark on the page.
    */
   import type { Kind } from './api';
   let { kind }: { kind: Kind | 'disk' } = $props();
@@ -58,6 +58,6 @@
 
 <style>
   svg { width: 34px; height: 34px; flex: none; display: block; }
-  /* A hairline, so white paper does not melt into a white row. */
+  /* Hairline edge so that white paper stays visible on a white row. */
   .edge { stroke: var(--paper-edge); stroke-width: 0.6; }
 </style>

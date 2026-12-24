@@ -1,5 +1,5 @@
-//! Keeps the last scan on this computer, so the app opens with something to
-//! show. Anything odd about the file means "no scan", never a wrong one.
+//! Stores the last scan locally so the app can show it at startup. A file that
+//! fails validation is ignored.
 
 use crate::kind::Kind;
 use crate::tree::{Node, Tree, F_DIR, ROOT};
@@ -58,7 +58,7 @@ pub fn encode(t: &Tree) -> io::Result<Vec<u8>> {
             put(&mut raw, n.child_start.into());
         }
     }
-    // Names were added in the same order as the nodes, so offsets need no space.
+    // Names are stored in node order, so name offsets are not saved.
     raw.extend_from_slice(t.names.as_bytes());
 
     let mut z = lz4_flex::frame::FrameEncoder::new(Vec::with_capacity(raw.len() / 3));
@@ -105,7 +105,7 @@ pub fn decode(file: &[u8]) -> Option<Tree> {
                 return None;
             }
         }
-        // Every loop over the tree relies on parents coming first.
+        // All tree traversals rely on parents preceding children.
         if (parent >= i) != (i == ROOT) {
             return None;
         }

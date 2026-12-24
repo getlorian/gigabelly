@@ -1,5 +1,5 @@
-// Draws the app icon from the mascot itself, so the two can never drift apart.
-// Also hands the brand colour to the HTML report, which cannot read brand.ts.
+// Generates the app icons from the mascot component, so that the two stay identical.
+// Also writes the brand color to the CSS of the HTML report, which cannot read brand.ts.
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -18,11 +18,11 @@ const { default: Belly } = await load('./src/mascot/Belly.svelte', 'belly');
 const { textOnLight } = await load('./src/brand.ts', 'brand');
 const { render } = await import('svelte/server');
 
-/** `edge` is the space around the tile, `width` the size of Belly on it. */
+/** `edge` is the margin around the tile and `width` is Belly's width on it, both on a 1024 canvas. */
 function draw(file, { edge, width, tiny }) {
   const height = (width * 1180) / 1260;
   const belly = render(Belly, { props: { fullness: 0.8, mood: 'snacking', tiny } }).body.replace(/<!--.*?-->/gs, '').trim()
-    // Only him, without the air he keeps around him for flying hats.
+    // Crops to the mascot, without the margin it reserves for flying hats.
     .replace(/ viewBox="[^"]*"/, ' viewBox="0 -10 1260 1180"').replace(/ style="[^"]*"/, '')
     .replace(/^<svg /, `<svg x="${(1024 - width) / 2}" y="${505 - height / 2}" width="${width}" height="${height}" `);
   if (!belly.startsWith('<svg x=')) throw new Error('the mascot is not an SVG any more');
@@ -38,12 +38,12 @@ const tauriIcon = (source, ...rest) => execFileSync('npx', ['tauri', 'icon', sou
 
 draw(`${icons}/source.svg`, { edge: 100, width: 720, tiny: false });
 draw(`${icons}/source-small.svg`, { edge: 56, width: 930, tiny: true });
-// Every size for macOS and Windows; the phone icons it also makes are not needed.
+// All sizes for macOS and Windows. The phone icons it also generates are removed.
 tauriIcon('src-tauri/icons/source.svg');
 tauriIcon('src-tauri/icons/source-small.svg', '-o', 'ui/node_modules/.icon/small');
 for (const phone of ['android', 'ios']) rmSync(`${icons}/${phone}`, { recursive: true, force: true });
 
-// Up to 64 pixels the simpler, larger drawing takes over.
+// Sizes up to 64 px use the simpler, larger drawing.
 const small = `${out}/small`;
 for (const file of readdirSync(small).filter((f) => f.endsWith('.png'))) {
   if (readFileSync(`${small}/${file}`).readUInt32BE(16) <= 64) copyFileSync(`${small}/${file}`, `${icons}/${file}`);

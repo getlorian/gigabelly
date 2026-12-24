@@ -1,4 +1,4 @@
-/** Made-up data for `npm run ui`. Never part of a production build. */
+/** Mock data for `npm run ui`. Never part of a production build. */
 import type { Apps, Army, Keep, Part, Query, What, Boot, Item, Kind, Overview, Settings, Suggestion } from './api';
 
 const q = new URLSearchParams(location.hash.slice(1));
@@ -48,7 +48,7 @@ const looks: Army[] = [4, 3, 2].map((n, g) => {
   const f = Array.from({ length: n }, (_, i) => mk(`IMG_${3560 + g * 40 + i}.HEIC`, `${H}/Pictures/${2024 + g}`, 0.004 - i * 0.0006, 'image', 200 + g * 90));
   return { size: f[0]!.size, waste: f.slice(1).reduce((s, i) => s + i.size, 0), files: f };
 });
-/** A made-up photo: the same landscape for everyone in a group. */
+/** A generated photo. All members of a group share the same landscape. */
 async function picture(id: number): Promise<ArrayBuffer> {
   const g = looks.findIndex((a) => a.files.some((f) => f.id === id));
   const c = new OffscreenCanvas(320, 240);
@@ -64,7 +64,7 @@ async function picture(id: number): Promise<ArrayBuffer> {
   x.fill();
   return (await c.convertToBlob()).arrayBuffer();
 }
-/** A made-up app icon. */
+/** A generated app icon. */
 async function badge(path: string): Promise<ArrayBuffer> {
   const n = path.split('/').at(-1)!;
   const c = new OffscreenCanvas(160, 160);
@@ -97,19 +97,19 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let stop = false;
 let pending: number[] = [];
 let freed = 0;
-/** #past=3 starts with that many cleanups to take back. */
+/** `#past=3` starts with that many undoable cleanups. */
 let past = Array.from({ length: Number(q.get('past') ?? 0) }, (_, i) => ({ ts: Math.round(now - (i + 1) * 1.3 * day), count: 2 + i, bytes: (3.1 + i * 2.7) * G }));
 let trash = 18.4 * G;
 
 export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: unknown) => void): Promise<unknown> {
-  // #fail=toilet_flush:finder_denied shows what the user sees when that goes wrong.
+  // `#fail=toilet_flush:finder_denied` makes that command fail with that error.
   const [broken, ...word] = (q.get('fail') ?? '').split(':');
   if (cmd === broken) {
     await new Promise((r) => setTimeout(r, Number(q.get('slow') ?? 0)));
     throw word.join(':');
   }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks: [disk], os: 'macos', version: '0.10.8', now, rescued: q.has('rescued') } satisfies Boot;
+    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks: [disk], os: 'macos', version: '0.10.9', now, rescued: q.has('rescued') } satisfies Boot;
     case 'list_disks': return [disk];
     case 'unlock': return true;
     case 'cancel': stop = true; return;
@@ -163,7 +163,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     }
     case 'execute_plan': { await wait(400); const ts = Math.round(Date.now() / 1000); past = [{ ts, count: 2, bytes: freed }, ...past]; return { count: 2, undo: ts, moved: pending, bytes: freed, files: 10, failed: [] }; }
     case 'toilet_size': return trash;
-    // #slow=3000 answers late, as Finder does with a full trash.
+    // `#slow=3000` delays the reply, as Finder does with a full trash.
     case 'toilet_flush': await new Promise((r) => setTimeout(r, Number(q.get('slow') ?? 0))); trash = 0; return;
     case 'weight_history': return { root: '/', points: q.has('new') ? [] : [610, 640, 632, 688, 701, 735].map((s, i) => ({ ts: now - (5 - i) * 9 * day, size: s * G, files: 3e6 + i * 1e5 })), changes: [{ path: `${H}/dev`, before: 40 * G, after: 78 * G }, { path: `${H}/Downloads`, before: 31 * G, after: 27.3 * G }] };
     case 'save_report': return true;
