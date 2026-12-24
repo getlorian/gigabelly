@@ -150,8 +150,8 @@ mod tests {
     fn another_disk_at_the_same_path_is_not_the_same_place() {
         let (data, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         let mut p = Places::open(data.path());
-        // Scans store the real path, which differs from the temporary one on macOS.
-        let mount = d.path().canonicalize().unwrap();
+        // The path as scans store it: links resolved, without the `\\?\` prefix of Windows.
+        let mount = scan(d.path(), 1).root_path;
         let (a, b) = (disk("Photos", &mount, 500), disk("Photos", &mount, 900));
         p.save(&scan(d.path(), 5), std::slice::from_ref(&a)).unwrap();
         assert!(p.list()[0].online(std::slice::from_ref(&a)) && !p.list()[0].online(std::slice::from_ref(&b)));
