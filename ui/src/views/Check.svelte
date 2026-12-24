@@ -6,10 +6,9 @@
   import ItemRow from '../lib/ItemRow.svelte';
   import Mascot from '../lib/Mascot.svelte';
   import Scope from '../lib/Scope.svelte';
-  import { daysLeft } from '../lib/trend';
   import { api, type Access, type Kind, type Place, type Target, type Weigh } from '../lib/api';
   import { bytes, count, dateTime, diskName, percent, placeName, shortPath, splitBytes } from '../lib/format';
-  import { denial, kindName, moodLine, scanLine, t, tj } from '../lib/i18n';
+  import { forecast, denial, kindName, moodLine, scanLine, t, tj } from '../lib/i18n';
   import { expand, numberMs, rise } from '../lib/motion';
   import { ledge } from '../lib/season.svelte';
   import { bait } from '../lib/whims.svelte';
@@ -86,9 +85,8 @@
   const trend = $derived.by(() => {
     const [prev, now] = [past.at(-2), past.at(-1)];
     if (!prev || !now || !o?.disk) return '';
-    const left = daysLeft(past, o.disk.free);
-    if (left < 60) return t('forecast_d', { n: Math.max(1, Math.round(left)) });
-    if (left < 730) return t('forecast_m', { n: Math.round(left / 30) });
+    const soon = forecast(past, o.disk.free);
+    if (soon) return soon;
     const change = now.size - prev.size;
     return Math.abs(change) > 50e6 ? t(change > 0 ? 'since_up' : 'since_down', { a: bytes(Math.abs(change)) }) : '';
   });

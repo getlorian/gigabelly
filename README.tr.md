@@ -61,7 +61,12 @@ Her şeyi yer ama terbiyelidir.
 
 ## GigaBelly'yi edin
 
-Henüz hazır bir indirme yok. İlki [Releases](https://github.com/getlorian/gigabelly/releases) sayfasında çıkacak.
+[Releases](https://github.com/getlorian/gigabelly/releases/latest) sayfasından indir:
+
+- **Mac** (macOS 12 ve sonrası, Apple Silicon ve Intel): `.dmg` dosyası. GigaBelly'yi Uygulamalar klasörüne sürükle.
+- **Windows**: `.exe` dosyası. Çalıştır, kurulur.
+
+Paketler henüz ücretli bir sertifikayla imzalı değil, bu yüzden bilgisayarın ilk açılışta uyarır. Mac'te uygulamayı bir kez açmayı dene, sonra Sistem Ayarları > Gizlilik ve Güvenlik bölümünde **Yine de Aç**'ı seç. Windows'ta **Ek bilgi > Yine de çalıştır**'ı seç.
 
 GigaBelly daha genç. Apple Silicon Mac'lerde geliştiriliyor ve kullanılıyor. Windows sürümü otomatik testlerden geçiyor ama gerçek bir PC'de henüz denenmedi.
 

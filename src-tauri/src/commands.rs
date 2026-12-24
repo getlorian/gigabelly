@@ -17,7 +17,7 @@ use belly_core::{
     kind::Kind,
     now_secs, programs,
     relocate,
-    report::Report,
+    report::{Report, Style},
     room,
     rules::{self, Finding},
     running::Running,
@@ -1706,13 +1706,14 @@ pub enum Format {
 }
 
 #[tauri::command]
-pub async fn save_report(handle: AppHandle, app: App<'_>, format: Format, private: bool) -> Res<bool> {
+pub async fn save_report(handle: AppHandle, app: App<'_>, format: Format, private: bool, style: Style) -> Res<bool> {
     work(&app, move |b| {
         let (ext, body) = b.with_tree(|t| {
             let r = Report::build(t, disk_of(t), 100, private);
             Ok(match format {
-                Format::Html => ("html", r.html()),
-                Format::Csv => ("csv", r.csv()),
+                Format::Html => ("html", r.html(&style)),
+                // Excel reads UTF-8 only with a byte order mark.
+                Format::Csv => ("csv", format!("\u{feff}{}", r.csv(&style))),
                 Format::Json => ("json", r.json()),
             })
         })?;

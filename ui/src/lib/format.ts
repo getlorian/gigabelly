@@ -20,6 +20,7 @@ export function splitBytes(b: number): [value: string, unit: string] {
 }
 export const bytes = (b: number) => splitBytes(b).join('\u00a0');
 export const count = (n: number) => n.toLocaleString(locale());
+export const decimalComma = () => (1.5).toLocaleString(locale()).includes(',');
 export const percent = (f: number) =>
   (Math.floor(f * 100) / 100).toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 0 });
 export const date = (ts: number) =>

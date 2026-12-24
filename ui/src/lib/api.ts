@@ -84,6 +84,8 @@ export interface Job {
 export interface MoveTick { done: number; item: number }
 export interface MoveDone { count: number; bytes: number; failed: { path: string; error: string }[]; undo: number | null; stopped: boolean }
 export interface Away { ts: number; from: string; path: string; disk: string; size: number; online: boolean }
+/** `comma`: the decimal sign is a comma. */
+export interface ReportStyle { turkish: boolean; comma: boolean; date: string }
 export interface Tick { files: number; bytes: number; denied: number; current: string }
 export interface HuntTick { stage: number; done: number; total: number }
 export type Target = { type: 'disk'; mount: string } | { type: 'home' } | { type: 'pick' } | { type: 'again' } | { type: 'dropped' };
@@ -151,7 +153,7 @@ export const api = {
   toiletOpen: () => call<void>('toilet_open'),
   toiletFlush: () => call<void>('toilet_flush'),
   history: () => call<Weigh>('weight_history'),
-  saveReport: (format: 'html' | 'csv' | 'json', priv: boolean) => call<boolean>('save_report', { format, private: priv }),
+  saveReport: (format: 'html' | 'csv' | 'json', priv: boolean, style: ReportStyle) => call<boolean>('save_report', { format, private: priv, style }),
   makeRoom: (bytes: number) => call<Room>('make_room', { bytes }),
   eraseOurs: (batches: number[], onTick: (n: number) => void) => call<Erased>('erase_ours', { batches }, onTick),
   moveTargets: () => call<Disk[]>('move_targets'),

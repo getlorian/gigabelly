@@ -1,6 +1,7 @@
 import type { Mood } from '../mascot';
 import type { Item, Kind, Refusal } from './api';
 import { app, jokes, lang, type View } from './state.svelte';
+import { daysLeft, type Point } from './trend';
 import { brief } from './trouble';
 
 export type Pair = readonly [en: string, tr: string];
@@ -130,7 +131,6 @@ const S = {
   careful_sub: ['Only you know whether you still need these.', 'Hâlâ gerekli mi, bunu yalnızca sen bilirsin.'],
   info_sub: ['Large, but must be cleaned with their own tool.', 'Büyükler ama kendi araçlarıyla temizlenmeliler.'],
   select_all_safe: ['Select everything that rebuilds itself', 'Kendini yenileyenlerin hepsini seç'],
-  details: ['Details ({n})', 'Ayrıntılar ({n})'],
   places: ['{n} places', '{n} yerde'],
   maybe_ate: ['Okay, maybe I ate a little.', 'Tamam, belki azıcık yemiş olabilirim.'],
   untouched: ['Not changed for', 'Şu süredir değişmemiş:'],
@@ -178,6 +178,8 @@ const S = {
   ours_left: ['{n} not erased', '{n} öğe silinmedi'],
   away_off: ['{d}, not connected', '{d}, bağlı değil'],
   away_show: ['Show', 'Göster'],
+  weight_since: ['{a} since {d}', '{d} tarihinden beri {a}'],
+  weight_all: ['All scans ({n})', 'Bütün taramalar ({n})'],
   weight_changes: ['Since the previous scan', 'Önceki taramadan beri'],
   weight_same: ['No large folder changed.', 'Büyük klasörlerin hiçbiri değişmedi.'],
   weight_date: ['Date', 'Tarih'],
@@ -374,6 +376,12 @@ export function t(key: Key, vars: Record<string, string | number> = {}): string 
 /** The string with its placeholders unfilled, for callers that fill them elsewhere. */
 export function raw(key: Key): string {
   return pick(S[key]);
+}
+/** When the disk will be full at the usual pace, or an empty string if that is far off or unknown. */
+export function forecast(points: Point[], free: number): string {
+  const left = daysLeft(points, free);
+  if (left < 60) return t('forecast_d', { n: Math.max(1, Math.round(left)) });
+  return left < 730 ? t('forecast_m', { n: Math.round(left / 30) }) : '';
 }
 /** Joke text when jokes are on, plain text otherwise. */
 export const tj = (joke: Key, plain: Key) => t(jokes() ? joke : plain);

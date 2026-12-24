@@ -1,7 +1,7 @@
 //! `belly`: command line interface to the engine, for scripts and servers.
 //! Read-only by design: it has no command that removes anything.
 
-use belly_core::{disks, report, report::Report, scan, Appetite, Progress, ScanOptions};
+use belly_core::{disks, report, report::{Report, Style}, scan, Appetite, Progress, ScanOptions};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -70,8 +70,8 @@ fn main() -> ExitCode {
             let r = Report::build(&tree, None, top, private);
             match format {
                 Format::Json => println!("{}", r.json()),
-                Format::Csv => print!("{}", r.csv()),
-                Format::Html => println!("{}", r.html()),
+                Format::Csv => print!("{}", r.csv(&Style::default())),
+                Format::Html => println!("{}", r.html(&Style::default())),
                 Format::Table => {
                     for (title, rows) in [("FOLDERS", &r.folders), ("LARGEST FILES", &r.largest_files)] {
                         println!("{title}");
