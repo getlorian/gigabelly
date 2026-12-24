@@ -2,6 +2,24 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.12.5 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.12.5_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- Başarımlar 16'dan 41'e çıktı ve dört gruba ayrıldı: Temizlik, Tarama, Gizli, Yazılımcılara. Çoğu günlere, haftalara ya da toplam miktara yayılıyor, ne kadar kaldığı kartın üstünde görünüyor
+- Yazılımcılara özel olanlar ayrı duruyor ve toplama girmiyor
+
+**Değişti**
+- Tek tıkla ya da ilk kullanımda açılan başarımlar kalktı (ilk tarama, ilk temizlik, ilk sifon gibi). Disk boyutuna bağlı olanlar da kalktı, küçük diskli bilgisayarda açılamıyorlardı
+- Trophy Fridge sayfasında kar birikmiyor
+
+**Düzeltildi**
+- "Özel diyetisyen" başarımı (100 GB temizle) kaydedilmiyor, bildirimi de çıkmıyordu
+
+**Henüz denenmedi**
+- Haftalara ve aylara yayılan başarımlar gerçek kullanımda beklenerek denenmedi
+
 ## 0.12.4 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.12.4_aarch64.dmg` (Apple Silicon, imzasız)

@@ -2,6 +2,7 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { listen } from '@tauri-apps/api/event';
 import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Target, type Tick } from './api';
 import type { Pool } from './dive';
+import { checkDisk, cleaned, scanned, started } from './progress';
 import { ACHIEVEMENTS, type AchievementId } from './achievements';
 
 export type View =
@@ -160,20 +161,12 @@ export async function unlock(id: AchievementId) {
   if (fresh && jokes()) toast({ id });
 }
 
-function checkDiskAwards() {
-  const d = mainDisk();
-  if (!d) return;
-  const gb = gigabyte();
-  if (Math.floor(d.free / gb) === 69) unlock('nice');
-  if (Math.floor(d.used / gb) === 420) unlock('interesting');
-  if (d.used >= gb * (app.boot?.os === 'windows' ? 1024 : 1000)) unlock('final_form');
-}
-
 export async function boot() {
   app.boot = await api.bootstrap();
   const { last_open } = app.boot.saved;
   if (last_open && app.boot.now - last_open > 30 * 86400) unlock('lonely');
-  checkDiskAwards();
+  started();
+  checkDisk();
   if (app.boot.saved.keep_lost) complain('keep_lost');
   else if (app.boot.rescued) complain('rescued');
   if (inApp) {
@@ -184,7 +177,7 @@ export async function boot() {
       scan({ type: 'dropped' });
     });
     // A scan ran while the window was closed. The old ids are invalid.
-    listen('rescanned', () => attempt(reload()));
+    listen('rescanned', () => attempt(reload().then(scanned)));
     listen<string>('update', (e) => announce(e.payload));
     app.recalling = true;
     try {
@@ -252,10 +245,8 @@ export async function scan(target: Target) {
     if (await api.scan(target, (t) => { app.tick = t; })) {
       await reload();
       app.view = 'check';
-      unlock('first_bite');
+      scanned();
       if (new Date().getHours() === 3) unlock('go_to_sleep');
-      if (app.overview!.files >= 1_000_000) unlock('million');
-      checkDiskAwards();
     }
   } catch (e) {
     complain(e);
@@ -283,6 +274,10 @@ export function openPlan(ids: number[]) {
 }
 export const planApps = (keys: number[]) => (keys.length ? plan(() => api.planApps(keys)) : undefined);
 
+/** Whether the cleanup removed the app itself and not only some of its parts. */
+export const tookApp = (l: Leaving, o: Outcome) =>
+  o.count > 0 && l.parts.some((p) => p.what === 'app' && l.picked.has(p.key)) && !o.failed.some((f) => f.path === l.path);
+
 /** Reloads after files have moved. */
 export async function moved() {
   app.mapRoot = 0;
@@ -297,8 +292,7 @@ export async function executePlan() {
     app.outcome = await api.executePlan(app.plan.token, (t) => { app.progress = t; });
     selection.clear();
     app.boot!.saved.cleaned += app.outcome.bytes;
-    if (app.outcome.bytes > 0) unlock('first_diet');
-    if (app.boot!.saved.cleaned >= 100e9) unlock('spit_100');
+    cleaned(app.outcome, app.view, app.groups, !!app.leaving && tookApp(app.leaving, app.outcome));
   } catch (e) {
     complain(e);
     app.plan = null;
@@ -318,6 +312,7 @@ export async function undo(ts: number) {
   app.boot!.saved.cleaned = Math.max(0, app.boot!.saved.cleaned - r.bytes);
   app.plan = app.leaving = app.room = app.moving = app.outcome = null;
   app.restored = r;
+  if (r.bytes >= 10 * gigabyte()) unlock('indecisive');
   await moved();
 }
 
@@ -362,6 +357,6 @@ let pokeTimer: ReturnType<typeof setTimeout>;
 export function poke() {
   clearTimeout(pokeTimer);
   pokeTimer = setTimeout(() => (pokes = 0), 2600);
-  if (++pokes === 10) unlock('stop_poking');
+  if (++pokes === 50) unlock('stop_poking');
   return pokes;
 }

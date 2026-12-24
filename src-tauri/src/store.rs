@@ -70,6 +70,8 @@ pub struct Keep {
 pub struct Saved {
     pub settings: Settings,
     pub achievements: BTreeMap<String, u64>,
+    /// Counters behind the achievements, named by the interface.
+    pub tally: BTreeMap<String, u64>,
     /// Bytes moved to the trash over all time.
     pub cleaned: u64,
     pub last_open: u64,
@@ -120,6 +122,7 @@ fn salvage(json: &[u8]) -> Option<Saved> {
         keep: part(&v, "keep")?,
         settings: Settings::deserialize(settings).ok()?,
         achievements: part(&v, "achievements").unwrap_or_default(),
+        tally: part(&v, "tally").unwrap_or_default(),
         cleaned: part(&v, "cleaned").unwrap_or_default(),
         last_open: part(&v, "last_open").unwrap_or_default(),
         alerted: part(&v, "alerted").unwrap_or_default(),
@@ -130,6 +133,23 @@ fn salvage(json: &[u8]) -> Option<Saved> {
         checked: part(&v, "checked").unwrap_or_default(),
         announced: part(&v, "announced").unwrap_or_default(),
     })
+}
+
+/// Whether the interface may use this as the key of an achievement or a counter.
+pub fn is_key(s: &str) -> bool {
+    (1..=32).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+}
+
+impl Saved {
+    /// Raises counters to `values`. A counter never goes down.
+    pub fn raise(&mut self, values: BTreeMap<String, u64>) {
+        for (k, v) in values {
+            if is_key(&k) && (self.tally.contains_key(&k) || self.tally.len() < 100) {
+                let old = self.tally.entry(k).or_default();
+                *old = v.max(*old);
+            }
+        }
+    }
 }
 
 impl Store {
@@ -193,6 +213,22 @@ mod tests {
         }
         fs::remove_file(&file).unwrap();
         assert_eq!(state(&Store::open(file)), (1, 80, true, false));
+    }
+
+    #[test]
+    fn counters_only_rise_and_have_plain_names() {
+        let mut s = Saved::default();
+        let mut raise = |k: &str, v| s.raise([(k.to_string(), v)].into());
+        raise("weeks", 3);
+        raise("weeks", 2);
+        for bad in ["", "Weeks", "a b", "../x", &"x".repeat(33)] {
+            raise(bad, 1);
+        }
+        for i in 0..200 {
+            raise(&format!("n{i}"), 1);
+        }
+        assert_eq!((s.tally["weeks"], s.tally.len()), (3, 100));
+        assert!(is_key("spit_100"));
     }
 
     #[test]

@@ -3,7 +3,7 @@ import type { Item, Kind, Refusal } from './api';
 import { app, jokes, lang, type View } from './state.svelte';
 import { brief } from './trouble';
 
-type Pair = readonly [en: string, tr: string];
+export type Pair = readonly [en: string, tr: string];
 
 /** Brand name, then the plain name in both languages, then a one-line subtitle. */
 export const NAMES: Record<View, readonly [string, Pair, Pair]> = {
@@ -204,6 +204,11 @@ const S = {
   save: ['Save', 'Kaydet'],
   award: ['Achievement unlocked', 'Başarım açıldı'],
   secret: ['Secret', 'Gizli'],
+  ag_clean: ['Cleaning', 'Temizlik'],
+  ag_scan: ['Scanning', 'Tarama'],
+  ag_dev: ['For developers', 'Yazılımcılara'],
+  ag_dev_sub: ['Not part of the total.', 'Toplama dahil değil.'],
+  ag_secret: ['Secret', 'Gizli'],
   awards_count: ['{n} of {m} unlocked', '{m} başarımdan {n} tanesi açık'],
   p_lang: ['Language', 'Dil'],
   p_theme: ['Theme', 'Tema'],

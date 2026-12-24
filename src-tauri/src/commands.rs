@@ -2,7 +2,7 @@
 //! plan token. Only `unkeep` and `app_icon` take a path, and neither removes files.
 
 use crate::places::Places;
-use crate::store::{Keep, Saved, Settings, Store};
+use crate::store::{is_key, Keep, Saved, Settings, Store};
 use crate::update;
 use crate::watch::{self, Texts};
 use belly_core::{
@@ -26,6 +26,7 @@ use belly_core::{
     trash, trouble, undo, Appetite, NodeId, Progress, ScanOptions, Tree,
 };
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
@@ -365,7 +366,7 @@ pub async fn save_settings(app: App<'_>, settings: Settings) -> Res<()> {
 /// Returns true the first time only.
 #[tauri::command]
 pub async fn unlock(app: App<'_>, id: String) -> Res<bool> {
-    if id.len() > 32 || !id.bytes().all(|c| c.is_ascii_lowercase() || c == b'_') {
+    if !is_key(&id) {
         return Err("bad id".into());
     }
     work(&app, move |b| {
@@ -376,6 +377,16 @@ pub async fn unlock(app: App<'_>, id: String) -> Res<bool> {
         s.data.achievements.insert(id, now_secs());
         s.save()?;
         Ok(true)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn tally(app: App<'_>, values: BTreeMap<String, u64>) -> Res<()> {
+    work(&app, move |b| {
+        let mut s = b.store.lock().unwrap();
+        s.data.raise(values);
+        s.save()
     })
     .await
 }

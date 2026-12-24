@@ -10,7 +10,7 @@
   import { MIDDLE } from './fling';
   import { dangleLine } from './i18n';
   import { pop } from './motion';
-  import { fullness, jokes, settings } from './state.svelte';
+  import { fullness, jokes, settings, unlock } from './state.svelte';
   import { partying } from './whims.svelte';
 
   let { unseen, away = $bindable() }: { /** The mascot's place on the page is out of view. */ unseen: boolean; /** The mascot is shown here instead of in its place. */ away: boolean } = $props();
@@ -258,7 +258,7 @@
 
 {#if stage}
   <button
-    bind:this={el} onclick={spot} aria-label="Belly" tabindex="-1"
+    bind:this={el} onclick={() => { unlock('hanging'); spot(); }} aria-label="Belly" tabindex="-1"
     style="width:{w}px;transform-origin:{w * MIDDLE.x}px {w * MIDDLE.y}px;transform:translate({view.x - w * MIDDLE.x}px,{view.y - w * MIDDLE.y}px) rotate({view.a}rad)"
   >
     <Shape fullness={fullness()} mood={MOODS[stage]} tilt={view.a} {bare} press={view.press} flex={view.flex} watch={stage === 'oops' && hat && !(fall.landed && spotted) ? hat : null} />

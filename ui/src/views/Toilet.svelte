@@ -9,8 +9,9 @@
   import { bytes, count, dateTime, shortPath } from '../lib/format';
   import { failure, t, tj } from '../lib/i18n';
   import { expand } from '../lib/motion';
+  import { checkDisk, flushed } from '../lib/progress';
   import { bait } from '../lib/whims.svelte';
-  import { app, attempt, complain, undo, unlock } from '../lib/state.svelte';
+  import { app, attempt, complain, undo } from '../lib/state.svelte';
 
   let size = $state<number | null | undefined>();
   let asking = $state(false);
@@ -43,6 +44,7 @@
     const d = await attempt(api.disks());
     if (d && app.boot) app.boot.disks = d;
     if (app.overview?.disk) app.overview.disk = d?.find((x) => x.mount === app.overview!.disk!.mount) ?? app.overview.disk;
+    checkDisk();
   }
   const load = async () => {
     [size, past, away] = await Promise.all([attempt(api.toiletSize()), attempt(api.undoList()).then((u) => u ?? []), attempt(api.movedList()).then((m) => m ?? [])]);
@@ -112,7 +114,7 @@
         if (part) drained = true;
         else if (size) size = 0;
       }
-      if (!part) unlock('flush');
+      if (!part || erased!.count) flushed();
       await recount();
     } catch (e) {
       // Brings the mascot back out of the water before showing the error.

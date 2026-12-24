@@ -11,6 +11,7 @@
   import { api } from './api';
   import { refusal, t, tj } from './i18n';
   import { expand, push } from './motion';
+  import { add } from './progress';
   import { app, attempt, moved, type Leaving } from './state.svelte';
   import { explain } from './trouble';
 
@@ -69,6 +70,7 @@
         gone = s.gone ? gone + 1 : 0;
       }
       const parts = await api.uninstallRest();
+      add('apps');
       app.eaten = { path: it.path!, name: it.name };
       await moved();
       if (left) return;
