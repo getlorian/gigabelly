@@ -62,7 +62,7 @@ Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bi
 ## Güvenlik kuralları
 
 1. Arayüz silinecek bir dosya yolu gönderemez. Yalnızca öğe numaralarını, hangi taramaya ait olduklarını ve onaylanan planın tek kullanımlık anahtarını gönderir. Tarama değiştiyse eski numaralar geçmez.
-2. Kalıcı silme yoktur, her şey sistemin çöp kutusuna gider. İki istisna var, ikisi de ayrıca onay ister: "Sifonu çek" bütün çöpü boşaltır, "Yalnızca buradan attıklarımı sil" ise geri alma listesindekileri siler. Önce her birinin hâlâ çöp klasöründeki aynı dosya olduğu doğrulanır (`erase.rs`).
+2. Kalıcı silme yoktur, her şey sistemin çöp kutusuna gider. İki istisna var, ikisi de ayrıca onay ister: "Sifonu çek" bütün çöpü boşaltır, oradaki "Yalnızca buradan attıklarım" seçeneği ise geri alma listesindekileri siler. Önce her birinin hâlâ çöp klasöründeki aynı dosya olduğu doğrulanır (`erase.rs`).
 3. Sistem klasörleri, anahtarlar (`.ssh` gibi), ana klasörler ve uygulama paketlerinin içi kapalıdır (`guard.rs`).
 4. Taşımadan hemen önce her öğe yeniden denetlenir. Taramadan sonra değişen dosyaya dokunulmaz. Tarama 10 dakikadan eskiyse klasörler yeniden ölçülür, değişen onayda belirtilir.
 5. Kopya temizliğinde en az bir kopya her zaman kalır. Benzer fotoğraflarda da öyle.
@@ -75,7 +75,7 @@ Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bi
 12. "Dokunulmayacaklar" listesi okunamazsa yedekten geri gelir. O da olmazsa kullanıcı listeyi gözden geçirene kadar hiçbir şey silinmez.
 13. Çalışan bir programın önbelleği silinmez. Son iki haftada değişmiş bir projenin derleme dosyaları asla güvenli diye sunulmaz.
 14. Başka diske taşırken önce kopyalanır, kopya o diskten geri okunup aslıyla karşılaştırılır. Aslı ancak ondan sonra çöpe gider. Öteki diskte hiçbir şeyin üstüne yazılmaz, yarıda kalan kopya aslına dokunmaz (`relocate.rs`). Uygulama verileri, gizli klasörler, ağ diskleri ve yalnızca bulutta duran dosyalar taşınmaz.
-15. Öteki diskteki kopya doğrulanamıyorsa "Yalnızca buradan attıklarımı sil" aslını silmez.
+15. Öteki diskteki kopya doğrulanamıyorsa "Yalnızca buradan attıklarım" aslını silmez.
 
 ## Bu bilgisayarda saklananlar
 

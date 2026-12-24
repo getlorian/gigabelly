@@ -83,6 +83,7 @@ fn main() {
             commands::execute_plan,
             commands::reveal,
             commands::toilet_size,
+            commands::toilet_mixed,
             commands::toilet_open,
             commands::toilet_flush,
             commands::weight_history,

@@ -62,7 +62,7 @@ The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svel
 ## Safety rules
 
 1. The interface cannot send a path to be removed. It sends item numbers, the scan they belong to and the one-time token of a confirmed plan. Numbers from an older scan are rejected.
-2. Nothing is deleted permanently. Everything goes to the system trash. There are two exceptions, and both ask separately: "Flush" empties the whole trash, and "Erase only what I removed here" erases items from the undo list after checking that each is still the same file in a trash folder (`erase.rs`).
+2. Nothing is deleted permanently. Everything goes to the system trash. There are two exceptions, and both ask separately: "Flush" empties the whole trash, and its choice "Only what I removed here" erases items from the undo list after checking that each is still the same file in a trash folder (`erase.rs`).
 3. System folders, keys (such as `.ssh`), home folders and the inside of app packages are off limits (`guard.rs`).
 4. Every item is checked again right before it is moved. A file that changed since the scan is not touched. If the scan is older than 10 minutes, folders are measured again and changes are shown in the confirmation.
 5. At least one copy always remains when duplicates or similar photos are removed.
@@ -75,7 +75,7 @@ The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svel
 12. If the "Hands off" list cannot be read, it is restored from its backup. If that fails too, nothing is removed until the user has reviewed the list.
 13. The cache of a running program is not removed. Build files of a project changed in the last two weeks are never offered as safe.
 14. Moving to another disk copies first, reads the copy back from that disk and compares it. Only then does the original go to the trash. Nothing on the other disk is overwritten, and an interrupted copy leaves the original in place (`relocate.rs`). App data, hidden folders, network drives and files that are only in the cloud are left out.
-15. While the copy on the other disk cannot be checked, the original is not erased by "Erase only what I removed here".
+15. While the copy on the other disk cannot be checked, the original is not erased by "Only what I removed here".
 
 ## Data stored on this computer
 

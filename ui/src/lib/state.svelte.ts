@@ -1,6 +1,6 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { listen } from '@tauri-apps/api/event';
-import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Suggestion, type Target, type Tick } from './api';
+import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Target, type Tick } from './api';
 import type { Pool } from './dive';
 import { ACHIEVEMENTS, type AchievementId } from './achievements';
 
@@ -48,9 +48,7 @@ export const app = $state({
   seated: false,
   /** File type to open Big Boys with. */
   boysKind: '' as Kind | '',
-  /** Suggestions the user is looking through before anything is planned. */
-  review: null as Suggestion[] | null,
-  /** The "make room" sheet. Kept here so that it survives a look at the confirmation. */
+  /** The cleanup list, and how much space it should free. Kept here so that it survives a look at the confirmation. */
   room: null as RoomState | null,
   /** Items that are being moved to another disk. */
   moving: null as { ids: number[]; size: number; running: boolean } | null,
@@ -207,10 +205,12 @@ export async function boot() {
 }
 
 export interface RoomState { bytes: number; data: Room | null; on: SvelteSet<number> }
-export const openRoom = () => { app.room = { bytes: 20 * gigabyte(), data: null, on: new SvelteSet() }; };
+/** Larger than any disk: stands for everything that can go. */
+export const ALL = Number.MAX_SAFE_INTEGER;
+export const openRoom = () => { app.room = { bytes: ALL, data: null, on: new SvelteSet() }; };
 
 /** True while something is open or running that a new scan would invalidate. */
-export const busy = () => app.scanning || app.planning || !!app.review || !!app.room || !!app.moving || !!app.plan || !!app.outcome || !!app.restored;
+export const busy = () => app.scanning || app.planning || !!app.room || !!app.moving || !!app.plan || !!app.outcome || !!app.restored;
 export const onMac = () => app.boot?.os === 'macos';
 export const onWindows = () => app.boot?.os === 'windows';
 
@@ -218,7 +218,7 @@ async function reload() {
   selection.clear();
   app.menu = app.hot = null;
   // Moving does not depend on the ids of the old scan once it runs.
-  if (!app.progress) app.review = app.leaving = app.plan = app.room = null;
+  if (!app.progress) app.leaving = app.plan = app.room = null;
   if (!app.moving?.running) app.moving = null;
   const o = await api.overview();
   app.mapRoot = 0;
@@ -316,7 +316,7 @@ export async function undo(ts: number) {
   undoing = false;
   if (!r) return;
   app.boot!.saved.cleaned = Math.max(0, app.boot!.saved.cleaned - r.bytes);
-  app.plan = app.review = app.leaving = app.room = app.moving = app.outcome = null;
+  app.plan = app.leaving = app.room = app.moving = app.outcome = null;
   app.restored = r;
   await moved();
 }
@@ -326,7 +326,7 @@ export function closePlan() {
   request++;
   app.planning = false;
   // Backing out of the confirmation returns to the list. Finishing closes both.
-  if (app.outcome || app.restored) app.review = app.leaving = app.room = null;
+  if (app.outcome || app.restored) app.leaving = app.room = null;
   app.plan = app.outcome = app.restored = null;
 }
 

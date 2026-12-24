@@ -6,13 +6,13 @@
   import Mascot from '../lib/Mascot.svelte';
   import Scope from '../lib/Scope.svelte';
   import { daysLeft } from '../lib/trend';
-  import { api, type Access, type Kind, type Place, type Suggestion, type Target, type Weigh } from '../lib/api';
+  import { api, type Access, type Kind, type Place, type Target, type Weigh } from '../lib/api';
   import { bytes, count, dateTime, diskName, percent, placeName, shortPath, splitBytes } from '../lib/format';
   import { denial, kindName, moodLine, scanLine, t, tj } from '../lib/i18n';
   import { expand, numberMs, rise } from '../lib/motion';
   import { ledge } from '../lib/season.svelte';
   import { bait } from '../lib/whims.svelte';
-  import { app, attempt, fullness, go, jokes, mainDisk, onMac, openInMap, openPlace, openRoom, scan } from '../lib/state.svelte';
+  import { ALL, app, attempt, fullness, go, jokes, mainDisk, onMac, openInMap, openPlace, openRoom, scan } from '../lib/state.svelte';
 
   const o = $derived(app.overview);
   let picking = $state(false);
@@ -37,7 +37,8 @@
   const old = $derived(!!o && Date.now() / 1000 - o.scan > 600);
   const stage = $derived(app.scanning ? 'scan' : app.recalling ? 'recall' : scope ? 'scope' : !o || picking ? 'pick' : 'result');
   let seconds = $state(0);
-  let tips = $state.raw<Suggestion[]>([]);
+  /** What the cleanup list will offer. */
+  let winSize = $state(0);
   let past = $state.raw<Weigh['points']>([]);
   /** What grew most since the previous scan. */
   let grown = $state.raw<Weigh['changes']>([]);
@@ -62,12 +63,10 @@
     });
     if (!app.overview) return;
     attempt(api.places()).then((p) => { spots = (p ?? []).sort((a, b) => a.root.localeCompare(b.root)); });
-    attempt(api.suggestions()).then((s) => { tips = s ?? []; });
+    attempt(api.makeRoom(ALL)).then((r) => { winSize = r?.size ?? 0; });
     attempt(api.history()).then((h) => { past = h?.points ?? []; grown = (h?.changes ?? []).filter((c) => c.after - c.before > 5e8).slice(0, 3); });
   });
 
-  const wins = $derived(tips.filter((s) => s.risk === 'safe'));
-  const winSize = $derived(wins.reduce((a, s) => a + s.size, 0));
   const kind = $derived(o?.kinds.find((k) => k.kind === focus));
   const kindSum = $derived(o?.kinds.reduce((a, k) => a + k.size, 0) || 1);
 
@@ -158,12 +157,11 @@
           <div class="hold" transition:expand>
             <div class="win" {@attach ledge}>
               <div class="grow"><h2>{t('win_title', { a: bytes(winSize) })}</h2><p>{t('win_sub')}</p></div>
-              <button class="btn" {@attach bait} onclick={() => (app.review = wins)}>{t('win_go')}</button>
+              <button class="btn" {@attach bait} onclick={() => openRoom()}>{t('win_go')}</button>
             </div>
           </div>
         {/if}
 
-        <button class="btn quiet need" onclick={openRoom}>{t('room_open')}</button>
 
         <h2 class="head">{tj('who_did', 'suspects_plain')}</h2>
         <ul class="group" {@attach ledge}>
@@ -222,7 +220,6 @@
   /* Full height of the box with an even green border; the corner radii are concentric. */
   .win .btn { background: #141414; color: #f7f4ed; border-radius: 19px; padding: 0 28px; }
   .win .btn:hover { background: #2e2e2b; }
-  .need { margin-top: 12px; }
   .head { align-self: flex-start; margin: 34px 0 10px 4px; }
   .when { font-size: var(--small); margin-top: 6px; }
   .foot { font-size: var(--small); text-align: center; margin-top: 16px; }

@@ -2,6 +2,16 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.12.2 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.12.2_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- "Bana yer lazım" düğmesi kalktı. Aynı seçim artık yeşil kutunun açtığı listenin üstünde: Hepsi, 5, 10, 20 ya da 50 GB
+- Yeşil kutudaki miktar, açık olduğu için silinemeyecek önbellekleri saymıyor
+- "Yalnızca buradan attıklarım" ayrı bir düğme değil, "Sifonu çek"in içinde bir seçenek. Çöpte başka bir şey yoksa sorulmuyor
+- The Toilet'te geri alınabilecek temizlikler ve başka diske taşınanlar tek bir "Geçmiş" listesinde
+
 ## 0.12.1 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.12.1_aarch64.dmg` (Apple Silicon, imzasız)

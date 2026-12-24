@@ -1527,6 +1527,17 @@ pub async fn toilet_size(app: App<'_>) -> Res<Option<u64>> {
     work(&app, |_| Ok(trash::trash_size())).await
 }
 
+/// Whether the trash holds anything that was not put there by this app. True if that
+/// cannot be told.
+#[tauri::command]
+pub async fn toilet_mixed(app: App<'_>) -> Res<bool> {
+    work(&app, |b| {
+        let ours = b.undo.lock().unwrap().iter().flat_map(|u| &u.items).filter(|m| undo::in_trash(m)).count() as u64;
+        Ok(trash::trash_count() != Some(ours))
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn toilet_open(app: App<'_>) -> Res<()> {
     work(&app, |_| {

@@ -3,6 +3,7 @@
   import { cubicInOut } from 'svelte/easing';
   import { prefersReducedMotion, Tween } from 'svelte/motion';
   import Page from '../lib/Page.svelte';
+  import Segmented from '../lib/Segmented.svelte';
   import ToiletBowl from '../lib/ToiletBowl.svelte';
   import { api, type Away, type Erased, type Undoable } from '../lib/api';
   import { bytes, count, dateTime, shortPath } from '../lib/format';
@@ -12,31 +13,32 @@
   import { app, attempt, complain, undo, unlock } from '../lib/state.svelte';
 
   let size = $state<number | null | undefined>();
-  let asking = $state<false | 'all' | 'ours'>(false);
+  let asking = $state(false);
   let busy = $state(false);
   let basin = $state<ReturnType<typeof ToiletBowl>>();
   /** True while the flush animation is running. */
   let going = $state(false);
+  /** The blocks have gone down, but something is left in the trash. */
+  let drained = $state(false);
   const counter = new Tween(0, { easing: cubicInOut });
   let past = $state.raw<Undoable[]>([]);
-  const last = $derived(past[0]);
-  let older = $state(false);
+  let open = $state(false);
   /** Things that are on another disk now. */
   let away = $state.raw<Away[]>([]);
-  let far = $state(false);
 
   const ours = $derived(past.reduce((s, u) => s + u.bytes, 0));
-  let erasing = $state<number | null>(null);
+  /** The trash also holds things that were not put there by this app. */
+  let mixed = $state(false);
+  let scope = $state<'all' | 'ours'>('all');
   let erased = $state.raw<Erased | null>(null);
-  async function eraseOurs() {
-    busy = true;
-    erasing = 0;
-    erased = (await attempt(api.eraseOurs(past.map((u) => u.ts), (n) => (erasing = n)))) ?? null;
-    await recount();
-    asking = busy = false;
-    erasing = null;
-    await load();
+  async function ask() {
+    mixed = !!ours && ((await attempt(api.toiletMixed())) ?? true);
+    scope = 'all';
+    erased = null;
+    asking = true;
   }
+  /** Everything that can be looked up or put back, newest first. */
+  const log = $derived([...past.map((u) => ({ ts: u.ts, u, a: null, i: 0 })), ...away.map((a, i) => ({ ts: a.ts, u: null, a, i }))].sort((x, y) => y.ts - x.ts));
   async function recount() {
     const d = await attempt(api.disks());
     if (d && app.boot) app.boot.disks = d;
@@ -80,12 +82,12 @@
   }
   async function flush() {
     busy = true;
-    erased = null;
     // The lever moves at once and the water swirls for as long as the system needs.
     // The drain opens only when the trash is empty. Otherwise the water calms down again.
     const show = !prefersReducedMotion.current;
     const bowl = basin!;
-    const answer = emptied();
+    const part = mixed && scope === 'ours';
+    const answer = part ? api.eraseOurs(past.map((u) => u.ts), () => {}).then((r) => { erased = r; }) : emptied();
     answer.catch(() => {});
     if (show) {
       bowl.flush();
@@ -97,15 +99,20 @@
     }
     try {
       await answer;
-      if (show) {
+      if (part && !erased!.count) {
+        app.pool = null;
+        bowl.stop();
+        bowl.leave();
+      } else if (show) {
         bowl.drain();
         await wait(bowl.turned());
-        counter.set(0, { duration: 2600 });
+        counter.set(part ? Math.max(0, (size ?? 0) - erased!.bytes) : 0, { duration: 2600 });
         await wait(3900);
         // Prevents new blocks from appearing before the system has recounted.
-        if (size) size = 0;
+        if (part) drained = true;
+        else if (size) size = 0;
       }
-      unlock('flush');
+      if (!part) unlock('flush');
       await recount();
     } catch (e) {
       // Brings the mascot back out of the water before showing the error.
@@ -114,15 +121,15 @@
       bowl.leave();
       complain(e);
     }
-    going = busy = asking = false;
-    load();
+    await load();
+    going = busy = asking = drained = false;
   }
   const level = $derived((going && !counter.current) || !size ? 0.3 : Math.min(1, 0.4 + size / 40e9));
 </script>
 
 <Page view="toilet">
   <div class="body">
-    <div class="bowl"><ToiletBowl bind:this={basin} {level} full={!!size} /><div class="place" bind:this={place}></div></div>
+    <div class="bowl"><ToiletBowl bind:this={basin} {level} full={!!size && !drained} /><div class="place" bind:this={place}></div></div>
     <div class="text">
       {#if size === null}
         <h2>{t('toilet_unknown')}</h2>
@@ -131,17 +138,10 @@
         <p class="figure num">{size ? bytes(going ? counter.current : size) : ''}</p>
         <h2>{size ? t('toilet_has', { a: '' }).trim() : t('toilet_empty')}</h2>
       {/if}
-      {#if asking === 'ours'}
+      {#if asking}
         <div transition:expand>
-          <p class="ask">{t('ours_ask', { a: bytes(ours) })}</p>
-          <div class="row">
-            <button class="btn" onclick={() => (asking = false)} disabled={busy}>{t('cancel')}</button>
-            <button class="btn danger" onclick={eraseOurs} disabled={busy}>{erasing ? t('working', { n: erasing, m: past.reduce((s, u) => s + u.count, 0) }) : t('flush_yes')}</button>
-          </div>
-        </div>
-      {:else if asking}
-        <div transition:expand>
-          <p class="ask">{t('flush_ask')}</p>
+          {#if mixed}<div class="scope"><Segmented bind:value={scope} label={tj('flush', 'flush_plain')} options={[['all', t('flush_all')], ['ours', t('flush_ours')]]} /></div>{/if}
+          <p class="ask">{mixed && scope === 'ours' ? t('ours_ask', { a: bytes(ours) }) : t(mixed || !ours ? 'flush_ask' : 'flush_ask_own')}</p>
           <div class="row">
             <button class="btn" onclick={() => (asking = false)} disabled={busy}>{t('cancel')}</button>
             <button class="btn danger" {@attach bait} onclick={flush} disabled={busy}>{t('flush_yes')}</button>
@@ -149,11 +149,10 @@
         </div>
       {:else}
         <div class="row" transition:expand>
-          <button class="btn main" onclick={() => (asking = 'all')} disabled={size === 0 || going}>{tj('flush', 'flush_plain')}</button>
+          <button class="btn main" onclick={ask} disabled={size === 0 || going}>{tj('flush', 'flush_plain')}</button>
           <button class="btn" onclick={() => attempt(api.toiletOpen())}>{t('toilet_look')}</button>
         </div>
-        {#if ours && !going}<button class="btn quiet back num" transition:expand onclick={() => { erased = null; asking = 'ours'; }}>{t('ours', { a: bytes(ours) })}</button>{/if}
-        {#if erased}
+        {#if erased && !going}
           <div class="past" transition:expand>
             {#if erased.count}<p>{t('ours_done', { a: bytes(erased.bytes) })}</p>{/if}
             {#if erased.failed.length}
@@ -162,31 +161,22 @@
             {/if}
           </div>
         {/if}
-        {#if last && !going}<button class="btn quiet back num" transition:expand onclick={() => undo(last.ts)}>{t('undo_last', { a: bytes(last.bytes) })}</button>{/if}
-        {#if past.length > 1 && !going}
+        {#if log.length && !going}
           <div class="past" transition:expand>
-            <button class="btn quiet back num" aria-expanded={older} onclick={() => (older = !older)}>{t('undo_more', { n: count(past.length - 1) })}</button>
-            {#if older}
+            <button class="btn quiet back num" aria-expanded={open} onclick={() => (open = !open)}>{t('log', { n: count(log.length) })}</button>
+            {#if open}
               <ul transition:expand>
-                {#each past.slice(1) as u (u.ts)}
-                  <li transition:expand><span class="grow num">{dateTime(u.ts)}</span><span class="num muted">{bytes(u.bytes)}</span><button class="btn" onclick={() => undo(u.ts)}>{t('undo')}</button></li>
+                {#each log as { u, a, i, ts } (a ? a.path + ts : ts)}
+                  {#if u}
+                    <li transition:expand><span class="grow num">{dateTime(ts)}<small class="muted">{t('log_trash', { n: count(u.count) })}</small></span><span class="num muted">{bytes(u.bytes)}</span><button class="btn" onclick={() => undo(ts)}>{t('undo')}</button></li>
+                  {:else if a}
+                    <li class={{ off: !a.online }} transition:expand><span class="grow cut" title={a.path}>{a.path.split(/[\\/]/).at(-1)}<small class="muted">{t(a.online ? 'log_moved' : 'away_off', { d: a.disk })}</small></span><span class="num muted">{bytes(a.size)}</span><button class="btn" disabled={!a.online} onclick={() => attempt(api.revealMoved(i))}>{t('away_show')}</button></li>
+                  {/if}
                 {/each}
               </ul>
             {/if}
           </div>
         {/if}
-      {/if}
-      {#if away.length && !asking && !going}
-        <div class="past" transition:expand>
-          <button class="btn quiet back num" aria-expanded={far} onclick={() => (far = !far)}>{t('away', { n: count(away.length) })}</button>
-          {#if far}
-            <ul transition:expand>
-              {#each away as a, i (a.path)}
-                <li class={{ off: !a.online }}><span class="grow cut" title={a.path}>{a.path.split(/[\\/]/).at(-1)}<small class="muted">{a.online ? a.disk : t('away_off', { d: a.disk })}</small></span><span class="num muted">{bytes(a.size)}</span><button class="btn" disabled={!a.online} onclick={() => attempt(api.revealMoved(i))}>{t('away_show')}</button></li>
-              {/each}
-            </ul>
-          {/if}
-        </div>
       {/if}
       {#if app.boot!.saved.cleaned}<p class="muted num">{t('spat_total', { a: bytes(app.boot!.saved.cleaned) })}</p>{/if}
     </div>
@@ -207,6 +197,7 @@
   .past li .btn { font-size: var(--note); padding: 4px 13px; }
   .past small { display: block; }
   .off { opacity: 0.55; }
+  .scope { margin-bottom: 14px; }
   .ask { margin-bottom: 14px; }
   .figure:empty { display: none; }
 </style>
