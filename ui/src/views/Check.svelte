@@ -1,0 +1,186 @@
+<script lang="ts">
+  import { cubicOut } from 'svelte/easing';
+  import { Tween } from 'svelte/motion';
+  import FileIcon from '../lib/FileIcon.svelte';
+  import ItemRow from '../lib/ItemRow.svelte';
+  import Mascot from '../lib/Mascot.svelte';
+  import { api, type Kind, type Suggestion, type Weigh } from '../lib/api';
+  import { bytes, count, dateTime, percent, placeName, shortPath, splitBytes } from '../lib/format';
+  import { denial, kindName, moodLine, scanLine, t, tj } from '../lib/i18n';
+  import { expand, numberMs, rise } from '../lib/motion';
+  import { ledge } from '../lib/season.svelte';
+  import { bait } from '../lib/whims.svelte';
+  import { app, attempt, fullness, go, jokes, mainDisk, scan } from '../lib/state.svelte';
+
+  const o = $derived(app.overview);
+  let picking = $state(false);
+  /** The number of the scan is the time it was made. */
+  const old = $derived(!!o && Date.now() / 1000 - o.scan > 600);
+  const stage = $derived(app.scanning ? 'scan' : app.recalling ? 'recall' : !o || picking ? 'pick' : 'result');
+  let seconds = $state(0);
+  let tips = $state.raw<Suggestion[]>([]);
+  let past = $state.raw<Weigh['points']>([]);
+  let focus = $state<Kind | null>(null);
+  let quote = $state('');
+
+  $effect(() => {
+    if (!app.scanning) return;
+    picking = false;
+    focus = null;
+    quote = '';
+    seconds = 0;
+    const i = setInterval(() => seconds++, 1000);
+    return () => clearInterval(i);
+  });
+  $effect(() => {
+    void app.rev;
+    // Disks come and go while the app is open.
+    attempt(api.disks()).then((d) => {
+      if (d && app.boot) app.boot.disks = d;
+    });
+    if (!app.overview) return;
+    attempt(api.suggestions()).then((s) => { tips = s ?? []; });
+    attempt(api.history()).then((h) => { past = h?.points ?? []; });
+  });
+
+  const wins = $derived(tips.filter((s) => s.risk === 'safe'));
+  const winSize = $derived(wins.reduce((a, s) => a + s.size, 0));
+  const kind = $derived(o?.kinds.find((k) => k.kind === focus));
+  const kindSum = $derived(o?.kinds.reduce((a, k) => a + k.size, 0) || 1);
+
+  // The one big number: scan progress, the total, or whatever is pointed at.
+  const number = Tween.of(() => (app.scanning ? (app.tick?.bytes ?? 0) : (kind?.size ?? o?.size ?? 0)), { duration: numberMs(), easing: cubicOut });
+  const big = $derived(splitBytes(number.current));
+
+  /** One short sentence about the trend, or nothing when there is nothing to say. */
+  const trend = $derived.by(() => {
+    const [first, prev, now] = [past[0], past.at(-2), past.at(-1)];
+    if (!first || !prev || !now || !o?.disk) return '';
+    const days = (now.ts - first.ts) / 86400;
+    const left = days >= 7 && now.size > first.size ? o.disk.free / ((now.size - first.size) / days) : Infinity;
+    if (left < 60) return t('forecast_d', { n: Math.max(1, Math.round(left)) });
+    if (left < 730) return t('forecast_m', { n: Math.round(left / 30) });
+    const change = now.size - prev.size;
+    return Math.abs(change) > 50e6 ? t(change > 0 ? 'since_up' : 'since_down', { a: bytes(Math.abs(change)) }) : '';
+  });
+</script>
+
+<div class="page">
+  {#if stage === 'result'}
+    <button class="btn again" transition:rise onclick={() => (picking = true)}>{t('rescan')}</button>
+  {/if}
+  <div class={['belly', stage]}>
+    <Mascot
+      toss="page"
+      mood={app.scanning ? 'scanning' : undefined}
+      line={app.scanning ? scanLine(seconds) : quote || moodLine(fullness())}
+    />
+  </div>
+
+  {#key stage}
+    <div class="body" in:rise>
+      {#if stage === 'recall'}
+        <span></span>
+      {:else if stage === 'pick'}
+        <h1>{tj('who', 'who_plain')}</h1>
+        {#if mainDisk()}<p class="lead muted">{t('full_free', { p: percent(fullness()), a: bytes(mainDisk()!.free) })}</p>{/if}
+        <button class="btn main big" onclick={() => scan({ type: 'home' })}>{t('scan_mine')}</button>
+        <ul class="group choices" {@attach ledge}>
+          {#each app.boot!.disks as d (d.mount)}
+            <li>
+              <button onclick={() => scan({ type: 'disk', mount: d.mount })}>
+                <FileIcon kind="disk" />
+                <span class="grow">{t('scan_all', { a: d.name || d.mount })}</span><span class="muted num">{bytes(d.used)}</span>
+              </button>
+            </li>
+          {/each}
+          <li><button onclick={() => scan({ type: 'pick' })}><FileIcon kind="folder" /><span class="grow">{t('scan_pick')}</span></button></li>
+        </ul>
+        {#if picking}<button class="btn quiet" onclick={() => (picking = false)}>{t('cancel')}</button>{/if}
+      {:else if stage === 'scan'}
+        <p class="big-number num">{big[0]}<small>{big[1]}</small></p>
+        <p class="lead muted num">{t('files', { n: count(app.tick?.files ?? 0) })}</p>
+        <p class="path cut current">{shortPath(app.tick?.current ?? '')}</p>
+        <button class="btn" onclick={() => api.cancel()}>{t('stop')}</button>
+      {:else if o}
+        <p class="big-number num">{big[0]}<small>{big[1]}</small></p>
+        <p class="lead muted">{kind ? kindName(kind.kind) : t('eaten', { a: bytes(o.disk?.free ?? 0), p: placeName(o.root) })}</p>
+        {#if old}<p class="when muted">{t('scanned_at', { d: dateTime(o.scan) })} <button class="link" onclick={() => scan({ type: 'again' })}>{t('refresh')}</button></p>{/if}
+
+        <div class={['bar', { focus }]} role="group" aria-label={t('by_type')}>
+          {#each o.kinds as k (k.kind)}
+            <button
+              class={{ here: focus === k.kind }} style="flex-grow:{k.size / kindSum};background:var(--{k.kind})" aria-label="{kindName(k.kind)}, {bytes(k.size)}"
+              onmouseenter={() => (focus = k.kind)} onmouseleave={() => (focus = null)} onfocus={() => (focus = k.kind)} onblur={() => (focus = null)}
+              onclick={() => { app.boysKind = k.kind; go('boys'); }}
+            ></button>
+          {/each}
+        </div>
+        <ul class="legend">
+          {#each o.kinds as k (k.kind)}
+            <li class={{ faded: focus && focus !== k.kind }} onmouseenter={() => (focus = k.kind)} onmouseleave={() => (focus = null)}><i style="background:var(--{k.kind})"></i>{kindName(k.kind)}</li>
+          {/each}
+        </ul>
+
+        {#if winSize > 50e6}
+          <div class="hold" transition:expand>
+            <div class="win" {@attach ledge}>
+              <div class="grow"><h2>{t('win_title', { a: bytes(winSize) })}</h2><p>{t('win_sub')}</p></div>
+              <button class="btn" {@attach bait} onclick={() => (app.review = wins)}>{t('win_go')}</button>
+            </div>
+          </div>
+        {/if}
+
+        <h2 class="head">{tj('who_did', 'suspects_plain')}</h2>
+        <ul class="group" {@attach ledge}>
+          {#each o.suspects as s (s.id)}
+            <ItemRow item={s} selectable quote={jokes() ? denial(s) : undefined} />
+          {/each}
+        </ul>
+        {#if trend}<p class="foot muted">{trend}</p>{/if}
+        {#if o.denied > 0}
+          <p class="foot muted">{t('denied', { n: count(o.denied) })}
+            {#if app.boot!.os === 'macos'}<button class="link" onclick={() => attempt(api.openPrivacySettings('disk'))}>{t('denied_fix')}</button>{/if}</p>
+        {/if}
+      {/if}
+    </div>
+  {/key}
+</div>
+
+<style>
+  .page { height: 100%; overflow: auto; padding: 44px 32px 48px; display: flex; flex-direction: column; align-items: center; position: relative; }
+  .again { position: absolute; top: 30px; right: 32px; }
+  /* Belly is the same Belly in every state; only his size changes. */
+  .belly { width: 250px; flex: none; margin-top: 40px; transition: width 0.5s cubic-bezier(0.25, 0.8, 0.3, 1), margin 0.5s cubic-bezier(0.25, 0.8, 0.3, 1); }
+  .belly.result { width: 176px; margin-top: 0; }
+  .body { width: min(600px, 100%); display: flex; flex-direction: column; align-items: center; margin-top: 22px; }
+  h1 { font-size: var(--question); font-weight: 400; letter-spacing: -0.025em; text-align: center; }
+  .lead { font-size: var(--lead); text-align: center; }
+  .big { font-size: var(--lead); padding: 11px 28px; margin: 26px 0 22px; }
+  .choices { width: min(400px, 100%); margin-bottom: 14px; }
+  .choices button { width: 100%; display: flex; align-items: center; gap: 12px; border: 0; background: none; text-align: left; padding: 9px 16px 9px 12px; transition: background 0.15s; }
+  .choices button:hover { background: var(--hover); }
+  .choices li:not(:last-child) button { box-shadow: inset 0 -1px 0 var(--line); }
+  .big-number { font: 300 var(--hero)/1.05 var(--display); letter-spacing: -0.04em; }
+  .big-number small { font-size: 0.4em; font-weight: 400; letter-spacing: -0.01em; margin-left: 5px; color: var(--muted); }
+  .current { max-width: 100%; height: 20px; margin: 14px 0 18px; }
+  .bar { width: 100%; display: flex; gap: 2px; height: 18px; margin-top: 28px; border-radius: 9px; overflow: hidden; }
+  .bar button { border: 0; padding: 0; min-width: 4px; flex-basis: 0; transition: opacity 0.2s; outline-offset: -2px; }
+  .bar.focus button:not(.here) { opacity: 0.28; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; list-style: none; margin: 14px 0 0; padding: 0; font-size: var(--small); color: var(--muted); }
+  .legend li { display: flex; align-items: center; gap: 6px; transition: opacity 0.2s; }
+  .legend .faded { opacity: 0.35; }
+  .legend i { width: 8px; height: 8px; border-radius: 50%; }
+  .hold { width: 100%; }
+  .win { display: flex; align-items: stretch; gap: 20px; margin-top: 32px; padding: 3px 3px 3px 22px; border-radius: 22px; background: var(--pickle); color: #1d2a05; }
+  .win p { font-size: var(--note); }
+  .win > .grow { padding: 15px 0; }
+  /* As tall as the box, with the same thin line of green all around; the corners share one centre. */
+  .win .btn { background: #141414; color: #f7f4ed; border-radius: 19px; padding: 0 28px; }
+  .win .btn:hover { background: #2e2e2b; }
+  .head { align-self: flex-start; margin: 34px 0 10px 4px; }
+  .when { font-size: var(--small); margin-top: 6px; }
+  .foot { font-size: var(--small); text-align: center; margin-top: 16px; }
+  .link { border: 0; background: none; padding: 0; color: var(--accent-text); font-size: inherit; }
+  .link:hover { text-decoration: underline; }
+</style>

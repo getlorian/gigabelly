@@ -1,0 +1,428 @@
+# Sürüm notları
+
+En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
+
+## 0.10.7 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.7_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi: kış**
+- Her yıl 15 Aralık - 15 Ocak arasında kendiliğinden kar yağıyor. Sonrasında kar da düğmesi de kayboluyor
+- Kar, Belly Check'te yeşil kutunun üstünde yarım dakikada birikiyor. Diğer sayfalarda en üstteki kutuda ince bir tabaka var ve daha az yağıyor. Kutusu olmayan sayfalarda yalnızca yağıyor
+- Fareyle karın üstünden geçince kar topu oluşuyor. Tutulup yuvarlanıyor, fırlatılınca dağılıyor, uzun süre durursa olduğu yere yayılıyor
+- Yakındaki kar taneleri farenin rüzgârıyla savruluyor
+- Logonun yanındaki kar tanesi karı açıp kapatıyor, seçim hatırlanıyor. "Hareketi azalt" açıkken kar sabit duruyor
+
+**Değişti: yılbaşı**
+- 0.10.6'daki titreme ve zıplamanın yerine yaklaşık 20 saniyelik bir gösteri geldi: parti şapkası, sesli düdük, havai fişekler, gökyüzünde yeni yıl ve Belly'nin dileği. Sonunda hiçbir şey olmamış gibi yapıyor
+- Uygulama gece yarısı açıksa son on saniyeyi sayıyor. Değilse 1-7 Ocak arasındaki ilk açılışta bir kez oynuyor. Bilgisayarın kendi saatine göre
+- "Geç" düğmesi basılı tutulup çevresi dolunca gösteriyi kapatıyor
+- "Hareketi azalt" açıkken yalnızca "Mutlu yıllar!" yazıyor. "Belly'nin yorumları" kapalıyken hiç çıkmıyor
+
+**Henüz denenmedi**
+- Kar ve gösteri uygulamanın kullandığı motorun aynısında, uydurma verilerle denendi, paketin kendi penceresinde değil. Düdük ve fişek sesi pakette dinlenmedi
+- 0.10.6 ve 0.10.3'teki listeler hâlâ geçerli
+
+## 0.10.6 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.6_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi: Belly'nin on iki yeni numarası**
+- **Silme düğmesi.** Fare yaklaştıkça heyecandan titriyor, basmadan uzaklaşınca çöküyor
+- **Yakalanma.** Başka pencereye geçince bloğuna uzanıyor, dönünce donup kalıyor
+- **Tutup fırlatma.** Slime gibi uzuyor, yerden kopuyor, tutulduğu yerden sallanıyor. Kenarlara çarpınca ezilip sekiyor, zıplayarak yerine dönüyor
+- **Geri al.** Tam hafiflemişken küpler geri geliyor, yuttukça şişiyor
+- **App Buffet'te saklanma.** Logoların arasına "Normal Uygulama" olarak giriyor. Basınca kendini ele veriyor, kaldırma penceresi açılmıyor
+- **Logo kapma.** Kaldırılan uygulamanın logosunu havada kapıp çiğniyor
+- **Clone Army.** Yanına bir klonu çıkıyor, onu taklit ediyor ve sonunda foyası ortaya çıkıyor
+- **Big Boys.** En büyük dosyalardan biri seçilince küpünü kaldırmaya çalışıp altında eziliyor
+- **Bere kazası.** Beresi gözlerine iniyor, yalpalayıp silkeleniyor
+- **Fare avı.** Sinip imlece atlıyor, ıskalıyor, hiç denememiş gibi yapıyor
+- **Gece hali.** Gece yarısından sabah beşe kadar, fare durunca ayakta uyukluyor
+- **Yılbaşı.** 31 Aralık'ın son on saniyesinde titriyor, 00.00'da çıldırıyor. O an görmeyen 1 Ocak'ta uygulamayı açınca görüyor
+
+"Hareketi azalt" açıkken bu numaralar yok. "Belly'nin yorumları" kapalıyken saklanma, logo kapma, klon ve son dört numara da kapalı.
+
+**Henüz denenmedi**
+- Numaralar uydurma verilerle, uygulamanın kullandığı motorun aynısında denendi, paketin kendi penceresinde değil. Özellikle yakalanma (pencere değiştirme) gerçek uygulamada görülmeli
+- 0.10.3'teki liste hâlâ geçerli
+
+## 0.10.5 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.5_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- Simgeler yeniden çizildi, 0.10.4'teki renkli kareler gitti. Dosyalar köşesi kıvrık beyaz kâğıt, türü ortadaki küçük işaret söylüyor. Klasör tek renk mavi ve iki katman
+
+**Henüz denenmedi**
+- 0.10.3'teki liste hâlâ geçerli
+
+## 0.10.4 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.4_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- Klasör, disk ve dosya simgeleri baştan çizildi: içinden kâğıt görünen katmanlı klasör, her dosya türüne kendi renginde bir simge. Bütün listelerde ve silme onayında aynı takım
+- Arşiv ve "geri kalan" renkleri biraz canlandı
+
+**Henüz denenmedi**
+- 0.10.3'teki liste hâlâ geçerli
+
+## 0.10.3 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.3_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- Uygulama kaldırma tek kutuda ilerliyor: seç, onayla, bitti. Onaydan "Geri" ile seçime dönülüyor, işaretler yerinde kalıyor
+- Kutular sadeleşti: solda logo, altında kısa satırlar. Satırlar sırayla geliyor, işaret değişince düğmedeki boyut akarak değişiyor
+- Onayda neyin gideceği simgesiyle görünüyor, "Evet"e basınca simgeler küçülerek kayboluyor
+- "Listeyi gör" düğmesinin çevresindeki yeşil kenar ince bir çizgi kadar
+
+**Henüz denenmedi**
+- 0.10.0'daki liste geçerli, gerçek bir uygulamayı kaldırma hariç: o 0.10.2 ile çalıştı
+
+## 0.10.2 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.2_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- App Buffet'te uygulamaların kendi logoları ve arama kutusu
+
+**Değişti**
+- App Buffet baştan tasarlandı: liste yerine logolu bir ızgara. Uygulamaya tıklayınca neyin ne kadar yer kapladığını ve neyin gideceğini gösteren bir kart açılıyor. Adlar ve logolar hemen geliyor, boyutlar ölçüldükçe ekleniyor
+- Belly Check'teki "Listeyi gör" düğmesi yeşil kutunun boyuna yakın, çevresinde eşit bir yeşil kenar var
+
+**Kaldırıldı**
+- 0.10.1'de gelen, başlığın arkasındaki yeşil geçiş
+- Sağa sola gidip gelen yükleme çubuğu
+
+**Henüz denenmedi**
+- 0.10.0'daki liste hâlâ geçerli
+
+## 0.10.1 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.1_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- Big Boys'taki tür düğmeleri tek düğmede toplandı. Basınca her tür rengi ve boyutuyla listeleniyor, oklarla da gezilebiliyor. Belly Map'teki arama filtresinde de aynısı var
+- Sayfaların üstünde, başlığın arkasında hafif yeşil bir geçiş var. Açık ve koyu temada ayrı ayarlandı
+
+**Henüz denenmedi**
+- 0.10.0'daki liste hâlâ geçerli
+
+## 0.10.0 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- **Son tarama saklanıyor.** Uygulama açılınca harita ve listeler hazır geliyor, yanında tarama tarihi ve "Yenile" var. Tarama eskiyse silmeden önce klasörlere yeniden bakılıyor, değişmiş olan onayda belirtiliyor
+- **Geri al.** Son temizlik tek düğmeyle yerine dönüyor (temizlik kartında ve The Toilet'te). Yerinde yeni bir dosya varsa üstüne yazılmıyor. Yalnızca Mac'te
+- **App Buffet.** Uygulamayı önbelleği ve ayarlarıyla birlikte kaldırıyor, son açılış tarihini gösteriyor, silinmiş uygulamaların artıklarını buluyor. Ayarlar ve veriler kendiliğinden seçilmiyor. Yalnızca Mac'te
+- **Önizleme.** Boşluk tuşu dosyayı açmadan gösteriyor. Yalnızca Mac'te
+- **Benzer fotoğraflar.** Clone Army'de ikinci sekme: küçültülmüş, düzenlenmiş, peş peşe çekilmiş kareler. Hiçbiri kendiliğinden seçilmiyor
+- **Dokunulmayacaklar listesi.** Sağ tıkla "Buna hiç dokunma" ya da "Taramalara katma". Liste Ayarlar'da
+- **Diske göz kulak ol.** Menü çubuğunda kalma, bilgisayarla açılma, kendi kendine tarama, disk dolunca bildirim. Kapalı geliyor, Ayarlar'dan açılıyor
+- Aramada boyut, tarih ve tür filtresi. "sisko" yazınca "şişko" da bulunuyor
+- Sağ tık menüsü ve kısayollar: ⌘F ara, ⌘R yenile, ⌘⌫ seçileni çöpe taşı (önce sorar), ⌘, ayarlar, oklarla gezinme
+- Klasörü pencereye bırakınca taranıyor
+- Yeni temizlik kuralları: Chrome, Edge, Brave ve Vivaldi'nin bütün profilleri, Firefox (Windows), Slack, Discord ve VS Code gibi uygulamaların önbellekleri, bun, yarn, torch. pnpm deposu ve yerel Time Machine kopyaları bilgi olarak
+
+**Düzeltildi**
+- Clone Army'de kopyalar tek tek silinince sonuncusu da silinebiliyordu. Artık her durumda en az biri kalıyor
+- Çalışan bir programın klasörü çöpe taşınabiliyordu. Artık önce kapatman isteniyor
+- Atlanan klasörler değişince Weight History bunu kilo kaybı saymıyor
+
+**Henüz denenmedi**
+- Gerçek bir uygulamayı kaldırma (liste gerçek uygulamalarla, silme uydurma dosyalarla denendi)
+- Bilgisayarla birlikte açılma, bildirimlerin görünmesi, haftalık taramanın kendiliğinden başlaması
+- Klasörü fareyle pencereye bırakma
+- Çöpün gerçekten boşalması, gerçek bir Windows makine (kod orada derleniyor ama çalıştırılmadı)
+
+## 0.9.7 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.9.7_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- Belly'nin sifon sahnesi baştan yapıldı. Rüzgâr çizgileri ve resmin olduğu yerde dönüp küçülmesi kalktı. Artık suya ayaküstü atlıyor, batıp çıkıyor, akıntıyla dolanıyor. Gider açılınca yumuşayıp ayaklarından başlayarak uzayıp deliğe akıyor, beresi suda kalıp en son gidiyor
+- Suyun altında kalan yeri mavileşiyor, su çizgisinde köpük var, klozetin ön kenarı onu örtüyor
+
+**Düzeltildi**
+- "Evet" deyince animasyon Finder'ın cevabını bekliyordu, donmuş gibi duruyordu. Artık kol hemen iniyor ve su dönüyor; Finder oyalanırsa Belly suda dönmeye devam ediyor, su ancak çöp gerçekten boşalınca gidiyor
+- İzin verilmezse su duruluyor, Belly sudan çıkıp uyarının yanına geliyor
+
+**Henüz denenmedi**
+- Uygulamanın kendi penceresinde (aynı motorla ayrı bir pencerede, sahte veriyle bakıldı)
+- Gerçek çöpün boşalması, gerçek bir Windows makine, "Ayarları aç" düğmesi
+
+## 0.9.6 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.9.6_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Düzeltildi**
+- Klozetteki su bir süre sonra ya da tıklanınca diken diken oluyordu. Su hesabı baştan yazıldı: su ne artıyor ne eksiliyor, duvardan yansıyan dalga güçlenmiyor, her çalkantı sonunda duruluyor
+
+**Değişti**
+- Su gerçeğe daha yakın: uzun dalgalar öne geçiyor, küçükler önce sönüyor, fazla dikleşen dalga kırılıyor. Hızlı tıklayınca kütle hâlinde çalkalanıyor
+- Boş klozette de biraz daha çok su var
+
+**Eklendi**
+- Suyu zorlayan kalıcı bir test (`npm test` içinde): on dakika bekleme, saniyede altmış tıklama, sifon sırasında tıklama
+
+**Henüz denenmedi**
+- Uygulamanın kendi penceresinde (aynı motorla ayrı bir pencerede bakıldı)
+- Gerçek çöpün boşalması, gerçek bir Windows makine, "Ayarları aç" düğmesi
+
+## 0.9.5 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.9.5_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- Klozetteki su dalga hesabıyla hareket ediyor: fareyle dokununca dalgalanıyor, tıklayınca sıçrıyor, bloklar üstünde yüzüyor
+- Sifon çekilince kol iniyor, su dönüp girdap oluyor, bloklar kapılıyor, su boşalıp yeniden doluyor. GB sayısı suyla birlikte sıfıra iniyor
+- "Emin misin" sorusunda Belly klozetin yanına gelip soruyor. Onaylayınca seviniyor, suya atlıyor, rüzgârla döne döne uzayıp küçülerek kayboluyor ve köşesinden geri çıkıyor
+
+**Değişti**
+- Sifon animasyonu ancak çöp gerçekten boşalınca başlıyor. İzin verilmezse su yerinde kalıyor
+- "Hareketi azalt" açıksa bu animasyonlar oynamıyor
+
+**Henüz denenmedi**
+- Uygulamanın kendi penceresinde (aynı motorla ayrı bir pencerede, sahte veriyle bakıldı)
+- Gerçek çöpün boşalması, gerçek bir Windows makine, "Ayarları aç" düğmesi
+
+## 0.9.4 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.9.4_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- Uyarı ya da başarım kartı çıkınca köşedeki Belly kartın arkasına geçip üstünden bakıyor: yazıyı okuyor, saklanıp fırlıyor, sallanıp göz kırpıyor. Dürtünce kartın arkasına siniyor, kart kapanınca köşesine dönüyor
+
+**Değişti**
+- Uyarı ve başarım kartları hafif saydam, arkası buzlu cam gibi. Sistemde "Saydamlığı azalt" açıksa düz renk
+
+**Düzeltildi**
+- Kartlar bir anda beliriyordu. Artık köşeden büyüyerek geliyor, içindekiler sırayla beliriyor, giderken köşeye küçülüyor
+- Belly hareket ederken beresi ve kenarları düz çizgiyle kesiliyordu
+- Ana sayfaya geçerken köşedeki Belly bir anda yok oluyordu
+
+**Henüz denenmedi**
+- Yeni kartlar ve Belly uygulamanın kendi penceresinde (aynı motorla ayrı bir pencerede bakıldı)
+- Gerçek bir Windows makine, gerçek temizlik, çöpün gerçekten boşalması, "Ayarları aç" düğmesi
+
+## 0.9.3 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.9.3_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- Hata uyarılarında çözüm düğmesi: Ayarları aç, İzin ver, Çöpü aç, Yeni tarama
+- Açılışta hata olursa düz metin yerine "Yeniden dene" düğmeli bir ekran
+
+**Düzeltildi**
+- Sistemin ham hata metinleri ("execution error… -1743" gibi) artık ekranda görünmüyor. Her hatanın Belly'nin ağzından kısa bir sözü ve altında açık bir açıklaması var. Şakalar kapalıysa düz başlık çıkıyor
+- Aynı hata üst üste birkaç kez gösterilmiyor. Üzerine gelince uyarı kapanmadan bekliyor
+
+**Henüz denenmedi**
+- Finder iznini gerçekten reddedip yeni uyarıyı uygulama penceresinde görme, "Ayarları aç" düğmesinin doğru sayfayı açması
+- Windows'taki hata karşılıkları (o kod Mac'te derlenmiyor)
+- Uygulama penceresinden gerçek temizlik, çöpün gerçekten boşalması
+
+## 0.9.2 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.9.2_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- Klozetin gölgesi yumuşak ve katmanlı: temas noktasında koyu, uzaklaştıkça eriyor. Koyu temada zemine hafif ışık düşüyor
+- Klozette ince parlamalar, oturağın altında aralık ve rezervuara düşen gölge
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.9.1 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.9.1_aarch64.dmg` (Apple Silicon, imzasız)
+
+**The Toilet baştan çizildi**
+- Hafif yandan görünen, hacimli bir klozet: Belly ile aynı kil dokusu, rezervuarda beredeki yeşil etiket, turuncu sifon kolu
+- Belly'nin küpleri suda yüzer. Çöp doldukça su yükselir
+- Sifon çekilince kol iner, küpler dönerek gider, ardından temiz su dolar
+
+**Düzeldi**
+- Sifon çekilince küpler animasyon bitmeden kayboluyordu
+- Onay yazısı açılınca klozet yana kaymıyor
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.9.0 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.9.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Boş sayfalar artık boş değil**
+- Tarama yapılmadan açılan sayfalarda sol alttaki Belly yerinden kalkıp ortaya kayar, sayfadan çıkınca köşesine döner. Yolda savrulur, varınca toparlanır
+- Sekiz sayfanın her birinde ayrı bir inkârı var ("Tartı bozuk.")
+- Tarama doğrudan bu sayfalardan başlatılabilir. Tarama sürerken aynı yerde ilerleme görünür
+- "Belly'nin yorumları" kapalıysa sade metin görünür. "Hareketi azalt" açıksa Belly kaymadan yerine geçer
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.8.1 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.8.1_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Düzeldi**
+- Bere uçarken kâğıt gibi görünmüyor: örgülü içi, kalın arka kenarı ve derinliği var. Yükseldikçe içi daha çok görünür, kafa gerçekten içinden çıkar
+- Bere uçunca ortaya çıkan kafa yuvarlandı, köşe kırıkları gitti
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.8.0 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.8.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Yazı tipleri**
+- Her yazı tipinin tek görevi var: logo DynaPuff; başlıklar, büyük sayılar ve Belly'nin sözleri Nunito; menü, düğme ve dosya listeleri sistem yazısı (Windows'ta Geist)
+- Dağınık yazı boyutları dokuz basamaklı tek ölçekte toplandı
+
+**Renkler**
+- Marka rengi turuncu kaldı ama artık her yerde değil: klasörler nötr, videolar turkuaz
+- Kalıcı silme düğmesi koyu kırmızı, turuncu düğmelerle karışmıyor
+- Dosya türü renkleri renk körlüğünde de ayrılacak şekilde yenilendi
+- Açık temada klavye odak çerçevesi daha belirgin
+
+**Marka**
+- Küçük boyutlarda uygulama simgesi daha okunaklı: Belly büyük, beresi sade
+- Slogan Ayarlar sayfasında: "Senin diskin. Onun öğle yemeği."
+- Pencere başlığı `GigaBelly`
+- Kiloyla ilgili üç şaka değişti
+- HTML raporu marka rengini `brand.ts` dosyasından alıyor
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.7.0 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.7.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Belly artık her seferinde aynı şeyi yapmıyor**
+- **Dokununca 8 farklı tepki:** jöle, irkilme, gıdıklanma, kaçma, bere uçurma, ölü taklidi, ters bakış, baş dönmesi. Aynı tepki üst üste gelmez. Çok dürtersen huysuzlaşır.
+- **Duygularda 16 küçük sahne:** her duygu tek döngü yerine üç dört sahneyi karışık oynar.
+- **Tıklamak hareketi başa sarmaz:** her dokunuş o anki harekete itme ekler, hiçbir şey ışınlanmaz.
+- **Bere gerçek bir cisim:** ağırlığı var, sert harekette kafadan kopar, bir kenarının üstüne düşüp yerine oturur.
+- **Küp ve tükürülen parçalar** da aynı fizikle hareket eder.
+- Konuşma balonuna üç yeni söz eklendi, aynı söz üst üste gelmez.
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.6.0 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.6.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Yeni maskot**
+- `GigaBelly-Original.svg` esas alınarak vektör olarak yeniden çizildi: bereli, piksel ısırıklı, küpü yanında süzülen Belly
+- Duygular yalnızca hareketle anlatılıyor: gövde yay fiziğiyle esniyor; bere, gözler ve küp şeklini hiç bozmuyor
+- Disk doldukça ufacıktan kocamana büyüyor. Göbeğindeki yüzde yazısı kaldırıldı
+- Uygulama simgesi yeni Belly
+
+**Eklendi**
+- Marka rengi tek satırda: `ui/src/brand.ts`. Düğmeler, bağlantılar, klasörler ve Belly'nin tonları ondan türüyor. Simge için `npm run icon`
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.5.0 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.5.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Yeni kural**
+- Açılan ve kapanan her şey küçük bir animasyonla hareket eder. Hareketlerin tamamı `ui/src/lib/motion.ts` içinde. Sistemde "hareketi azalt" açıksa kapanır.
+
+**Değişti**
+- Disk özeti baştan yapıldı: ortada Belly, tek büyük sayı ve ince depolama çubuğu. Adisyon kaldırıldı
+- "Tüm dosyalar" baştan yapıldı: sütunlar yerine kayarak açılan, simgeli tek liste. Boyuta, tarihe ve ada göre sıralama eklendi
+- Temizlik tek pencerede ilerliyor: liste, onay ve sonuç arasında kayarak geçiyor
+- Mac'te Apple'ın sistem yazı tipi kullanılıyor, Windows'ta Geist
+- Açık kalmış kurulum DMG'leri artık disk listesinde görünmüyor
+- Yan menüye simge, listelere dosya simgesi ve yuvarlak seçim kutusu geldi
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.4.0 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.4.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- "Tüm dosyalar" baştan yapıldı: renkli kutular yerine Finder gibi yan yana açılan sütunlar
+- Disk özeti baştan yapıldı: Belly'nin yediklerini türlere göre gösteren adisyon, satırına basınca o dosyalar açılıyor
+- Şüpheliye basınca Belly bahane uyduruyor, altında haritada göster, klasörde göster ve çöpe taşı düğmeleri çıkıyor
+- Temizlik listesi sadeleşti: her tür tek satır, açıklama yalnızca satır açılınca, ikinci adımda liste tekrarlanmıyor
+
+**Eklendi**
+- Bütün taramada dosya ve klasör arama
+- Önceki taramaya göre artış ve en az bir haftalık geçmiş varsa diskin ne zaman dolacağı tahmini
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.3.0 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.3.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- Tek ve ince yazı ailesi: kalın başlık fontu ve daktilo görünümlü sayılar kalktı
+- Kartların çoğu, arka plan parıltısı ve gereksiz renkler kalktı, yerlerine boşluk ve ince çizgiler geldi
+- Belly Map: kutular yerine sakin baloncuklar, yalnızca en büyüğü renkli. Ayrıntılı görünüm yine "Tüm dosyalar" altında
+- Yeşil kutu artık "Listeyi gör" diyor
+
+**Eklendi**
+- İki adımlı temizlik: önce tek tek işareti kaldırılabilen liste, sonra "Evet, çöpe taşı" onayı
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.2.0 (23 Aralık 2026)
+
+Paket: `GigaBelly_0.2.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- İsimler artık kendini anlatıyor: menüde ve sayfa başlıklarında Belly adının yanında düz adı da yazıyor (Clone Army, Kopya dosyalar)
+- Sayfa açıklamaları önce ne işe yaradığını söylüyor, şaka sonra geliyor
+- Belly Map baştan yapıldı: büyük, etiketli kutular, ufak öğeler tek kutuda, yanda yüzdeli liste, tek tıkla klasöre girme, geri düğmesi. Eski ayrıntılı görünüm "Tüm dosyalar" altında
+- Belly Check baştan yapıldı: Belly sabıka duvarının önünde, turuncu çizgi disk doluluğunu gösteriyor
+
+**Eklendi**
+- Taramadan sonra "şu kadar yeri hemen geri alabilirsin" kartı
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma
+- Bu paketin kendi penceresi (derlendi ve testlerden geçti, ama o sırada 0.1.0 açık olduğu için ayrıca başlatılamadı)
+- Uygulama penceresinden gerçek temizlik, "Sifonu çek"
+
+## 0.1.0 (23 Aralık 2026)
+
+İlk sürüm. Paket: `GigaBelly_0.1.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- Belly Check, Belly Map, Big Boys, Clone Army, Belly Diet, Dev Calories, Fossil Museum, The Toilet, Weight History, Chonk Report, Trophy Fridge, Belly Preferences
+- Disk doldukça şişen, değiştirilebilir maskot ve dosya türüne göre inkârlar
+- 16 yerel başarım
+- Türkçe/İngilizce, koyu/açık tema, düz isimler, şakaları kapatma
+- IT için salt okunur `belly` komutu (tablo, JSON, CSV, HTML)
+- Çöp kutusuna taşıyan, sistem klasörlerini ve anahtarları koruyan temizlik
+
+**Henüz denenmedi**
+- Gerçek bir Windows makinede çalıştırma (yalnızca tip kontrolünden geçti)
+- Uygulama penceresinden gerçek tarama ve temizlik (motor gerçek dosyalarla, arayüz sahte veriyle test edildi)
+- "Sifonu çek"

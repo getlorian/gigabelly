@@ -1,0 +1,31 @@
+import { app, lang, mainDisk } from './state.svelte';
+
+const locale = () => (lang() === 'tr' ? 'tr-TR' : 'en-US');
+
+/** Same units as the system's own file manager: 1000 on macOS, 1024 on Windows. */
+export function splitBytes(b: number): [value: string, unit: string] {
+  const base = app.boot?.os === 'windows' ? 1024 : 1000;
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+  let i = 0;
+  while (b >= base && i < units.length - 1) {
+    b /= base;
+    i++;
+  }
+  const digits = i < 2 || b >= 100 ? 0 : b >= 10 ? 1 : 2;
+  return [b.toLocaleString(locale(), { maximumFractionDigits: digits }), units[i]!];
+}
+export const bytes = (b: number) => splitBytes(b).join('\u00a0');
+export const count = (n: number) => n.toLocaleString(locale());
+export const percent = (f: number) =>
+  (Math.floor(f * 100) / 100).toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 0 });
+export const date = (ts: number) =>
+  new Date(ts * 1000).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' });
+export const dateTime = (ts: number) =>
+  new Date(ts * 1000).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+/** `/Users/ada/dev` reads better as `~/dev`. */
+export const shortPath = (p: string) => p.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Z]:\\Users\\[^\\]+)(?=[\\/]|$)/, '~');
+/** The scanned place as people call it: the disk's name instead of "/". */
+export const placeName = (root: string) => {
+  const d = mainDisk();
+  return d && root === d.mount && d.name ? d.name : shortPath(root);
+};

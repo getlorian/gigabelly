@@ -1,0 +1,218 @@
+//! What Belly Diet and Dev Calories suggest. A folder name alone is never
+//! enough: `target` only counts next to a `Cargo.toml`, and so on.
+
+use crate::guard::{is_package, Guard};
+use crate::tree::{NodeId, Tree, F_SKIPPED, ROOT};
+use serde::Serialize;
+use std::path::Path;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Risk {
+    /// Rebuilt automatically by the tool that made it.
+    Safe,
+    /// Probably fine, but only the user can know. Never preselected.
+    Careful,
+    /// Shown so the user knows; has to be cleaned with its own tool.
+    Info,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Menu {
+    Dev,
+    Junk,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Finding {
+    pub rule: &'static str,
+    pub menu: Menu,
+    pub risk: Risk,
+    pub size: u64,
+    pub items: Vec<NodeId>,
+}
+
+use Menu::*;
+use Risk::*;
+
+/// Paths relative to the home folder. `*` stands for every folder in that place,
+/// and each match counts on its own.
+const HOME: &[(&str, &str, Menu, Risk)] = &[
+    ("Library/Developer/Xcode/DerivedData", "xcode_derived", Dev, Safe),
+    ("Library/Developer/Xcode/iOS DeviceSupport", "xcode_devices", Dev, Careful),
+    ("Library/Developer/Xcode/watchOS DeviceSupport", "xcode_devices", Dev, Careful),
+    ("Library/Developer/Xcode/tvOS DeviceSupport", "xcode_devices", Dev, Careful),
+    ("Library/Developer/Xcode/Archives", "xcode_archives", Dev, Careful),
+    ("Library/Developer/CoreSimulator/Devices", "simulators", Dev, Info),
+    ("Library/Containers/com.docker.docker/Data/vms", "docker", Dev, Info),
+    ("AppData/Local/Docker/wsl", "docker", Dev, Info),
+    (".npm/_cacache", "pkg_cache", Dev, Safe),
+    ("AppData/Local/npm-cache", "pkg_cache", Dev, Safe),
+    ("AppData/Local/pip/cache", "pkg_cache", Dev, Safe),
+    (".cache/pip", "pkg_cache", Dev, Safe),
+    (".cache/uv", "pkg_cache", Dev, Safe),
+    (".cargo/registry", "pkg_cache", Dev, Safe),
+    (".gradle/caches", "pkg_cache", Dev, Safe),
+    (".nuget/packages", "pkg_cache", Dev, Safe),
+    ("go/pkg/mod", "pkg_cache", Dev, Safe),
+    (".yarn/berry/cache", "pkg_cache", Dev, Safe),
+    (".bun/install/cache", "pkg_cache", Dev, Safe),
+    // Its files are shared with every node_modules through hard links. Throwing
+    // the store away frees almost nothing; pnpm itself knows what is unused.
+    ("Library/pnpm/store", "pnpm_store", Dev, Info),
+    ("AppData/Local/pnpm/store", "pnpm_store", Dev, Info),
+    (".local/share/pnpm/store", "pnpm_store", Dev, Info),
+    (".m2/repository", "maven", Dev, Careful),
+    (".android/avd", "android_avd", Dev, Careful),
+    (".cache/torch", "ai_models", Dev, Careful),
+    (".cache/huggingface", "ai_models", Dev, Careful),
+    (".ollama/models", "ai_models", Dev, Careful),
+    (".lmstudio/models", "ai_models", Dev, Careful),
+    ("Library/Caches/*", "app_cache", Junk, Safe),
+    ("Library/Logs/*", "logs", Junk, Safe),
+    ("AppData/Local/Mozilla/Firefox/Profiles/*/cache2", "app_cache", Junk, Safe),
+    ("AppData/Local/CrashDumps", "logs", Junk, Safe),
+    ("AppData/Local/Temp/*", "temp", Junk, Safe),
+    ("Library/Application Support/MobileSync/Backup/*", "phone_backup", Junk, Careful),
+];
+
+/// Folders that hold Chromium profiles: browsers, and apps built like one (Slack, Discord, VS Code).
+const CHROMIUM: &[&str] = &[
+    "Library/Application Support/*",
+    "AppData/Roaming/*",
+    "AppData/Local/Google/Chrome/User Data/*",
+    "AppData/Local/Microsoft/Edge/User Data/*",
+    "AppData/Local/BraveSoftware/Brave-Browser/User Data/*",
+    "AppData/Local/Vivaldi/User Data/*",
+];
+
+/// Every node a pattern stands for.
+fn matches(tree: &Tree, home: &Path, pattern: &str) -> Vec<NodeId> {
+    let Some((dir, rest)) = pattern.split_once("/*") else {
+        return tree.find(&home.join(pattern)).into_iter().collect();
+    };
+    let Some(d) = tree.find(&home.join(dir)) else { return vec![] };
+    match rest.strip_prefix('/') {
+        None => tree.children(d).collect(),
+        Some(rest) => tree
+            .children(d)
+            .filter_map(|c| rest.split('/').try_fold(c, |at, name| tree.child_named(at, name)))
+            .collect(),
+    }
+}
+
+const MIN: u64 = 1_000_000;
+
+/// Time Machine's copies on this disk. macOS removes them by itself when space
+/// runs out, and nobody but root can see how big they are.
+pub fn local_snapshots() -> usize {
+    if !cfg!(target_os = "macos") {
+        return 0;
+    }
+    std::process::Command::new("/usr/bin/tmutil").args(["listlocalsnapshots", "/"]).output().map_or(0, |o| {
+        String::from_utf8_lossy(&o.stdout).lines().filter(|l| l.starts_with("com.apple.TimeMachine.")).count()
+    })
+}
+
+/// `now` is the time of the scan: a file that was fresh then may still be in use.
+pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec<Finding> {
+    let mut found: Vec<Finding> = Vec::new();
+    let mut add = |rule, menu, risk, id: NodeId| {
+        let size = tree.node(id).size;
+        if size < MIN || (risk != Info && guard.check_location(&tree.path(id)).is_err()) {
+            return;
+        }
+        match found.iter_mut().find(|f| f.rule == rule) {
+            Some(f) => {
+                f.size += size;
+                f.items.push(id);
+            }
+            None => found.push(Finding { rule, menu, risk, size, items: vec![id] }),
+        }
+    };
+
+    if let Some(home) = home {
+        for &(rel, rule, menu, risk) in HOME {
+            for c in matches(tree, home, rel) {
+                // Apple's own caches are managed (and locked) by the system.
+                let apple = tree.name(c).starts_with("com.apple.");
+                // Something may still be using a fresh temp file.
+                let fresh = rule == "temp" && now.saturating_sub(tree.node(c).mtime as u64) < 2 * 86_400;
+                if !apple && !fresh {
+                    add(rule, menu, risk, c);
+                }
+            }
+        }
+        for profile in CHROMIUM.iter().flat_map(|p| matches(tree, home, p)) {
+            // "Cache" alone could be anybody's. These three together are Chromium's.
+            let parts: Vec<_> = ["Cache", "Code Cache", "GPUCache"].iter().filter_map(|n| tree.child_named(profile, n)).collect();
+            if parts.len() == 3 {
+                parts.into_iter().for_each(|c| add("app_cache", Junk, Safe, c));
+            }
+        }
+        if let Some(d) = tree.find(&home.join("Downloads")) {
+            for c in tree.children(d) {
+                let n = tree.name(c).to_lowercase();
+                let installer = [".dmg", ".pkg", ".msi", ".iso"].iter().any(|e| n.ends_with(e))
+                    || (cfg!(windows) && n.ends_with(".exe"));
+                if installer && tree.node(c).is_plain_file() {
+                    add("installers", Junk, Careful, c);
+                }
+            }
+        }
+    }
+    if cfg!(windows) {
+        for (rel, rule) in [("hiberfil.sys", "hibernate"), ("Windows.old", "windows_old"), ("Windows\\SoftwareDistribution\\Download", "win_update")] {
+            let sys = std::env::var("SystemDrive").unwrap_or("C:".into());
+            if let Some(id) = tree.find(Path::new(&format!("{sys}\\{rel}"))) {
+                add(rule, Junk, Info, id);
+            }
+        }
+    }
+
+    tree.walk(ROOT, &mut |id, n| {
+        if !n.is_dir() {
+            return false;
+        }
+        if id == ROOT {
+            return true;
+        }
+        if n.flags & F_SKIPPED != 0 {
+            return false;
+        }
+        let name = tree.name(id);
+        if let Some((rule, risk)) = project_junk(tree, id, n.parent, name) {
+            add(rule, Dev, risk, id);
+            return false;
+        }
+        // Editors, version managers and apps keep their own node_modules in
+        // places like these. Cleaning those breaks the tool, so stay out.
+        !(name.starts_with('.')
+            || is_package(name)
+            || matches!(name, "Library" | "AppData" | "System" | "usr" | "opt" | "private" | "Windows"
+                | "Program Files" | "Program Files (x86)" | "ProgramData" | "Applications" | "node_modules"))
+    });
+    for f in &mut found {
+        f.items.sort_unstable_by_key(|&i| std::cmp::Reverse(tree.node(i).size));
+    }
+    found.sort_by_key(|f| std::cmp::Reverse(f.size));
+    found
+}
+
+fn project_junk(t: &Tree, id: NodeId, parent: NodeId, name: &str) -> Option<(&'static str, Risk)> {
+    let beside = |f: &str| t.child_named(parent, f).is_some();
+    let has = |f: &str| t.child_named(id, f).is_some();
+    Some(match name {
+        "node_modules" if beside("package.json") => ("node_modules", Safe),
+        "target" if beside("Cargo.toml") || beside("pom.xml") => ("build_output", Safe),
+        "build" | ".gradle" if beside("build.gradle") || beside("build.gradle.kts") => ("build_output", Safe),
+        "obj" if t.children(parent).any(|c| t.name(c).ends_with(".csproj")) => ("build_output", Safe),
+        ".next" | ".nuxt" | ".turbo" | ".parcel-cache" | ".svelte-kit" | ".angular" if beside("package.json") => ("build_output", Safe),
+        ".dart_tool" if beside("pubspec.yaml") => ("build_output", Safe),
+        "__pycache__" | ".pytest_cache" | ".mypy_cache" | ".ruff_cache" => ("build_output", Safe),
+        "Pods" if beside("Podfile") => ("pods", Safe),
+        ".venv" | "venv" | "env" if has("pyvenv.cfg") => ("venv", Careful),
+        ".terraform" => ("terraform", Careful),
+        _ => return None,
+    })
+}

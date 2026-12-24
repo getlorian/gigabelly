@@ -1,0 +1,146 @@
+/**
+ * What the user reads when something fails. The engine only sends a word (see
+ * trouble.rs); raw system text goes to the console and never on screen. Every
+ * entry says what happened, whether anything was lost, and what to do next.
+ */
+import { api } from './api';
+import { lang, jokes, type View } from './state.svelte';
+
+type Pair = readonly [en: string, tr: string];
+export type Fix = 'finder' | 'disk' | 'trash' | 'rescan';
+interface Trouble {
+  /** Belly's version. Shown when his comments are on. */
+  say: Pair;
+  plain: Pair;
+  help: Pair;
+  fix?: Fix;
+}
+
+const TROUBLES = {
+  finder_denied: {
+    say: ['I can’t reach the handle.', 'Sifona elim yetişmedi.'], plain: ['The trash was not emptied', 'Çöp boşaltılamadı'], fix: 'finder',
+    help: ['Finder empties the trash, and I am not allowed to ask it. Nothing was erased. You can allow it in Settings, under Finder.', 'Çöpü Finder boşaltıyor ama ona seslenmeme izin yok. Hiçbir şey silinmedi. Ayarlar’da GigaBelly’nin altındaki Finder’ı açman yeter.'],
+  },
+  finder_declined: {
+    say: ['Fine, I’ll leave it.', 'Tamam, çekmiyorum.'], plain: ['The trash was not emptied', 'Çöp boşaltılmadı'],
+    help: ['Finder was told to stop.', 'Finder’da vazgeçildi.'],
+  },
+  finder_slow: {
+    say: ['That was a big one. Still going down.', 'Büyük lokmaymış, hâlâ gidiyor.'], plain: ['Finder is taking long', 'Finder uzun sürüyor'],
+    help: ['It may still be emptying the trash. Look again in a moment.', 'Çöpü hâlâ boşaltıyor olabilir. Birazdan yeniden bak.'],
+  },
+  finder_away: {
+    say: ['Finder isn’t answering me.', 'Finder bana cevap vermiyor.'], plain: ['Finder is not running', 'Finder çalışmıyor'],
+    help: ['Click Finder in the Dock, then try again.', 'Dock’tan Finder’a tıkla, sonra yeniden dene.'],
+  },
+  flush_failed: {
+    say: ['The toilet is clogged.', 'Klozet tıkandı.'], plain: ['The trash could not be emptied completely', 'Çöp tam boşaltılamadı'], fix: 'trash',
+    help: ['Something in there may be locked or in use. Have a look inside.', 'İçindeki bir şey kilitli ya da kullanımda olabilir. Bir bak istersen.'],
+  },
+  denied: {
+    say: ['They won’t let me in.', 'Beni içeri almadılar.'], plain: ['No permission', 'İzin yok'], fix: 'disk',
+    help: ['The system does not allow this without permission.', 'Sistem buna izin vermiyor.'],
+  },
+  gone: {
+    say: ['It was here a moment ago. I swear.', 'Az önce buradaydı. Yemin ederim.'], plain: ['No longer there', 'Artık yerinde değil'], fix: 'rescan',
+    help: ['It was moved or deleted. A new scan refreshes the list.', 'Taşınmış ya da silinmiş. Yeniden tararsan liste yenilenir.'],
+  },
+  full: {
+    say: ['Not even room for a crumb.', 'Kırıntıya bile yer kalmamış.'], plain: ['The disk is full', 'Disk dolu'],
+    help: ['Free up a little space first, then try again.', 'Önce biraz yer aç, sonra yeniden dene.'],
+  },
+  read_only: {
+    say: ['Look, don’t touch.', 'Bakmak serbest, dokunmak yasak.'], plain: ['This disk is read-only', 'Bu disk salt okunur'],
+    help: ['Nothing on this disk can be changed.', 'Bu diskte hiçbir şey değiştirilemiyor.'],
+  },
+  in_use: {
+    say: ['Someone is still chewing on that.', 'Onu hâlâ biri çiğniyor.'], plain: ['In use by another app', 'Başka bir uygulama kullanıyor'],
+    help: ['Close the app that uses it, then try again.', 'Kullanan uygulamayı kapatıp yeniden dene.'],
+  },
+  no_trash: {
+    say: ['There is no toilet over there.', 'Orada tuvalet yok.'], plain: ['This disk has no trash', 'Bu diskin çöpü yok'],
+    help: ['I only remove things you can get back, so I left it alone.', 'Yalnızca geri alınabilecek şeyleri kaldırıyorum, o yüzden dokunmadım.'],
+  },
+  declined: {
+    say: ['Fine, I’ll leave it.', 'Tamam, dokunmuyorum.'], plain: ['Stopped', 'Durduruldu'],
+    help: ['It was cancelled before it finished.', 'Bitmeden vazgeçildi.'],
+  },
+  not_folder: {
+    say: ['I can’t bite into that.', 'Bunu ısıramıyorum.'], plain: ['That place can’t be used', 'Bu konum kullanılamıyor'],
+    help: ['Pick an ordinary folder on this computer.', 'Bu bilgisayardaki sıradan bir klasörü seç.'],
+  },
+  no_disk: {
+    say: ['Where did that disk go? Wasn’t me.', 'O disk nereye gitti? Ben yemedim.'], plain: ['The disk is not connected', 'Disk bağlı değil'],
+    help: ['Plug it back in, then try again.', 'Yeniden takıp bir daha dene.'],
+  },
+  no_home: {
+    say: ['I can’t find your folder.', 'Klasörünü bulamadım.'], plain: ['Your home folder was not found', 'Ana klasörün bulunamadı'],
+    help: ['Pick a folder to scan yourself.', 'Taranacak klasörü kendin seç.'],
+  },
+  busy: {
+    say: ['One bite at a time, please.', 'Ağzım dolu, bir dakika.'], plain: ['Already working', 'Zaten çalışıyor'],
+    help: ['Wait for the current search to finish, or stop it.', 'Süren işin bitmesini bekle ya da durdur.'],
+  },
+  no_scan: {
+    say: ['You haven’t looked inside me yet.', 'Daha içime bakmadın ki.'], plain: ['Nothing scanned yet', 'Henüz tarama yapılmadı'], fix: 'rescan',
+    help: ['Scan first, then this works.', 'Önce bir tara, sonra bu da çalışır.'],
+  },
+  undo_lost: {
+    say: ['That one is long gone.', 'O çoktan gitti.'], plain: ['No longer in the trash', 'Artık çöpte değil'],
+    help: ['The trash was emptied or the file was taken out of it.', 'Çöp boşaltılmış ya da dosya oradan alınmış.'],
+  },
+  undo_taken: {
+    say: ['Someone is sitting in its place.', 'Yerine başkası oturmuş.'], plain: ['Something new is in its place', 'Yerinde yeni bir şey var'], fix: 'trash',
+    help: ['Nothing was overwritten. The old one is still in the trash.', 'Hiçbir şeyin üstüne yazılmadı. Eskisi hâlâ çöpte.'],
+  },
+  app_stayed: {
+    say: ['The app is staying, so its things stay.', 'Uygulama kaldıysa eşyası da kalır.'], plain: ['Left alone because the app could not be removed', 'Uygulama kaldırılamadığı için dokunulmadı'],
+    help: ['Its data was not touched.', 'Verilerine dokunulmadı.'],
+  },
+  move_first: {
+    say: ['I need a home first.', 'Önce bana bir ev lazım.'], plain: ['Move GigaBelly to Applications first', 'Önce GigaBelly’yi Uygulamalar’a taşı'],
+    help: ['Drag it into the Applications folder, open it from there and switch this on again.', 'Uygulamalar klasörüne sürükle, oradan aç, sonra bunu yeniden aç.'],
+  },
+  stale_plan: {
+    say: ['Wait, the menu has changed.', 'Dur, menü değişti.'], plain: ['The list has changed', 'Liste değişti'],
+    help: ['Nothing was removed. Please choose and confirm again.', 'Hiçbir şey kaldırılmadı. Yeniden seçip onaylaman gerekiyor.'],
+  },
+  scan_crashed: {
+    say: ['Something went down the wrong way.', 'Lokma boğazıma kaçtı.'], plain: ['The scan stopped early', 'Tarama yarıda kaldı'], fix: 'rescan',
+    help: ['Your files are untouched. Try the scan again.', 'Dosyalarına bir şey olmadı. Taramayı yeniden dene.'],
+  },
+  hunt_crashed: {
+    say: ['I lost count of the clones.', 'Klonları sayarken şaşırdım.'], plain: ['The search stopped early', 'Arama yarıda kaldı'],
+    help: ['Your files are untouched. Try again.', 'Dosyalarına bir şey olmadı. Yeniden dene.'],
+  },
+  unknown: {
+    say: ['Hiccup. That one wasn’t planned.', 'Hık. Bu hesapta yoktu.'], plain: ['Something went wrong', 'Bir şey ters gitti'],
+    help: ['Try again. If it keeps happening, restart GigaBelly.', 'Yeniden dene. Sürerse GigaBelly’yi kapatıp aç.'],
+  },
+} as const satisfies Record<string, Trouble>;
+
+const SAME: Record<string, keyof typeof TROUBLES> = { no_node: 'gone' };
+const FIXES: Record<Fix, Pair> = {
+  finder: ['Open Settings', 'Ayarları aç'], disk: ['Give permission', 'İzin ver'],
+  trash: ['Open the trash', 'Çöpü aç'], rescan: ['New scan', 'Yeni tarama'],
+};
+const pick = (p: Pair) => p[lang() === 'tr' ? 1 : 0];
+
+/** Finds the entry for whatever was thrown. */
+export function find(e: unknown): Trouble {
+  const word = String(e).split(':')[0]!.trim();
+  const name = SAME[word] ?? word;
+  return Object.hasOwn(TROUBLES, name) ? TROUBLES[name as keyof typeof TROUBLES] : TROUBLES.unknown;
+}
+export function explain(e: unknown) {
+  const x = find(e);
+  return { title: pick(jokes() ? x.say : x.plain), help: pick(x.help), fix: x.fix };
+}
+/** A few words, for lists. */
+export const brief = (e: unknown) => pick(find(e).plain);
+
+export const fixName = (f: Fix) => pick(FIXES[f]);
+export function repair(f: Fix, go: (v: View) => void): Promise<void> | void {
+  if (f === 'rescan') return go('check');
+  return f === 'trash' ? api.toiletOpen() : api.openPrivacySettings(f);
+}

@@ -1,0 +1,11 @@
+target/
+node_modules/
+dist/
+.DS_Store
+src-tauri/gen/
+
+# The mascot as first supplied. The app draws its own; decide before adding it for good.
+GigaBelly-Original.svg
+*.log
+.env*
+.claude/
