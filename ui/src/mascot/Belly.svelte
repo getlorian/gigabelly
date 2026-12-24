@@ -17,11 +17,12 @@
   import { onMount, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { tone } from '../brand';
+  import { animate } from '../frames';
   import type { MascotProps, Mood } from './index';
   import { lift, limitHat, moveHat, seated, type Hat, type Head } from './hat';
   import { BLOCK, DUET, FLIGHT, reactionsFor, SCENES, shuffled, type Look, type Scene, type Stage } from './moves';
 
-  let { fullness, mood, pokes = 0, drift, bait = 0, pull, press, flex, jolt, watch, cue, rehearse, tiny = false }: MascotProps & {
+  let { fullness, mood, pokes = 0, drift, bait = 0, pull, press, flex, jolt, watch, cue, tilt = 0, bare = false, rehearse, tiny = false }: MascotProps & {
     /** Omits the knit texture and stitches, which are unreadable in the smallest app icons. */
     tiny?: boolean;
     /** Plays this scene instead of a random reaction. For previews and tests. */
@@ -50,8 +51,8 @@
   const rest = (full: number): Record<Part, number> => ({ full: part(full), tall: 1, lean: 0, hop: 0, eyeX: 0, eyeY: 0, lidL: 1, lidR: 1, jelly: 0, slime: 0 });
   let v = $state.raw(untrack(() => rest(mood === 'swallowing' ? fullness - 0.28 : fullness)));
   // The animation loop can run briefly after the component is destroyed, so it reads a copy of the props.
-  let now = untrack(() => ({ fullness, mood, drift, bait, pull, press, flex, watch }));
-  $effect.pre(() => { now = { fullness, mood, drift, bait, pull, press, flex, watch }; });
+  let now = untrack(() => ({ fullness, mood, drift, bait, pull, press, flex, watch, tilt }));
+  $effect.pre(() => { now = { fullness, mood, drift, bait, pull, press, flex, watch, tilt }; });
   let cued = 0;
   $effect.pre(() => {
     if (!cue || cue.n === cued) return;
@@ -78,9 +79,12 @@
   const onpointermove = (e: PointerEvent) => { if (!now.watch) follow(e.clientX, e.clientY); };
   function follow(x: number, y: number) {
     const b = svg.getBoundingClientRect();
-    const unit = b.width / SHEET.w;
-    const dx = x - (b.left + (655 - SHEET.x) * unit);
-    const dy = y - (b.top + (485 - SHEET.y) * unit);
+    // The box of a turned drawing is larger, but has the same center.
+    const unit = (now.tilt ? svg.clientWidth : b.width) / SHEET.w;
+    const [cos, sin] = [Math.cos(now.tilt), Math.sin(now.tilt)];
+    const [ox, oy] = [x - b.left - b.width / 2, y - b.top - b.height / 2];
+    const dx = ox * cos + oy * sin - (655 - SHEET.x - SHEET.w / 2) * unit;
+    const dy = oy * cos - ox * sin - (485 - SHEET.y - SHEET.h / 2) * unit;
     const d = Math.hypot(dx, dy) || 1;
     const far = Math.min(1, d / 150);
     Object.assign(mouse, { x: (dx / d) * far, y: (dy / d) * far, near: part(1.6 - d / (PAGE.w * unit)), at: time });
@@ -184,7 +188,7 @@
     const stage: Stage = {
       c, to, kick, side, idle,
       once: (at) => c - dt < at && c >= at,
-      you: time - mouse.at < 6 ? mouse : { x: -0.1, y: 0.35 },
+      you: time - mouse.at < 6 ? mouse : { x: -0.1, y: 0.35 * Math.cos(now.tilt) },
       near: mouse.near,
       breathe: (depth, pace) => (breath = { depth, pace }),
       bait: now.bait,
@@ -264,11 +268,9 @@
 
   onMount(() => {
     if (prefersReducedMotion.current) return;
-    let frame = 0;
     let before = 0;
     const STEP = 1 / 120;
     const run = (ms: number) => {
-      frame = requestAnimationFrame(run);
       let left = Math.min(0.05, (ms - (before || ms)) / 1000);
       before = ms;
       if (now.watch) follow(now.watch.x, now.watch.y);
@@ -307,8 +309,9 @@
       }
       v = next;
     };
-    frame = requestAnimationFrame(run);
-    return () => cancelAnimationFrame(frame);
+    const calm = () => now.press === undefined && !now.flex && !now.pull?.x && !now.pull?.y && !now.drift?.x && !now.drift?.y
+      && Math.abs(speed.hop) < 30 && Math.abs(speed.lean) < 12 && Math.abs(speed.tall) < 0.4;
+    return animate(run, calm);
   });
   $effect(() => {
     // With reduced motion the size still follows the disk usage, without animation.
@@ -570,8 +573,8 @@
     <clipPath id="{id}-incuff"><path d={CUFF} /></clipPath>
   </defs>
 
-  <ellipse data-ground cx="620" cy="1128" rx={((500 + g * 0.8) * size) / Math.sqrt(tall) * (1 - v.hop / 900)} ry="30" fill="#000" opacity={mood === 'jumping' || mood === 'flying' || mood === 'leaping' || (mood === 'held' && !pull?.x && !pull?.y) ? 0 : 0.2 * Math.max(0, 1 - v.hop / 400)} />
-  {#if hat.open > 0.01}
+  <ellipse data-ground cx="620" cy="1128" rx={((500 + g * 0.8) * size) / Math.sqrt(tall) * (1 - v.hop / 900)} ry="30" fill="#000" opacity={tilt || mood === 'jumping' || mood === 'flying' || mood === 'leaping' || (mood === 'held' && !pull?.x && !pull?.y) ? 0 : 0.2 * Math.max(0, 1 - v.hop / 400)} />
+  {#if hat.open > 0.01 && !bare}
     <g data-loose="hat" transform="translate({hat.x} {hat.y}) rotate({hat.a}) scale({hat.scale}) translate(-400 -350) translate(409 436) rotate(-30)">
       <path d={mouth(0, 142)} fill={url('brim')} />
       <path d={mouth(30, 142)} fill={url('lining')} />
@@ -588,7 +591,7 @@
       <path d={bite[0]} fill={url('step')} />
       <path d={bite[1]} fill={tone('#ffae86')} />
       <!-- Shadow of the hat, softened by stacking thin strokes. -->
-      <g opacity={hat.on ? 1 : hat.y < -400 ? 0 : 0.35} class="shade">{#each [108, 96, 84, 72, 60, 48, 36, 24, 12] as w (w)}<path d={cuffShade} fill="none" stroke={tone('#8f2a08')} stroke-opacity="0.05" stroke-width={w} />{/each}</g>
+      <g opacity={bare ? 0 : hat.on ? 1 : hat.y < -400 ? 0 : 0.35} class="shade">{#each [108, 96, 84, 72, 60, 48, 36, 24, 12] as w (w)}<path d={cuffShade} fill="none" stroke={tone('#8f2a08')} stroke-opacity="0.05" stroke-width={w} />{/each}</g>
     </g>
 
   </g>
@@ -599,7 +602,7 @@
       {/each}
     </g>
 
-    <g data-loose="hat" transform="translate({hat.x} {hat.y}) rotate({hat.a}) scale({hat.scale}) translate(-400 -350)">
+    <g data-loose="hat" transform="translate({hat.x} {hat.y}) rotate({hat.a}) scale({hat.scale}) translate(-400 -350)" opacity={bare ? 0 : 1}><g id="{id}-hat" data-hat>
       <path d="M136 410 C134 300 165 165 250 153 Q268 150 277 156 C330 104 480 112 570 176 L400 330Z" fill={url('dome')} />
       {#if !tiny}<path d={domeRibs} fill="none" stroke="#141216" stroke-opacity="0.75" stroke-width="9" stroke-linecap="round" />{/if}
       <path d={CUFF} fill={url('cuff')} />
@@ -612,7 +615,7 @@
         {#if !tiny}<rect x="-37" y="-37" width="74" height="74" rx="7" fill="none" stroke="#7fa832" stroke-width="3" stroke-dasharray="8 6" />
         <g transform="rotate(12)" fill="#17130f"><rect x="-23" y="-21" width="15" height="42" rx="7.5" /><rect x="8" y="-21" width="15" height="42" rx="7.5" /></g>{/if}
     </g>
-    </g>
+    </g></g>
 
   {#each Object.entries(spots) as [name, p] (name)}<rect data-spot={name} x={p.x - 1} y={p.y - 1} width="2" height="2" fill="none" />{/each}
   <g data-loose="block" transform="translate({home.x + block.x * size} {home.y + block.y * size + 12 * Math.sin(time * 1.4)}) rotate({5 * Math.sin(time * 0.9) + Math.max(-15, block.x * 0.25) * Math.max(0, 1 - Math.abs(block.y) / 200)}) scale({size * block.scale}) translate(-980 -304)">{@render cube()}</g>

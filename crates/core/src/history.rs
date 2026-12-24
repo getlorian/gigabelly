@@ -68,7 +68,7 @@ impl Snapshot {
     }
 }
 
-/// Changes too small to mention.
+/// Smallest change that is reported, in bytes.
 const SMALL: u64 = 10_000_000;
 
 /// Where the difference comes from. Folders are named as precisely as possible, and no

@@ -14,6 +14,10 @@ use std::sync::Arc;
 use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
+#[cfg(target_os = "macos")]
+#[global_allocator]
+static ALLOCATOR: belly_core::pages::Pages = belly_core::pages::Pages;
+
 /// Argument passed when the app is launched at login.
 const HIDDEN: &str = "--hidden";
 

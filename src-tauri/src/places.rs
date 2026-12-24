@@ -93,6 +93,9 @@ impl Places {
         write_atomic(&self.dir.join("scans.json"), &serde_json::to_vec(&self.list)?)
     }
 
+    pub fn has(&self, id: u64) -> bool {
+        self.list.iter().any(|p| p.id == id) && self.file(id).is_file()
+    }
     pub fn load(&self, id: u64) -> Option<Tree> {
         cache::load(&self.file(id)).filter(|t| t.scanned_at == id)
     }

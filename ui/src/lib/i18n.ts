@@ -487,6 +487,22 @@ const WHIMS: Partial<Record<Mood, Pair>> = {
   newyear: ['Happy New Year!', 'Mutlu yıllar!'],
   caught: ['I was only looking at it.', 'Sadece bakıyordum.'],
 };
+const DANGLES: Partial<Record<string, readonly Pair[]>> = {
+  hang: [
+    ['You scrolled off, so I came along.', 'Sen inince ben de geldim.'], ['So this is where you hang out.', 'Demek burada takılıyorsun.'],
+    ['Everything is upside down here.', 'Burada her şey ters duruyor.'], ['The blood is going to my belly.', 'Kan göbeğime gitti.'],
+  ],
+  oops: [['Oops.', 'Hop.'], ['My hat!', 'Berem!']],
+  sly: [['You saw nothing.', 'Sen bir şey görmedin.'], ['That was planned.', 'Bilerek düşürdüm.']],
+  plop: [['Pardon, pardon.', 'Pardon, pardon.']],
+  stand: [['Going back to my place.', 'Yerime geçiyorum.'], ['I was just leaving.', 'Ben de tam kalkıyordum.']],
+};
+/** A line for a stage of the upside-down scene. */
+export const dangleLine = (stage: string) => {
+  const all = DANGLES[stage];
+  return all && pick(all[Math.floor(Math.random() * all.length)]!);
+};
+
 /** Stage lines, keyed by start time in seconds. */
 const STAGE: [number, Pair | null][] = [
   [0.3, ['Hang on. What time is it?', 'Bir saniye. Saat kaç oldu?']],

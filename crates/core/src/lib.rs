@@ -13,6 +13,8 @@ pub mod erase;
 pub mod guard;
 pub mod history;
 pub mod kind;
+#[cfg(target_os = "macos")]
+pub mod pages;
 pub mod power;
 pub mod programs;
 pub mod recycle;

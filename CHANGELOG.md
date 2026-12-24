@@ -2,6 +2,18 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.12.3 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.12.3_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- Belly Check'te aşağı kaydırıp Belly'yi görünmez yapınca, pencerenin üstünden baş aşağı bakıyor, yalnızca gözleri ve beresi görünüyor. Beresi düşüyor, görüldüğünü anlayınca içine atlayıp yerine dönüyor. Sarkarken hafifçe, titremeden sallanıyor. Üstüne tıklamak ya da yaklaşmak onu daha erken yakalıyor. En fazla 75 saniyede bir oluyor, şakalar kapalıysa hiç olmuyor
+
+**Değişti**
+- Kayıtlı tarama parça parça okunup yazılıyor. Açılışta aynı listenin iki kopyası bellekte durmuyor (2,5 milyon dosyada en yüksek kullanım 335 MB yerine 176 MB)
+- Pencere kapalıyken dosya listesi bellekten bırakılıyor, pencere açılınca geri yükleniyor (yaklaşık 0,15 saniye)
+- Kar ve Belly tek döngüde çiziliyor, hareket azken yarı hızda. Kar yalnızca durduğu yer kadar bellek kullanıyor. Belly Check ekranında işlemci yükü yarıya yakın azaldı
+
 ## 0.12.2 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.12.2_aarch64.dmg` (Apple Silicon, imzasız)

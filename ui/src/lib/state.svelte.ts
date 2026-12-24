@@ -48,7 +48,7 @@ export const app = $state({
   seated: false,
   /** File type to open Big Boys with. */
   boysKind: '' as Kind | '',
-  /** The cleanup list, and how much space it should free. Kept here so that it survives a look at the confirmation. */
+  /** The cleanup list, and how much space it should free. Kept here because the list is closed while the confirmation is open. */
   room: null as RoomState | null,
   /** Items that are being moved to another disk. */
   moving: null as { ids: number[]; size: number; running: boolean } | null,

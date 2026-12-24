@@ -108,7 +108,7 @@ export const SHOW = {
   end: 20.9,
 };
 
-export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 'stuffed' | 'peeking' | 'asking' | 'glad' | 'eager' | 'letdown' | 'sneaking' | 'caught' | 'held' | 'flying' | 'dazed' | 'swallowing' | 'leaping' | 'slipping' | 'posing' | 'found' | 'craving' | 'catching' | 'munching' | 'lifting' | 'duet' | 'blinded' | 'hunting' | 'aloof' | 'dozing' | 'woken' | 'countdown' | 'newyear', Scene[]> = {
+export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 'stuffed' | 'peeking' | 'asking' | 'glad' | 'eager' | 'letdown' | 'sneaking' | 'caught' | 'held' | 'flying' | 'dazed' | 'swallowing' | 'leaping' | 'slipping' | 'posing' | 'found' | 'craving' | 'catching' | 'munching' | 'lifting' | 'duet' | 'blinded' | 'hunting' | 'aloof' | 'dozing' | 'woken' | 'countdown' | 'newyear' | 'hanging' | 'startled' | 'sly', Scene[]> = {
   starving: [
     { name: 'hops for the block, sighs', for: 5.4, play: (s) => {
       if (s.once(1) || s.once(1.55)) jump(s, 0.72);
@@ -596,6 +596,40 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
       if (s.once(4.95)) s.kick('tall', 1.6);
       eyes(s, 1.1);
       return peers ? at(c > 3.1 ? 1 : -1, 0.9) : s.you;
+    } },
+  ],
+  // Drawn upside down with fixed feet, so `tall` above 1 extends downwards.
+  hanging: [
+    { name: 'looks around, squints at you', for: 6, play: (s) => {
+      const squints = s.c > 2.2 && s.c < 3.4;
+      s.to.tall = 1.03 + 0.02 * Math.sin(s.c * 1.8);
+      eyes(s, squints ? 0.5 : 1.1);
+      return s.c < 0.8 ? at(-1, 0) : s.c < 1.5 ? at(1, 0) : s.you;
+    } },
+    { name: 'winks', for: 6, play: (s) => {
+      s.to.lean = 2.5 * Math.sin(s.c * 1.8);
+      eyes(s, 1.12);
+      for (const w of [1.2, 2.6]) if (s.c > w && s.c < w + 0.28) s.to.lidR = 0.1;
+      return s.you;
+    } },
+    { name: 'stretches down, looks both ways', for: 6, play: (s) => {
+      s.to.tall = s.c > 1 && s.c < 2 ? 1.12 : 1.02;
+      eyes(s, s.c > 1 && s.c < 2 ? 0.45 : 1.15);
+      return s.c > 2 && s.c < 3.2 ? at(s.c < 2.6 ? -1 : 1, 0) : s.you;
+    } },
+  ],
+  startled: [
+    { name: 'stares', for: 9, play: (s) => {
+      s.breathe(0.004, 5);
+      eyes(s, 1.2);
+      return s.you;
+    } },
+  ],
+  sly: [
+    { name: 'freezes, looks both ways, then away', for: 6, play: (s) => {
+      eyes(s, s.c < 0.5 ? 1.2 : 0.7);
+      s.breathe(0, 1);
+      return s.c < 0.5 ? s.you : s.c < 1 ? at(-1, 0) : s.c < 1.5 ? at(1, 0) : at(0.3, 1);
     } },
   ],
   hunting: [
