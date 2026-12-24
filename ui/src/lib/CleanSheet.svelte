@@ -11,19 +11,20 @@
   import Modal from './Modal.svelte';
   import Pile from './Pile.svelte';
   import RuleRow from './RuleRow.svelte';
+  import Uninstall from './Uninstall.svelte';
   import { bytes, count, shortPath } from './format';
   import { failure, refusal, t, tj } from './i18n';
   import { expand, numberMs, push } from './motion';
   import { bait } from './whims.svelte';
   import { app, closePlan, executePlan, go, openPlan, undo } from './state.svelte';
 
-  const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? 'app' : 'review');
+  const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? (app.leaving.parts[0]?.what === 'program' ? 'uninstall' : 'app') : 'review');
   /** Items whose removal also removes them from other devices through a sync service. */
   const synced = $derived(app.plan?.items.filter((i) => i.cloud) ?? []);
   const services = $derived([...new Set(synced.map((i) => i.cloud!))].join(', '));
   // Synced items sort first, then changed items.
   const rank = (i: { cloud: string | null; changed: boolean }) => (i.cloud ? 0 : i.changed ? 1 : 2);
-  const order = { review: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
+  const order = { uninstall: -1, review: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
   let last = 0;
   let from = $state(1);
   $effect.pre(() => {
@@ -89,7 +90,9 @@
           <button class="btn main" disabled={!total} onclick={() => openPlan((app.review ?? []).flatMap((s) => s.items).filter((i) => !keep.has(i)))}>{t('review_next')}</button>
         </div>
       {:else if step === 'app' && app.leaving}
-        <AppPick it={app.leaving} />
+        <AppPick it={app.leaving} onclose={close} />
+      {:else if step === 'uninstall' && app.leaving}
+        <Uninstall it={app.leaving} onclose={close} />
       {:else if step === 'checking'}
         <div class="center">
           <h1>{t('checking')}</h1>

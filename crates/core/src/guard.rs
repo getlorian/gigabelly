@@ -30,6 +30,8 @@ pub enum Refusal {
     Running,
     /// Owned by the administrator. Only Finder can prompt for the password.
     Admin,
+    /// Registered as not removable by its maker or an administrator.
+    NoRemove,
 }
 
 pub fn home() -> Option<PathBuf> {
@@ -117,7 +119,12 @@ impl Guard {
             g.pinned.extend(["/applications", "/applications/utilities", "/users", "/users/shared", "/volumes", "/opt", "/opt/homebrew", "/home"].map(String::from));
         }
         if let Some(h) = home {
-            for d in [".ssh", ".gnupg", ".aws", ".kube", "Library/Keychains", "AppData/Roaming/Microsoft/Credentials", "AppData/Roaming/Microsoft/Protect"] {
+            for d in [
+                ".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker/config.json", ".password-store", ".netrc", ".git-credentials",
+                ".config/gh", ".config/gcloud", ".config/op", ".config/rclone", "Library/Keychains",
+                "AppData/Roaming/Microsoft/Credentials", "AppData/Roaming/Microsoft/Protect", "AppData/Local/Microsoft/Credentials",
+                "AppData/Roaming/GitHub CLI", "AppData/Roaming/gcloud", "AppData/Roaming/rclone",
+            ] {
                 g.sealed.push((key(&h.join(d)), Refusal::Secrets));
             }
             g.sealed.push((key(&h.join("Library/Preferences")), Refusal::Essential));
@@ -202,8 +209,9 @@ impl Guard {
     }
 }
 
-/// Identifies a file or folder, to detect whether it was moved or replaced.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Identifies a file or folder, to detect whether it was moved or replaced. Survives a
+/// move within a volume, such as into the trash. The default matches nothing real.
+#[derive(Default, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stamp {
     pub dir: bool,
     /// Device and inode, or creation time on Windows.
@@ -255,6 +263,50 @@ pub fn in_use(_: &Path) -> bool {
     false
 }
 
+/// Returns true if a process started from inside `dir` runs in this login session.
+/// Services run in another session. The user cannot close them, but uninstallers can.
+#[cfg(windows)]
+pub(crate) fn open_in(dir: &Path) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::{ProcessStatus::K32EnumProcesses, RemoteDesktop::ProcessIdToSessionId, Threading::*};
+    let dir = key(dir);
+    let session = |pid: u32| {
+        let mut s = u32::MAX;
+        // SAFETY: valid out-pointer.
+        (unsafe { ProcessIdToSessionId(pid, &mut s) } != 0).then_some(s)
+    };
+    let own = session(std::process::id());
+    let mut pids = vec![0u32; 1024];
+    let mut bytes = 0;
+    loop {
+        // SAFETY: the buffer is as long as stated.
+        if unsafe { K32EnumProcesses(pids.as_mut_ptr(), (pids.len() * 4) as u32, &mut bytes) } == 0 {
+            return false;
+        }
+        // A completely filled buffer may have cut the list.
+        if (bytes as usize) < pids.len() * 4 {
+            break;
+        }
+        pids.resize(pids.len() * 2, 0);
+    }
+    pids.truncate(bytes as usize / 4);
+    let mut buf = vec![0u16; 32_768];
+    pids.into_iter().filter(|&p| p != 0 && session(p) == own).any(|pid| {
+        let mut len = buf.len() as u32;
+        // SAFETY: the handle is checked and closed, and `len` is the size of the buffer.
+        let ok = unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return false;
+            }
+            let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len);
+            CloseHandle(h);
+            ok
+        };
+        ok != 0 && inside(&key(Path::new(&String::from_utf16_lossy(&buf[..len as usize]))), &dir)
+    })
+}
+
 fn same_on_disk(path: &Path, node: &Node) -> Result<(), Refusal> {
     let meta = std::fs::symlink_metadata(path).map_err(|_| Refusal::Gone)?;
     if meta.is_dir() != node.is_dir() {
@@ -302,6 +354,12 @@ mod tests {
             ("/private/etc/hosts", Refusal::System),
             ("/Library/Fonts/a.ttf", Refusal::System),
             ("/Users/ada/.ssh/id_ed25519", Refusal::Secrets),
+            ("/Users/ada/.config/gh/hosts.yml", Refusal::Secrets),
+            ("/Users/ada/.config/gcloud", Refusal::Secrets),
+            ("/Users/ada/.azure/msal_token_cache.json", Refusal::Secrets),
+            ("/Users/ada/.docker", Refusal::Secrets),
+            ("/Users/ada/.netrc", Refusal::Secrets),
+            ("/Users/ada/AppData/Roaming/GitHub CLI/hosts.yml", Refusal::Secrets),
             ("/Users/ada", Refusal::Secrets),
             ("/Users", Refusal::Secrets),
             ("/Users/ada/Documents", Refusal::Essential),

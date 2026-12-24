@@ -1,8 +1,9 @@
 //! Background features: menu bar icon, periodic disk checks and automatic scans
-//! while the window is hidden. All are off by default.
+//! while the window is hidden, all off by default, and the daily update check.
 
 use crate::commands::Belly;
 use crate::store::Every;
+use crate::update;
 use belly_core::{disks, now_secs, power, report::human};
 use serde::Deserialize;
 use std::sync::Arc;
@@ -29,6 +30,9 @@ pub struct Texts {
     full_body: String,
     grew_title: String,
     grew_body: String,
+    /// `{v}` is the version number.
+    update_title: String,
+    update_body: String,
 }
 impl Default for Texts {
     fn default() -> Self {
@@ -42,6 +46,8 @@ impl Default for Texts {
             full_body: s("{a} is still free."),
             grew_title: s("Belly has grown"),
             grew_body: s("{a} more than at the previous scan."),
+            update_title: s("GigaBelly {v} is out"),
+            update_body: s("Open the app to get it."),
         }
     }
 }
@@ -134,6 +140,15 @@ pub fn start(app: &AppHandle) {
         let _ = auto.enable();
     }
     let app = app.clone();
+    let other = app.clone();
+    std::thread::spawn(move || {
+        // Let the window open first.
+        std::thread::sleep(Duration::from_secs(8));
+        loop {
+            check_for_update(&other);
+            std::thread::sleep(ROUND);
+        }
+    });
     std::thread::spawn(move || {
         // Wait for system startup to finish.
         std::thread::sleep(Duration::from_secs(60));
@@ -207,12 +222,44 @@ fn due(every: Every, last: u64, now: u64) -> bool {
     now.saturating_sub(last) >= gap
 }
 
+/// Tells the window about a new version, or the system if the window is hidden.
+fn check_for_update(app: &AppHandle) {
+    let b = app.state::<Arc<Belly>>();
+    {
+        let mut s = b.store.lock().unwrap();
+        if !s.data.settings.updates || !due(Every::Day, s.data.checked, now_secs()) {
+            return;
+        }
+        // Set before the request, so that a failure is not retried until the next day.
+        s.data.checked = now_secs();
+        let _ = s.save();
+    }
+    // Offline is normal and not worth a message.
+    let Ok(Some(version)) = update::check() else { return };
+    *b.update.lock().unwrap() = Some(version.clone());
+    let _ = app.emit("update", &version);
+    let first = {
+        let mut s = b.store.lock().unwrap();
+        let first = s.data.announced != version;
+        s.data.announced.clone_from(&version);
+        let _ = s.save();
+        first
+    };
+    if first && hidden(app) {
+        let t = b.texts.lock().unwrap().clone();
+        notify(app, t.update_title.replace("{v}", &version), t.update_body);
+    }
+}
+
+fn hidden(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(true))
+}
+
 fn scan_if_due(app: &AppHandle) {
     let b = app.state::<Arc<Belly>>().inner().clone();
-    let hidden = || app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(true));
     let every = b.store.lock().unwrap().data.settings.every;
     // Only rescan the previously chosen folder, and only while the window is hidden.
-    if !hidden() || !b.recall() {
+    if !hidden(app) || !b.recall() {
         return;
     }
     let Some((root, last)) = b.scanned() else { return };

@@ -4,19 +4,37 @@
   import FileIcon from '../lib/FileIcon.svelte';
   import ItemRow from '../lib/ItemRow.svelte';
   import Mascot from '../lib/Mascot.svelte';
-  import { api, type Kind, type Suggestion, type Weigh } from '../lib/api';
-  import { bytes, count, dateTime, percent, placeName, shortPath, splitBytes } from '../lib/format';
+  import Scope from '../lib/Scope.svelte';
+  import { api, type Access, type Kind, type Place, type Suggestion, type Target, type Weigh } from '../lib/api';
+  import { bytes, count, dateTime, diskName, percent, placeName, shortPath, splitBytes } from '../lib/format';
   import { denial, kindName, moodLine, scanLine, t, tj } from '../lib/i18n';
   import { expand, numberMs, rise } from '../lib/motion';
   import { ledge } from '../lib/season.svelte';
   import { bait } from '../lib/whims.svelte';
-  import { app, attempt, fullness, go, jokes, mainDisk, scan } from '../lib/state.svelte';
+  import { app, attempt, fullness, go, jokes, mainDisk, onMac, openPlace, scan } from '../lib/state.svelte';
 
   const o = $derived(app.overview);
   let picking = $state(false);
+  let spots = $state.raw<Place[]>([]);
+  /** Set while the user decides how much may be read. */
+  let scope = $state.raw<{ access: Access; target: Target; step: 'ask' | 'pieces' } | null>(null);
+  async function start(target: Target) {
+    const access = onMac() ? await attempt(api.access()) : undefined;
+    if (access && !access.full && !access.asked) scope = { access, target, step: 'ask' };
+    // Scans the whole home folder again after an earlier choice of pieces.
+    else if (target.type !== 'home' || !access?.only || (await attempt(api.setPieces(null).then(() => true)))) scan(target);
+  }
+  async function choose() {
+    const access = await attempt(api.access());
+    if (access) scope = { access, target: { type: 'home' }, step: 'pieces' };
+  }
+  const spotName = (root: string) => {
+    const d = app.boot!.disks.find((d) => d.mount === root);
+    return d ? diskName(d) : shortPath(root) === '~' ? t('my_files') : root.split(/[\\/]/).filter(Boolean).at(-1) ?? root;
+  };
   /** The scan id is the time of the scan, in Unix seconds. */
   const old = $derived(!!o && Date.now() / 1000 - o.scan > 600);
-  const stage = $derived(app.scanning ? 'scan' : app.recalling ? 'recall' : !o || picking ? 'pick' : 'result');
+  const stage = $derived(app.scanning ? 'scan' : app.recalling ? 'recall' : scope ? 'scope' : !o || picking ? 'pick' : 'result');
   let seconds = $state(0);
   let tips = $state.raw<Suggestion[]>([]);
   let past = $state.raw<Weigh['points']>([]);
@@ -26,6 +44,7 @@
   $effect(() => {
     if (!app.scanning) return;
     picking = false;
+    scope = null;
     focus = null;
     quote = '';
     seconds = 0;
@@ -39,6 +58,7 @@
       if (d && app.boot) app.boot.disks = d;
     });
     if (!app.overview) return;
+    attempt(api.places()).then((p) => { spots = (p ?? []).sort((a, b) => a.root.localeCompare(b.root)); });
     attempt(api.suggestions()).then((s) => { tips = s ?? []; });
     attempt(api.history()).then((h) => { past = h?.points ?? []; });
   });
@@ -81,19 +101,22 @@
     <div class="body" in:rise>
       {#if stage === 'recall'}
         <span></span>
+      {:else if stage === 'scope'}
+        {#if scope}<Scope {...scope} onclose={() => (scope = null)} />{/if}
       {:else if stage === 'pick'}
         <h1>{tj('who', 'who_plain')}</h1>
         {#if mainDisk()}<p class="lead muted">{t('full_free', { p: percent(fullness()), a: bytes(mainDisk()!.free) })}</p>{/if}
-        <button class="btn main big" onclick={() => scan({ type: 'home' })}>{t('scan_mine')}</button>
+        <button class="btn main big" onclick={() => start({ type: 'home' })}>{t('scan_mine')}</button>
         <ul class="group choices" {@attach ledge}>
           {#each app.boot!.disks as d (d.mount)}
             <li>
-              <button onclick={() => scan({ type: 'disk', mount: d.mount })}>
+              <button onclick={() => start({ type: 'disk', mount: d.mount })}>
                 <FileIcon kind="disk" />
-                <span class="grow">{t('scan_all', { a: d.name || d.mount })}</span><span class="muted num">{bytes(d.used)}</span>
+                <span class="grow">{t('scan_all', { a: diskName(d) })}</span><span class="muted num">{t('disk_use', { a: bytes(d.used), b: bytes(d.total) })}</span>
               </button>
             </li>
           {/each}
+          {#if onMac()}<li><button onclick={choose}><FileIcon kind="folder" /><span class="grow">{t('scan_some')}</span></button></li>{/if}
           <li><button onclick={() => scan({ type: 'pick' })}><FileIcon kind="folder" /><span class="grow">{t('scan_pick')}</span></button></li>
         </ul>
         {#if picking}<button class="btn quiet" onclick={() => (picking = false)}>{t('cancel')}</button>{/if}
@@ -103,6 +126,13 @@
         <p class="path cut current">{shortPath(app.tick?.current ?? '')}</p>
         <button class="btn" onclick={() => api.cancel()}>{t('stop')}</button>
       {:else if o}
+        {#if spots.length > 1}
+          <div class="spots" role="group" aria-label={t('spots')} transition:expand>
+            {#each spots as s (s.id)}
+              <button class={{ on: s.id === o.scan }} aria-pressed={s.id === o.scan} disabled={!s.online} title={s.online ? s.root : t('place_off')} onclick={() => { if (s.id !== o.scan) openPlace(s.id); }}>{spotName(s.root)} <span class="num">{bytes(s.size)}</span></button>
+            {/each}
+          </div>
+        {/if}
         <p class="big-number num">{big[0]}<small>{big[1]}</small></p>
         <p class="lead muted">{kind ? kindName(kind.kind) : t('eaten', { a: bytes(o.disk?.free ?? 0), p: placeName(o.root) })}</p>
         {#if old}<p class="when muted">{t('scanned_at', { d: dateTime(o.scan) })} <button class="link" onclick={() => scan({ type: 'again' })}>{t('refresh')}</button></p>{/if}
@@ -152,7 +182,7 @@
   .again { position: absolute; top: 30px; right: 32px; }
   /* The mascot stays mounted across stages. Only its size changes. */
   .belly { width: 250px; flex: none; margin-top: 40px; transition: width 0.5s cubic-bezier(0.25, 0.8, 0.3, 1), margin 0.5s cubic-bezier(0.25, 0.8, 0.3, 1); }
-  .belly.result { width: 176px; margin-top: 0; }
+  .belly.result, .belly.scope { width: 176px; margin-top: 0; }
   .body { width: min(600px, 100%); display: flex; flex-direction: column; align-items: center; margin-top: 22px; }
   h1 { font-size: var(--question); font-weight: 400; letter-spacing: -0.025em; text-align: center; }
   .lead { font-size: var(--lead); text-align: center; }
@@ -161,6 +191,12 @@
   .choices button { width: 100%; display: flex; align-items: center; gap: 12px; border: 0; background: none; text-align: left; padding: 9px 16px 9px 12px; transition: background 0.15s; }
   .choices button:hover { background: var(--hover); }
   .choices li:not(:last-child) button { box-shadow: inset 0 -1px 0 var(--line); }
+  .spots { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 12px; }
+  .spots button { border: 0; border-radius: 99px; padding: 5px 14px; background: none; color: var(--muted); font-size: var(--note); transition: background 0.18s, color 0.18s; }
+  .spots button:hover:enabled { color: var(--text); }
+  .spots button.on { background: var(--fill); color: var(--text); }
+  .spots button:disabled { opacity: 0.4; }
+  .spots .num { color: var(--muted); }
   .big-number { font: 300 var(--hero)/1.05 var(--display); letter-spacing: -0.04em; }
   .big-number small { font-size: 0.4em; font-weight: 400; letter-spacing: -0.01em; margin-left: 5px; color: var(--muted); }
   .current { max-width: 100%; height: 20px; margin: 14px 0 18px; }

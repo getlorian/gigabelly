@@ -15,7 +15,7 @@ GigaBelly moves people's files. These are not up for discussion:
 2. The interface never sends a path to be removed, only numbers from a scan and the token of a confirmed plan.
 3. Every path passes `guard.rs` when the plan is made and again right before it is moved.
 4. A cleanup rule needs evidence besides a folder name: `target` counts only next to a `Cargo.toml`.
-5. No network access and no telemetry.
+5. No telemetry. The only network access is the update check in `src-tauri/src/update.rs`, which reads a version number and downloads nothing.
 
 A change to `guard.rs`, `rules.rs`, `diet.rs`, `undo.rs` or `apps.rs` needs a test.
 

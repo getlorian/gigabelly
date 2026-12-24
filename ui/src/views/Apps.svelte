@@ -17,7 +17,7 @@
   import { bytes, count, date } from '../lib/format';
   import { t } from '../lib/i18n';
   import { dim, numberMs, pop, rise } from '../lib/motion';
-  import { app, attempt, jokes } from '../lib/state.svelte';
+  import { app, attempt, jokes, onWindows } from '../lib/state.svelte';
 
   let list = $state.raw<Apps | null>(null);
   let seen = $state.raw<Glance[]>([]);
@@ -26,8 +26,12 @@
   let text = $state('');
 
   let request = 0;
+  let again = $state(0);
+  /** An uninstaller may have finished while another window was in front. */
+  const returned = () => { if (onWindows() && list && !app.leaving && !app.plan) again++; };
   $effect(() => {
     void app.rev;
+    void again;
     // After an undo, restored items are missing from the cached list.
     const fresh = !!untrack(() => app.restored) || Date.now() - measured > 600_000;
     const mine = ++request;
@@ -42,10 +46,12 @@
   });
 
   const sum = (p: Part[]) => p.reduce((s, x) => s + x.size, 0);
+  /** Path of an app, or the id of a Windows program, which may have no known folder. */
+  const placeOf = (a: AppInfo) => (a.parts[0]!.what === 'program' ? a.id : a.parts[0]!.path);
   interface Card { path: string; name: string; size: number; info: AppInfo | null }
   const cards = $derived.by<Card[]>(() => {
     const all = list
-      ? list.apps.map((a) => ({ path: a.parts[0]!.path, name: a.name, size: sum(a.parts), info: a }))
+      ? list.apps.map((a) => ({ path: placeOf(a), name: a.name, size: sum(a.parts), info: a }))
       : seen.map((g) => ({ ...g, size: 0, info: null }));
     // Unknown last-use times are not the same as never used. They sort last.
     return all.sort((a, b) => (list && sort === 'size' && b.size - a.size)
@@ -155,18 +161,27 @@
     } else if (app.restored) snack = null;
   });
 
+  // A Windows program is gone before the sheet closes, so its snack waits for that.
+  $effect(() => {
+    const { eaten } = app;
+    if (!eaten || app.leaving || app.plan || app.outcome || app.restored) return;
+    app.eaten = null;
+    if (jokes()) snack = { ...eaten, ...from };
+  });
+
   function show(name: string, parts: Part[], a?: AppInfo, card?: Element) {
     const b = card?.getBoundingClientRect();
     from = b ? { x: b.left + b.width / 2, y: b.top + 56 } : { x: innerWidth / 2, y: innerHeight / 2 };
     app.leaving = {
-      name, parts, path: a && parts[0]!.path, locked: a?.locked ?? null,
-      note: !a ? t('a_orphans') : a.used ? t('a_used', { d: date(a.used) }) : t('a_unknown'),
+      name, parts, path: a && placeOf(a), locked: a?.locked ?? null, left: !a && onWindows(),
+      note: !a ? t('a_orphans') : onWindows() ? [a.maker, a.version && t('u_version', { v: a.version })].filter(Boolean).join(', ') : a.used ? t('a_used', { d: date(a.used) }) : t('a_unknown'),
       // Leftovers of removed apps are not preselected; the user decides.
-      picked: new SvelteSet(a && !a.locked ? parts.filter((p) => !p.risky).map((p) => p.key) : []),
+      picked: new SvelteSet(a && !a.locked ? parts.filter((p) => !p.risky && p.what !== 'program').map((p) => p.key) : []),
     };
   }
 </script>
 
+<svelte:window onfocus={returned} />
 <Page view="apps">
   {#snippet tools()}
     {#if cards.length}
@@ -174,7 +189,7 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.5 14 14" /></svg>
         <input type="search" bind:value={text} placeholder={t('a_find')} aria-label={t('a_find')} />
       </label>
-      <Segmented bind:value={sort} label={t('sort')} options={[['size', t('weight_size')], ['used', t('a_sort_used')], ['name', t('name')]]} />
+      <Segmented bind:value={sort} label={t('sort')} options={[['size', t('weight_size')], ...(onWindows() ? [] : [['used', t('a_sort_used')] as ['used', string]]), ['name', t('name')]]} />
     {/if}
   {/snippet}
   <div class="scroll">
@@ -200,8 +215,8 @@
               <AppIcon path={c.path} name={c.name} />
               <span class="cut name">{c.name}</span>
               {#if c.info}
-                <span class="num size" in:dim>{bytes(c.size)}</span>
-                <span class="cut age" in:dim>{since(c.info.used)}</span>
+                {#if c.size || !onWindows()}<span class="num size" in:dim>{bytes(c.size)}</span>{/if}
+                <span class="cut age" in:dim>{!onWindows() ? since(c.info.used) : c.size ? c.info.maker : t('a_nosize')}</span>
               {/if}
             </button>
             {/if}
@@ -213,7 +228,7 @@
     {#if orphans.length}
       <div in:rise>
         <h2>{t('a_orphans')}</h2>
-        <p class="muted why">{t('a_orphans_sub')}</p>
+        <p class="muted why">{t(onWindows() ? 'a_orphans_sub_win' : 'a_orphans_sub')}</p>
         <ul class="grid">
           {#each orphans as o (o.parts[0]!.path)}
             <li>
@@ -226,6 +241,9 @@
           {/each}
         </ul>
       </div>
+    {/if}
+    {#if onWindows() && list}
+      <p class="muted store" in:rise>{t('a_store')} <button class="btn" onclick={() => attempt(api.openAppSettings())}>{t('u_settings')}</button></p>
     {/if}
   </div>
 </Page>
@@ -256,5 +274,7 @@
   .size { font: 400 var(--lead) / 1.35 var(--display); }
   .age { font-size: var(--small); color: var(--muted); }
   h2 { margin-top: 36px; }
+  .store { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-top: 30px; font-size: var(--note); }
+  .store .btn { font-size: inherit; padding: 5px 13px; }
   .why { max-width: 70ch; margin: 4px 0 12px; }
 </style>

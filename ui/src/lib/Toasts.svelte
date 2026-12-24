@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ACHIEVEMENTS } from './achievements';
+  import { api } from './api';
   import { t } from './i18n';
   import { follow, toast } from './motion';
   import { app, attempt, dismiss, go, lang, unkeep } from './state.svelte';
@@ -12,7 +13,7 @@
     if (!now || held) return;
     const { key } = now;
     // Errors take longer to read than achievements.
-    const timer = setTimeout(() => dismiss(key), now.error ? 11000 : app.toasts.length > 1 ? 2500 : 4500);
+    const timer = setTimeout(() => dismiss(key), now.error || now.update ? 11000 : app.toasts.length > 1 ? 2500 : 4500);
     return () => clearTimeout(timer);
   });
   /** Registers the card covering the mascot's corner until it starts to leave. */
@@ -24,7 +25,7 @@
     if (app.perch === card) app.perch = null;
   }
   /** The system settings pages exist only on macOS. */
-  const canFix = (f?: Fix) => !!f && (app.boot?.os === 'macos' || f === 'rescan' || f === 'trash' || f === 'keep');
+  const canFix = (f?: Fix) => !!f && (app.boot?.os === 'macos' || f === 'rescan' || f === 'trash' || f === 'keep' || f === 'apps');
   function mend(f: Fix, key: number) {
     dismiss(key);
     held = false;
@@ -46,6 +47,13 @@
         <svg in:follow|global={0} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" style="fill:var(--pickle)" /><path d="M7 12.5l3.5 3.5L17 9" /></svg>
         <span class="said" in:follow|global={1}>{t(k.skip ? 'kept_skip' : 'kept', { n: k.path.split(/[\\/]/).pop()! })}</span>
         <button class="btn" onclick={() => { held = false; dismiss(x.key); unkeep(k.path); }}>{t('undo_keep')}</button>
+      </div>
+    {:else if x.update}
+      <div class="toast" role="group" {@attach perch} transition:toast|global onoutrostart={(o) => leave(o.currentTarget)} onmouseenter={() => (held = true)} onmouseleave={() => (held = false)}>
+        <svg in:follow|global={0} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" style="fill:var(--pickle)" /><path d="M12 7v9M8 12.5l4 4 4-4" /></svg>
+        <span class="said" in:follow|global={1}>{t('up_new', { v: x.update })}</span>
+        <button class="btn main" onclick={() => { held = false; dismiss(x.key); attempt(api.openReleases()); }}>{t('up_get')}</button>
+        <button class="btn" onclick={() => { held = false; dismiss(x.key); }}>{t('up_later')}</button>
       </div>
     {:else}
       {const e = $derived(explain(x.error))}

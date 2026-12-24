@@ -5,7 +5,9 @@ mod commands;
 mod icon;
 #[cfg(target_os = "macos")]
 mod preview;
+mod places;
 mod store;
+mod update;
 mod watch;
 
 use std::sync::Arc;
@@ -87,11 +89,21 @@ fn main() {
             commands::save_report,
             commands::open_privacy_settings,
             commands::recall,
+            commands::places,
+            commands::open_place,
+            commands::access,
+            commands::set_pieces,
+            commands::check_update,
+            commands::open_releases,
             commands::find_looks,
             commands::undo_list,
             commands::undo_batch,
             commands::list_apps,
             commands::plan_apps,
+            commands::uninstall_app,
+            commands::uninstall_state,
+            commands::uninstall_rest,
+            commands::open_app_settings,
             commands::reveal_part,
             commands::keep,
             commands::unkeep,

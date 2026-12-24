@@ -42,6 +42,8 @@ pub fn move_to_trash(path: &Path) -> io::Result<Option<PathBuf>> {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     from.extend([0, 0]);
+    let stamp = crate::guard::Stamp::of(path).ok();
+    let start = std::time::SystemTime::now();
     // SAFETY: zeroed is a valid initial state for this C struct.
     let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
     op.wFunc = FO_DELETE;
@@ -62,7 +64,9 @@ pub fn move_to_trash(path: &Path) -> io::Result<Option<PathBuf>> {
     if op.fAnyOperationsAborted != 0 {
         return Err(io::ErrorKind::Interrupted.into());
     }
-    Ok(None)
+    // The API does not report the new location. Without a match the item cannot be
+    // undone, but it was removed, so this is not an error.
+    Ok(stamp.and_then(|s| crate::recycle::find(path, &s, start)))
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -75,8 +79,17 @@ pub fn move_to_trash(_: &Path) -> io::Result<Option<PathBuf>> {
 pub fn trash_size() -> Option<u64> {
     let dir = crate::guard::home()?.join(".Trash");
     std::fs::read_dir(&dir).ok()?;
-    let opts = crate::ScanOptions::new(dir, crate::Appetite::Nibble);
-    crate::scan(&opts, &Default::default()).ok().map(|t| t.node(0).size)
+    let size = |dir: PathBuf| crate::scan(&crate::ScanOptions::new(dir, crate::Appetite::Nibble), &Default::default()).ok().map(|t| t.node(0).size);
+    let mut total = size(dir)?;
+    // Other disks have their own trash folder per user. Reading the one above needs Full
+    // Disk Access, so these cannot cause a permission prompt.
+    #[cfg(target_os = "macos")]
+    for d in crate::disks::list().iter().filter(|d| d.mount != "/") {
+        // SAFETY: getuid has no preconditions and cannot fail.
+        let own = Path::new(&d.mount).join(".Trashes").join(unsafe { libc::getuid() }.to_string());
+        total += size(own).unwrap_or(0);
+    }
+    Some(total)
 }
 
 #[cfg(windows)]

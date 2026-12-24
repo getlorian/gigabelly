@@ -9,7 +9,7 @@
 
 Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaBelly, Mac'inde ya da PC'nde yeri neyin kapladığını gösterir ve geri almana yardım eder.
 
-**Ücretsiz** · **Hesap yok** · **İnternete çıkmaz** · **Türkçe ve İngilizce**
+**Ücretsiz** · **Hesap yok** · **Takip yok** · **Türkçe ve İngilizce**
 
 [English](README.md)
 
@@ -28,7 +28,7 @@ Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaB
   <tr>
     <td valign="top"><b>1. Bul</b><br>Diskini tara. Büyükleri, eskileri ve iki kez duranları gör.</td>
     <td valign="top"><b>2. Sen seç</b><br>Neyin gideceğine sen karar ver. Onaylamadan hiçbir şey yerinden oynamaz.</td>
-    <td valign="top"><b>3. Vaz mı geçtin?</b><br>Her şey çöpte bekler. Mac'te GigaBelly yerine geri koyabilir.</td>
+    <td valign="top"><b>3. Vaz mı geçtin?</b><br>Her şey çöpte bekler. GigaBelly yerine geri koyabilir.</td>
   </tr>
 </table>
 
@@ -41,7 +41,7 @@ Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaB
 | **Belly Diet** | Atabileceğin önbellekler, günlükler ve eski kurulum dosyaları |
 | **Clone Army** | Birebir aynı dosyalar ve birbirine benzeyen fotoğraflar |
 | **Fossil Museum** | Yıllardır değiştirmediğin büyük dosyalar |
-| **App Buffet** | Uygulamayı, geride bıraktıklarıyla birlikte kaldırır (Mac) |
+| **App Buffet** | Uygulamayı, geride bıraktıklarıyla birlikte kaldırır |
 | **Dev Calories** | Yazılımcılar için: `node_modules`, derleme çıktıları, paket önbellekleri |
 | **Weight History** | Geçen seferden beri ne büyümüş |
 
@@ -55,7 +55,7 @@ Her şeyi yer ama terbiyelidir.
 - **Sistem dosyalarına dokunmaz.** Anahtarlarına ve "Dokunulmayacaklar" listene de.
 - **Kopyaları temizlerken bir tanesi hep kalır.**
 - **Bulut için uyarır.** iCloud, Dropbox, OneDrive ya da Google Drive'dan silinen şey diğer cihazlarından da gider. Bunu onaylamadan önce söyler.
-- **Diskinde ne olduğu aranızda kalır.** İnternet bağlantısı yok, takip yok.
+- **Diskinde ne olduğu aranızda kalır.** Takip yok. Uygulama internete tek bir şey için çıkar: günde bir kez GitHub’a yeni sürüm var mı diye sorar. İstersen kapatırsın.
 
 ## GigaBelly'yi edin
 

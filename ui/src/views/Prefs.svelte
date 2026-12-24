@@ -6,11 +6,20 @@
   import { expand } from '../lib/motion';
   import { shortPath } from '../lib/format';
   import { api } from '../lib/api';
-  import { acceptKeep, app, complain, onMac, savePrefs, unkeep } from '../lib/state.svelte';
+  import { acceptKeep, app, attempt, complain, onMac, savePrefs, unkeep } from '../lib/state.svelte';
   import { MASCOTS } from '../mascot';
 
   const s = $derived(app.boot!.saved.settings);
   let jokes = $derived(s.jokes ? 'on' : 'off');
+  let asking = $state(false);
+  let latest = $state(false);
+  async function look() {
+    asking = true;
+    const found = await attempt(api.checkUpdate());
+    asking = false;
+    latest = found === null;
+    if (found) app.boot!.update = found;
+  }
   // Shows the actual state, not the requested one.
   let watch = $derived(s.watch ? 'on' : 'off');
   async function setWatch() {
@@ -55,6 +64,8 @@
         {#snippet alertCtl()}<Segmented bind:value={s.alert} label={t('p_alert')} options={[[0, t('never')], ...[80, 90, 95].map((n): [number, string] => [n, t('w_percent', { p: n })])]} onchange={savePrefs} />{/snippet}
       </div>
     {/if}
+    {@render line(t('p_updates'), t('p_updates_sub'), updatesCtl)}
+    {#snippet updatesCtl()}<Segmented bind:value={() => (s.updates ? 'on' : 'off'), (v) => (s.updates = v === 'on')} label={t('p_updates')} options={[['on', t('on')], ['off', t('off')]]} onchange={savePrefs} />{/snippet}
     <div class="keeps">
       <b>{t('p_keep')}</b>
       <p class="muted">{t('p_keep_sub')}</p>
@@ -73,7 +84,11 @@
     </div>
     <p class="muted foot">{t('privacy')}</p>
     <p>{t('tagline')}</p>
-    <p class="muted num">GigaBelly {app.boot!.version}</p>
+    <p class="muted num version">GigaBelly {app.boot!.version}
+      {#if app.boot!.update}<button class="btn main" onclick={() => attempt(api.openReleases())}>{t('up_new', { v: app.boot!.update })}</button>
+      {:else if latest}<span>{t('up_none')}</span>
+      {:else}<button class="btn" disabled={asking} onclick={look}>{t('up_check')}</button>{/if}
+    </p>
   </div>
 </Page>
 
@@ -85,5 +100,6 @@
   .keeps b { font-weight: 500; }
   .keep { display: flex; align-items: center; gap: 12px; padding-top: 6px; }
   .lost { display: grid; gap: 10px; justify-items: start; margin-top: 12px; padding: 14px 16px; border-radius: 14px; background: var(--fill); }
+  .version { display: flex; align-items: center; gap: 14px; min-height: 40px; }
   .foot { margin: 22px 0 6px; max-width: 60ch; }
 </style>

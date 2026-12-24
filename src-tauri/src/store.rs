@@ -37,6 +37,8 @@ pub struct Settings {
     pub every: Every,
     /// Notify when the disk is this full, in percent. 0 disables.
     pub alert: u8,
+    /// Ask GitHub once a day whether there is a newer version.
+    pub updates: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -50,6 +52,7 @@ impl Default for Settings {
             watch: false,
             every: Every::Week,
             alert: 90,
+            updates: true,
         }
     }
 }
@@ -76,6 +79,13 @@ pub struct Saved {
     /// The "hands off" list could not be read. Nothing is removed until the user has
     /// acknowledged this.
     pub keep_lost: bool,
+    /// The user has decided how much of the disk may be read (macOS).
+    pub asked: bool,
+    /// Pieces of the home folder to scan, see `commands::PIECES`. `None` means all.
+    pub only: Option<Vec<String>>,
+    /// Time of the last update check, and the last version the user was notified of.
+    pub checked: u64,
+    pub announced: String,
 }
 
 pub struct Store {
@@ -112,6 +122,10 @@ fn salvage(json: &[u8]) -> Option<Saved> {
         last_open: part(&v, "last_open").unwrap_or_default(),
         alerted: part(&v, "alerted").unwrap_or_default(),
         keep_lost: part(&v, "keep_lost").unwrap_or_default(),
+        asked: part(&v, "asked").unwrap_or_default(),
+        only: part(&v, "only").unwrap_or_default(),
+        checked: part(&v, "checked").unwrap_or_default(),
+        announced: part(&v, "announced").unwrap_or_default(),
     })
 }
 

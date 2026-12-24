@@ -7,7 +7,11 @@ import { ACHIEVEMENTS, type AchievementId } from './achievements';
 export type View =
   | 'check' | 'map' | 'boys' | 'clones' | 'diet' | 'dev' | 'apps' | 'fossils' | 'weight' | 'toilet' | 'report' | 'awards' | 'prefs';
 
-export interface Leaving { name: string; path?: string; note: string; locked: Refusal | null; parts: Part[]; picked: SvelteSet<number> }
+export interface Leaving {
+  name: string; path?: string; note: string; locked: Refusal | null; parts: Part[]; picked: SvelteSet<number>;
+  /** The parts were left behind by a Windows program that is already gone. */
+  left?: boolean;
+}
 /** Something thrown to Belly. `x` and `y` are the center of its origin. */
 export interface Bait { path: string; name: string; x: number; y: number }
 export const app = $state({
@@ -34,6 +38,8 @@ export const app = $state({
   /** Point the mascot looks at. */
   gaze: null as { x: number; y: number; close: boolean } | null,
   snack: null as Bait | null,
+  /** A Windows program that has just been removed by its uninstaller. */
+  eaten: null as { path: string; name: string } | null,
   /** A very big file has just been picked. */
   heavy: false,
   /** The mascot's twin may appear. */
@@ -64,7 +70,7 @@ export const app = $state({
   find: 0,
   /** A folder is being dragged over the window. */
   hover: false,
-  toasts: [] as { key: number; id?: AchievementId; error?: string; kept?: Keep }[],
+  toasts: [] as { key: number; id?: AchievementId; error?: string; kept?: Keep; update?: string }[],
   systemDark: matchMedia('(prefers-color-scheme: dark)').matches,
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => (app.systemDark = e.matches));
@@ -111,7 +117,7 @@ export function openInMap(id: number) {
 }
 
 let toastKey = 0;
-function toast(t: { id?: AchievementId; error?: string; kept?: Keep }) {
+function toast(t: { id?: AchievementId; error?: string; kept?: Keep; update?: string }) {
   // Several parts of a page may hit the same error. It is shown once.
   if (t.error && app.toasts.some((x) => x.error === t.error)) return;
   const key = ++toastKey;
@@ -119,6 +125,12 @@ function toast(t: { id?: AchievementId; error?: string; kept?: Keep }) {
 }
 export function dismiss(key: number) {
   app.toasts = app.toasts.filter((t) => t.key !== key);
+}
+/** Announces a newer version. The notice is shown once per start, the button in the menu stays. */
+function announce(version: string) {
+  if (app.boot!.update === version && app.toasts.some((x) => x.update)) return;
+  app.boot!.update = version;
+  toast({ update: version });
 }
 export function complain(e: unknown) {
   console.warn(e);
@@ -168,6 +180,7 @@ export async function boot() {
     });
     // A scan ran while the window was closed. The old ids are invalid.
     listen('rescanned', () => attempt(reload()));
+    listen<string>('update', (e) => announce(e.payload));
     app.recalling = true;
     try {
       // A scan started in the meantime takes precedence.
@@ -178,6 +191,7 @@ export async function boot() {
       app.recalling = false;
     }
   }
+  if (app.boot.update) announce(app.boot.update);
   if (import.meta.env.DEV && !inApp) {
     const { scenario } = await import('./mock');
     if (scenario.scanned) app.overview = await api.overview();
@@ -188,6 +202,7 @@ export async function boot() {
 /** True while something is open or running that a new scan would invalidate. */
 export const busy = () => app.scanning || app.planning || !!app.review || !!app.plan || !!app.outcome || !!app.restored;
 export const onMac = () => app.boot?.os === 'macos';
+export const onWindows = () => app.boot?.os === 'windows';
 
 async function reload() {
   selection.clear();
@@ -197,6 +212,18 @@ async function reload() {
   app.mapRoot = 0;
   app.overview = o;
   app.rev++;
+}
+
+/** Shows another saved scan. */
+export async function openPlace(id: number) {
+  if (busy()) return;
+  try {
+    await api.openPlace(id);
+    await reload();
+  } catch (e) {
+    complain(e);
+    app.rev++;
+  }
 }
 
 export async function savePrefs() {
@@ -245,7 +272,7 @@ export function openPlan(ids: number[]) {
 export const planApps = (keys: number[]) => (keys.length ? plan(() => api.planApps(keys)) : undefined);
 
 /** Reloads after files have moved. */
-async function moved() {
+export async function moved() {
   app.mapRoot = 0;
   if (app.overview) app.overview = (await attempt(api.overview())) ?? app.overview;
   app.rev++;

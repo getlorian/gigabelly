@@ -2,7 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 
 export type Kind = 'other' | 'media' | 'code' | 'archive' | 'doc' | 'app' | 'image' | 'folder';
 export type Refusal =
-  | 'system' | 'essential' | 'secrets' | 'inside_package' | 'changed' | 'gone' | 'last_copy' | 'not_ours' | 'kept' | 'running' | 'admin';
+  | 'system' | 'essential' | 'secrets' | 'inside_package' | 'changed' | 'gone' | 'last_copy' | 'not_ours' | 'kept' | 'running' | 'admin' | 'no_remove';
 
 export interface Disk { name: string; mount: string; fs: string; total: number; free: number; used: number; removable: boolean }
 export interface Settings {
@@ -15,6 +15,7 @@ export interface Settings {
   watch: boolean;
   every: 'week' | 'day' | 'never';
   alert: number;
+  updates: boolean;
 }
 export interface Keep { path: string; skip: boolean }
 export interface Boot {
@@ -22,7 +23,13 @@ export interface Boot {
   disks: Disk[]; os: string; version: string; now: number;
   /** The settings file was damaged and has been recovered. */
   rescued: boolean;
+  /** Newer version, if one has been found. */
+  update: string | null;
 }
+/** A saved scan. `id` is its scan number. */
+export interface Place { id: number; root: string; size: number; online: boolean }
+/** Pieces of the home folder: folder names, `*` for all others. */
+export interface Access { full: boolean; asked: boolean; pieces: string[]; only: string[] | null }
 export interface Item {
   id: number; name: string; place: string; size: number; files: number; mtime: number;
   kind: Kind; dir: boolean; locked: Refusal | null;
@@ -47,10 +54,13 @@ export interface Undoable { ts: number; count: number; bytes: number }
 export interface Restored { count: number; bytes: number; failed: { path: string; error: string }[] }
 export type Groups = 'none' | 'clones' | 'looks';
 export interface Query { text: string; kind: Kind | null; min_mb: number; days: number }
-export type What = 'app' | 'cache' | 'logs' | 'state' | 'data' | 'agent';
+export type What = 'app' | 'program' | 'cache' | 'logs' | 'state' | 'data' | 'agent';
 export interface Part { key: number; path: string; what: What; size: number; files: number; risky: boolean }
+/** For a Windows program, `path` is its id. */
 export interface Glance { path: string; name: string }
-export interface AppInfo { id: string; name: string; used: number | null; locked: Refusal | null; parts: Part[] }
+export interface AppInfo { id: string; name: string; used: number | null; locked: Refusal | null; maker: string | null; version: string | null; parts: Part[] }
+/** State of a started Windows uninstaller. `open` is false too if it continues in another process. */
+export interface Removal { gone: boolean; open: boolean }
 export interface Apps { apps: AppInfo[]; orphans: { id: string; parts: Part[] }[] }
 export interface Weigh {
   points: { ts: number; size: number; files: number }[];
@@ -103,6 +113,10 @@ export const api = {
   appIcon: (path: string) => call<ArrayBuffer>('app_icon', { path }),
   listApps: (fresh: boolean, onTick: (t: HuntTick) => void) => call<Apps>('list_apps', { fresh }, onTick),
   planApps: (keys: number[]) => call<Plan>('plan_apps', { keys }),
+  uninstallApp: (key: number) => call<boolean>('uninstall_app', { key }),
+  uninstallState: () => call<Removal>('uninstall_state'),
+  uninstallRest: () => call<Part[]>('uninstall_rest'),
+  openAppSettings: () => call<void>('open_app_settings'),
   revealPart: (key: number) => call<void>('reveal_part', { key }),
   keep: (id: number, skip: boolean, scan: number) => call<Keep[]>('keep', { id, skip, scan }),
   unkeep: (path: string) => call<Keep[]>('unkeep', { path }),
@@ -117,5 +131,11 @@ export const api = {
   toiletFlush: () => call<void>('toilet_flush'),
   history: () => call<Weigh>('weight_history'),
   saveReport: (format: 'html' | 'csv' | 'json', priv: boolean) => call<boolean>('save_report', { format, private: priv }),
+  places: () => call<Place[]>('places'),
+  openPlace: (id: number) => call<void>('open_place', { id }),
+  access: () => call<Access>('access'),
+  setPieces: (only: string[] | null) => call<void>('set_pieces', { only }),
+  checkUpdate: () => call<string | null>('check_update'),
+  openReleases: () => call<void>('open_releases'),
   openPrivacySettings: (page: 'disk' | 'finder') => call<void>('open_privacy_settings', { page }),
 };

@@ -148,7 +148,7 @@ fn visit<'s>(s: &rayon::Scope<'s>, ctx: &'s Ctx<'s>, id: NodeId, path: PathBuf) 
 
 /// Returns `C:\x` instead of `\\?\C:\x`, which Explorer handles poorly and is
 /// harder to read.
-fn strip_verbatim(p: PathBuf) -> PathBuf {
+pub(crate) fn strip_verbatim(p: PathBuf) -> PathBuf {
     if cfg!(windows) {
         if let Some(s) = p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
             if !s.starts_with("UNC\\") {

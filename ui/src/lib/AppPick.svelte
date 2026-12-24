@@ -3,19 +3,20 @@
   import AppIcon from './AppIcon.svelte';
   import CountUp from './CountUp.svelte';
   import { api, type Part, type What } from './api';
-  import { bytes } from './format';
+  import { bytes, shortPath } from './format';
   import { refusal, t, type Key } from './i18n';
   import { follow } from './motion';
   import { app, attempt, planApps, type Leaving } from './state.svelte';
 
-  let { it }: { it: Leaving } = $props();
-  const WHAT: Record<What, Key> = { app: 'a_app', data: 'a_dataset', cache: 'a_cache', logs: 'a_logs', state: 'a_state', agent: 'a_agent' };
+  let { it, onclose }: { it: Leaving; onclose: () => void } = $props();
+  const WHAT: Record<What, Key> = { app: 'a_app', program: 'a_app', data: 'a_dataset', cache: 'a_cache', logs: 'a_logs', state: 'a_state', agent: 'a_agent' };
   const sum = (p: Part[]) => p.reduce((s, x) => s + x.size, 0);
-  /** One line per part type. Guessed (risky) parts get their own line. */
+  /** One line per part type. Guessed (risky) parts get their own line, and every
+   * leftover of a Windows program does, because each is judged by its place. */
   const lines = $derived.by(() => {
     const by = new Map<string, Part[]>();
     for (const p of it.parts) {
-      const k = `${p.what} ${p.risky}`;
+      const k = it.left ? p.path : `${p.what} ${p.risky}`;
       by.set(k, [...(by.get(k) ?? []), p]);
     }
     return [...by].map(([key, parts]) => ({ key, parts, what: parts[0]!.what, size: sum(parts) }))
@@ -43,14 +44,15 @@
       <li in:follow|global={i * 0.5}>
         <label class={{ on }} title={l.parts.map((p) => p.path).join('\n')}>
           <input type="checkbox" checked={on} onchange={(e) => { for (const p of l.parts) if (e.currentTarget.checked) it.picked.add(p.key); else it.picked.delete(p.key); }} />
-          <span class="grow cut">{t(WHAT[l.what])}{#if it.path && l.parts[0]!.risky}<small>{t(l.what === 'data' ? 'a_docs' : 'a_guess')}</small>{/if}</span>
+          <span class="grow cut">{it.left ? shortPath(l.parts[0]!.path) : t(WHAT[l.what])}{#if !it.left && it.path && l.parts[0]!.risky}<small>{t(l.what === 'data' ? 'a_docs' : 'a_guess')}</small>{/if}</span>
           <span class="num">{bytes(l.size)}</span>
         </label>
       </li>
     {/each}
   </ul>
   <button class="btn main big num" disabled={!mine.length || app.planning} onclick={() => planApps(mine.map((p) => p.key))}><CountUp value={sum(mine)} text={(a) => t('a_remove', { a })} /></button>
-  <button class="btn quiet big" onclick={reveal}>{t('reveal')}</button>
+  {#if it.left}<button class="btn quiet big" onclick={onclose}>{t('u_leave_rest')}</button>
+  {:else}<button class="btn quiet big" onclick={reveal}>{t('reveal')}</button>{/if}
 {/if}
 
 <style>

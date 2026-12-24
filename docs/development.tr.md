@@ -66,17 +66,17 @@ Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bi
 3. Sistem klasörleri, anahtarlar (`.ssh` gibi), ana klasörler ve uygulama paketlerinin içi kapalıdır (`guard.rs`).
 4. Taşımadan hemen önce her öğe yeniden denetlenir. Taramadan sonra değişen dosyaya dokunulmaz. Tarama 10 dakikadan eskiyse klasörler yeniden ölçülür, değişen onayda belirtilir.
 5. Kopya temizliğinde en az bir kopya her zaman kalır. Benzer fotoğraflarda da öyle.
-6. İnternet bağlantısı ve telemetri yoktur.
+6. Telemetri yoktur. Tek ağ erişimi güncelleme denetimidir: uygulama en fazla günde bir kez GitHub’daki sürüm sayfasına son sürüm numarasını sorar. Bir şey indirmez, kurmaz ve kapatılabilir.
 7. "Dokunulmayacaklar" listesindeki yer, içindekiler ve onu çevreleyen klasörler silinemez.
 8. İçinden bir program çalışan klasör taşınmaz (Mac).
-9. Son on temizlik geri alınabilir (Mac). Geri alma, çöptekinin aynı dosya olduğunu doğrular ve hiçbir şeyin üstüne yazmaz.
-10. Uygulama kaldırılamazsa verilerine de dokunulmaz.
+9. Son on temizlik geri alınabilir. Geri alma, çöptekinin aynı dosya olduğunu doğrular ve hiçbir şeyin üstüne yazmaz.
+10. Uygulama kaldırılamazsa verilerine de dokunulmaz. Windows'ta programı yalnızca kendi kayıtlı kaldırıcısı kaldırır. Klasörü asla çöpe taşınmaz, `AppData` içinde bıraktıkları ancak kayıt defterindeki girdisi silindikten sonra ve işaretlenmemiş olarak sunulur (`programs.rs`).
 11. iCloud, Dropbox, OneDrive ve Google Drive içindeki öğeler onayda ayrıca belirtilir, çünkü diğer cihazlardan da silinirler.
 12. "Dokunulmayacaklar" listesi okunamazsa yedekten geri gelir. O da olmazsa kullanıcı listeyi gözden geçirene kadar hiçbir şey silinmez.
 
 ## Bu bilgisayarda saklananlar
 
-Mac'te `~/Library/Application Support/app.gigabelly.desktop` içinde: `state.json` (ayarlar) ve yedeği `state.backup.json`, `history.json` (tartı), `scan.bin` (son tarama, dosya adları dahil), `undo.json` (son on temizlik). Bozulan bir ayar dosyası `state.damaged.json` adıyla kenara konur. Klasör silinirse uygulama sıfırdan başlar.
+Mac'te `~/Library/Application Support/app.gigabelly.desktop` içinde: `state.json` (ayarlar) ve yedeği `state.backup.json`, `history.json` (tartı), `scans/` (en fazla beş yerin son taraması, dosya adları dahil) ve listesi `scans.json`, `undo.json` (son on temizlik). Bozulan bir ayar dosyası `state.damaged.json` adıyla kenara konur. Klasör silinirse uygulama sıfırdan başlar.
 
 ## IT için
 
@@ -90,9 +90,9 @@ belly disks --fail-above 90               # herhangi bir disk %90'ı geçtiyse �
 ## Bilinen sınırlar
 
 - Paketler imzasız. Dağıtım için Apple Developer ve Windows kod imzalama sertifikası gerekir.
-- Mac'te tam sonuç için Tam Disk Erişimi izni gerekir. Uygulama eksik okunan klasör sayısını gösterir.
-- Geri alma, önizleme ve uygulama kaldırma yalnızca Mac'te var. Windows'ta silinenler Geri Dönüşüm Kutusu'ndan elle alınır.
+- Mac'te tam sonuç için Tam Disk Erişimi izni gerekir. Uygulama eksik okunan klasör sayısını gösterir. İzin vermek istemeyen tek tek klasör seçebilir, diğerleri taramaya girmez.
+- Önizleme yalnızca Mac'te var.
+- Windows'ta Geri Dönüşüm Kutusu'na girmeden silinenler (kutu kapalıysa ya da öğe çok büyükse) geri alınamaz. Microsoft Store uygulamaları listelenmez, kalıntılar da yalnızca GigaBelly açıkken kaldırılan programlar için bulunur.
 - App Store'dan kurulan uygulamalar yönetici izni ister, onları Finder'dan silmek gerekir. Uygulamaların `Library/Preferences` içindeki küçük ayar dosyaları yerinde kalır.
-- Güncelleme denetimi yok: bunun için sürümlerin yayınlandığı bir adres gerekir.
 - Windows'ta sabit bağlantılar (çoğu `C:\Windows\WinSxS` içinde) birden fazla sayılır, toplam gerçekten büyük görünebilir.
 - APFS klonları taramada ayrı ayrı sayılır, kopya aramasında israf sayılmaz.

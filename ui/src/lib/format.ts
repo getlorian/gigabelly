@@ -24,8 +24,13 @@ export const dateTime = (ts: number) =>
   new Date(ts * 1000).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 /** Shortens a home directory path: `/Users/ada/dev` becomes `~/dev`. */
 export const shortPath = (p: string) => p.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Z]:\\Users\\[^\\]+)(?=[\\/]|$)/, '~');
+/** Name of a disk. Windows disks are also told apart by their letter. */
+export const diskName = (d: { name: string; mount: string }) => {
+  const letter = /^[A-Z]:/.exec(d.mount)?.[0];
+  return letter && d.name ? `${d.name} (${letter})` : d.name || letter || d.mount;
+};
 /** Display name of the scanned root: the disk name instead of "/". */
 export const placeName = (root: string) => {
   const d = mainDisk();
-  return d && root === d.mount && d.name ? d.name : shortPath(root);
+  return d && root === d.mount ? diskName(d) : shortPath(root);
 };
