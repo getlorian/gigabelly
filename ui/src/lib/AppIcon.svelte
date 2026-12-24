@@ -1,0 +1,42 @@
+<script lang="ts" module>
+  /** Icons stay for as long as the window lives; there are only a few dozen. */
+  const known = new Map<string, Promise<string>>();
+  function iconUrl(path: string) {
+    let p = known.get(path);
+    if (!p) {
+      p = api.appIcon(path).then((d) => URL.createObjectURL(new Blob([d], { type: 'image/png' })));
+      // Maybe it works the next time.
+      p.catch(() => known.delete(path));
+      known.set(path, p);
+    }
+    return p;
+  }
+</script>
+
+<script lang="ts">
+  /** An app the way the Dock shows it. Without a path: the hole a removed app left behind. */
+  import { api } from './api';
+  let { path, name = '' }: { path?: string; name?: string } = $props();
+  let url = $state('');
+  let ready = $state(false);
+  $effect(() => {
+    if (!path) return;
+    let left = false;
+    iconUrl(path).then((u) => { if (!left) url = u; }, () => {});
+    return () => void (left = true);
+  });
+</script>
+
+<span class={{ gone: !path, ready }} aria-hidden="true">
+  {#if url}<img src={url} alt="" draggable="false" onload={() => (ready = true)} />{:else}{name.slice(0, 1).toUpperCase()}{/if}
+</span>
+
+<style>
+  /* The icon brings its own margin, so the stand-in is drawn a little smaller. */
+  span { position: relative; display: grid; place-items: center; width: var(--icon, 80px); aspect-ratio: 1; flex: none; color: var(--muted); font: 300 calc(var(--icon, 80px) * 0.38) var(--display); }
+  span::before { content: ''; position: absolute; inset: 9%; border-radius: 23%; background: var(--fill); transition: opacity 0.25s; }
+  .gone::before { background: none; border: 1.5px dashed var(--muted); opacity: 0.55; }
+  .ready::before { opacity: 0; }
+  img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.25s; }
+  .ready img { opacity: 1; }
+</style>

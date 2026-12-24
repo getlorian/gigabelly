@@ -1,0 +1,251 @@
+//! Life outside the window: the menu bar, a look at the disk now and then, and
+//! a scan by itself while nobody is watching. All of it is off until asked for.
+
+use crate::commands::Belly;
+use crate::store::Every;
+use belly_core::{disks, now_secs, power, report::human};
+use serde::Deserialize;
+use std::sync::Arc;
+use std::time::Duration;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_notification::NotificationExt;
+
+const TRAY: &str = "belly";
+const ROUND: Duration = Duration::from_secs(600);
+/// A notice about growth below this would only be noise.
+const FEAST: u64 = 10_000_000_000;
+
+/// `{p}` is a number of percent and `{a}` an amount.
+#[derive(Clone, Deserialize)]
+pub struct Texts {
+    open: String,
+    quit: String,
+    free: String,
+    percent: String,
+    full_title: String,
+    full_body: String,
+    grew_title: String,
+    grew_body: String,
+}
+impl Default for Texts {
+    fn default() -> Self {
+        let s = String::from;
+        Texts {
+            open: s("Open GigaBelly"),
+            quit: s("Quit"),
+            free: s("{a} free"),
+            percent: s("{p}%"),
+            full_title: s("Your disk is {p}% full"),
+            full_body: s("{a} is still free."),
+            grew_title: s("Belly has grown"),
+            grew_body: s("{a} more than at the previous scan."),
+        }
+    }
+}
+
+pub fn show(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+/// Out of sight, also out of the Dock. Still in the menu bar.
+pub fn hide(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.hide();
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+}
+
+/// Make the menu bar match the settings and the language.
+pub fn refresh(app: &AppHandle) -> tauri::Result<()> {
+    let b = app.state::<Arc<Belly>>();
+    let on = b.store.lock().unwrap().data.settings.watch;
+    let t = b.texts.lock().unwrap().clone();
+    if !on {
+        app.remove_tray_by_id(TRAY);
+        return Ok(());
+    }
+    let menu = Menu::with_items(app, &[
+        &MenuItem::with_id(app, "open", &t.open, true, None::<&str>)?,
+        &MenuItem::with_id(app, "quit", &t.quit, true, None::<&str>)?,
+    ])?;
+    match app.tray_by_id(TRAY) {
+        Some(tray) => tray.set_menu(Some(menu))?,
+        None => {
+            TrayIconBuilder::with_id(TRAY)
+                .icon(tauri::include_image!("icons/tray.png"))
+                .menu(&menu)
+                .on_menu_event(|app, e| match e.id().as_ref() {
+                    "open" => show(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .build(app)?;
+        }
+    }
+    look_at_disk(app, false);
+    Ok(())
+}
+/// The menu bar belongs to the main thread.
+pub fn refresh_soon(app: &AppHandle) -> Result<(), String> {
+    let a = app.clone();
+    app.run_on_main_thread(move || drop(refresh(&a))).map_err(|e| e.to_string())
+}
+
+/// macOS runs an app that was never moved out of the download from a made-up
+/// place. An entry pointing there, or into a disk image, would soon be dead.
+fn settled() -> bool {
+    std::env::current_exe().is_ok_and(|p| {
+        let p = p.to_string_lossy().into_owned();
+        !(cfg!(target_os = "macos") && (p.contains("/AppTranslocation/") || p.starts_with("/Volumes/")))
+    })
+}
+pub fn start_with_computer(app: &AppHandle, on: bool) -> Result<(), String> {
+    let auto = app.autolaunch();
+    if !on {
+        // Not being there is just as good as being removed.
+        let _ = auto.disable();
+        return Ok(());
+    }
+    if !settled() {
+        return Err("move_first".into());
+    }
+    // A build from the workshop must not end up in someone's login items.
+    if cfg!(debug_assertions) {
+        return Ok(());
+    }
+    auto.enable().map_err(|e| format!("unknown: {e}"))
+}
+
+pub fn start(app: &AppHandle) {
+    let auto = app.autolaunch();
+    // If it was switched off in the system settings it stays off; if it is on,
+    // it should point to where the app is today.
+    if !cfg!(debug_assertions) && settled() && auto.is_enabled().unwrap_or(false) {
+        let _ = auto.enable();
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Let the computer finish starting up first.
+        std::thread::sleep(Duration::from_secs(60));
+        loop {
+            if app.state::<Arc<Belly>>().store.lock().unwrap().data.settings.watch {
+                look_at_disk(&app, true);
+                scan_if_due(&app);
+            }
+            std::thread::sleep(ROUND);
+        }
+    });
+}
+
+fn fill(text: &str, percent: u64, amount: u64) -> String {
+    text.replace("{p}", &percent.to_string()).replace("{a}", &human(amount))
+}
+fn notify(app: &AppHandle, title: String, body: String) {
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+/// Say it once when the line is crossed, and again only after it got better.
+fn crossed(percent: u64, line: u8, alerted: bool) -> (bool, bool) {
+    if line == 0 {
+        return (false, false);
+    }
+    let line = u64::from(line);
+    if percent >= line {
+        (!alerted, true)
+    } else {
+        // Hovering around the line must not ring every ten minutes.
+        (false, alerted && percent + 2 > line)
+    }
+}
+
+/// `speak` is false while the app starts: it does not know the language yet.
+fn look_at_disk(app: &AppHandle, speak: bool) {
+    let b = app.state::<Arc<Belly>>();
+    let Some(d) = disks::list().into_iter().next() else { return };
+    let percent = (u128::from(d.used) * 100 / u128::from(d.total.max(1))) as u64;
+    let t = b.texts.lock().unwrap().clone();
+    let (tell, line) = {
+        let mut s = b.store.lock().unwrap();
+        let line = s.data.settings.alert;
+        let (tell, alerted) = crossed(percent, line, s.data.alerted);
+        if speak && alerted != s.data.alerted {
+            s.data.alerted = alerted;
+            let _ = s.save();
+        }
+        (tell && speak, line)
+    };
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        // The number appears only when it matters.
+        let full = line > 0 && percent >= u64::from(line);
+        let _ = tray.set_title(full.then(|| fill(&t.percent, percent, 0)));
+        let _ = tray.set_tooltip(Some(fill(&t.free, percent, d.free)));
+    }
+    if tell {
+        notify(app, fill(&t.full_title, percent, d.free), fill(&t.full_body, percent, d.free));
+    }
+}
+
+fn due(every: Every, last: u64, now: u64) -> bool {
+    const HOUR: u64 = 3600;
+    let gap = match every {
+        Every::Never => return false,
+        // A little less than a day, or it would drift later every day.
+        Every::Day => 20 * HOUR,
+        Every::Week => 6 * 24 * HOUR + 20 * HOUR,
+    };
+    now.saturating_sub(last) >= gap
+}
+
+fn scan_if_due(app: &AppHandle) {
+    let b = app.state::<Arc<Belly>>().inner().clone();
+    let hidden = || app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(true));
+    let every = b.store.lock().unwrap().data.settings.every;
+    // Only the place the user has chosen before, and only behind their back.
+    if !hidden() || !b.recall() {
+        return;
+    }
+    let Some((root, last)) = b.scanned() else { return };
+    if !due(every, last, now_secs()) || !b.idle() || !root.is_dir() || power::on_battery() {
+        return;
+    }
+    if let Ok(Some(_)) = b.run_scan(root, true, |_| {}) {
+        // The window has to let go of everything it knew about the old scan.
+        let _ = app.emit("rescanned", ());
+        let more = b.growth();
+        if more >= FEAST {
+            let t = b.texts.lock().unwrap().clone();
+            notify(app, fill(&t.grew_title, 0, more), fill(&t.grew_body, 0, more));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn rings_once() {
+        assert_eq!(crossed(89, 90, false), (false, false));
+        assert_eq!(crossed(90, 90, false), (true, true));
+        assert_eq!(crossed(91, 90, true), (false, true));
+        assert_eq!(crossed(89, 90, true), (false, true));
+        assert_eq!(crossed(88, 90, true), (false, false));
+        assert_eq!(crossed(99, 0, true), (false, false));
+    }
+    #[test]
+    fn waits_for_its_day() {
+        assert!(!due(Every::Never, 0, u64::MAX));
+        assert!(due(Every::Day, 0, 21 * 3600) && !due(Every::Day, 0, 19 * 3600));
+        assert!(due(Every::Week, 0, 7 * 86_400) && !due(Every::Week, 0, 6 * 86_400));
+        // A clock set back must not start a scan.
+        assert!(!due(Every::Day, 100, 50));
+    }
+}

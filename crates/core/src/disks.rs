@@ -1,0 +1,46 @@
+use serde::Serialize;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Disk {
+    pub name: String,
+    pub mount: String,
+    pub fs: String,
+    pub total: u64,
+    pub free: u64,
+    pub used: u64,
+    pub removable: bool,
+}
+
+pub fn list() -> Vec<Disk> {
+    let mut out: Vec<Disk> = Vec::new();
+    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return out };
+    for d in disks.iter() {
+        let mount = d.mount_point().to_string_lossy().into_owned();
+        let total = d.total_space();
+        // macOS mounts a handful of helper volumes that share the main disk.
+        if total == 0 || mount.starts_with("/System/Volumes") || mount.starts_with("/private/var/") {
+            continue;
+        }
+        // Mounted installers are not disks to clean. NTFS is read-only on a Mac too, but worth a look.
+        let fs = d.file_system().to_string_lossy().into_owned();
+        if d.is_read_only() && mount != "/" && !fs.to_lowercase().contains("ntfs") {
+            continue;
+        }
+        if out.iter().any(|o| o.mount == mount) {
+            continue;
+        }
+        let free = d.available_space().min(total);
+        out.push(Disk {
+            name: d.name().to_string_lossy().into_owned(),
+            mount,
+            fs,
+            total,
+            free,
+            used: total - free,
+            removable: d.is_removable(),
+        });
+    }
+    let system = if cfg!(windows) { std::env::var("SystemDrive").unwrap_or("C:".into()) + "\\" } else { "/".into() };
+    out.sort_by_key(|d| (d.mount != system, d.mount.clone()));
+    out
+}

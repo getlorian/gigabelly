@@ -1,0 +1,91 @@
+:root {
+  /* --orange and the other brand shades are set by brand.ts. */
+  --pickle: #c4f36b;
+  /* Erasing for good. Far enough from the brand orange to never be mistaken for it. */
+  --danger: #c4162a;
+  --ink-on-danger: #ffffff;
+  --ui: -apple-system, BlinkMacSystemFont, 'Geist Variable', system-ui, sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', monospace;
+  /* Three voices. The logo speaks once. Display is what the app says out loud:
+     titles, the big numbers and Belly's own words. Everything you read, compare
+     or press is --ui, the letters of the system itself. */
+  --logo: 'DynaPuff Variable', var(--ui);
+  --display: 'Nunito Variable', ui-rounded, var(--ui);
+  /* The only sizes there are. */
+  --small: 12px; --note: 13px; --base: 14px; --lead: 15px;
+  --head: 18px; --title: 26px; --question: 36px; --number: 48px; --hero: 80px;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #141414; --card: #1e1e1d; --raised: #2a2a28; --line: #343432;
+  --sheet: #232322; --glass: rgb(38 38 36 / 0.74); --fill: #2b2b29; --hover: #292927; --thumb: #5a5956; --edge: rgb(255 255 255 / 0.14);
+  --folder-back: #4f93cf; --folder-deep: #3c7fbd; --folder-light: #86c3f2; --folder-front: #5fa8e2;
+  --paper: #f6f5f3; --paper-low: #dddbd7; --paper-fold: #bfbcb6; --paper-ink: #9b978f; --paper-edge: transparent;
+  --text: #f7f4ed; --muted: #aaa499;
+  --accent-text: var(--brand-text-on-dark); --focus: var(--orange); --good-text: #c4f36b; --bad-text: #ff7b7b;
+  --media: #0f9fb5; --code: #5aa6f5; --archive: #c9820f; --doc: #1f9d6b; --app: #7d55d4; --image: #f07ab4;
+  --other: #7c766b; --folder: #2a2927;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f7f4ed; --card: #fffefb; --raised: #ece7dc; --line: #dfd9cd;
+  --sheet: #fffefb; --glass: rgb(255 254 251 / 0.74); --fill: #ebe6db; --hover: #f3efe6; --thumb: #ffffff; --edge: rgb(0 0 0 / 0.1);
+  --folder-back: #5b9fd9; --folder-deep: #478cc8; --folder-light: #97cdf5; --folder-front: #69b0e8;
+  --paper: #ffffff; --paper-low: #f1efeb; --paper-fold: #d3cfc7; --paper-ink: #aaa59b; --paper-edge: rgb(60 50 30 / 0.24);
+  --text: #1f1c18; --muted: #6a6357;
+  --accent-text: var(--brand-text-on-light); --focus: var(--brand-focus-on-light); --good-text: #44700a; --bad-text: #c02626;
+  --media: #0f9fb5; --code: #2f7fd6; --archive: #c9820f; --doc: #1f9d6b; --app: #6a3fc0; --image: #e865a6;
+  --other: #7c766b; --folder: #ebe5d8;
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); font: var(--base)/1.5 var(--ui);
+  -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; cursor: default;
+}
+h1, h2, h3 { font-family: var(--display); line-height: 1.2; margin: 0; text-wrap: balance; }
+h1 { font-size: var(--title); font-weight: 500; letter-spacing: -0.02em; }
+h2 { font-size: var(--head); font-weight: 600; letter-spacing: -0.01em; }
+/* One number that answers the page's question. */
+.figure { font-family: var(--display); font-size: var(--number); font-weight: 300; letter-spacing: -0.035em; line-height: 1.1; }
+/* Belly talking. */
+.voice { font-family: var(--display); font-size: var(--lead); font-weight: 600; }
+b, strong { font-weight: 500; }
+p { margin: 0; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { color: var(--muted); }
+.path { font-size: var(--small); color: var(--muted); user-select: text; -webkit-user-select: text; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.btn {
+  border: 0; background: var(--fill); border-radius: 99px; padding: 7px 16px; font-weight: 500;
+  white-space: nowrap; transition: background 0.15s, transform 0.12s, opacity 0.2s;
+}
+.btn:hover { background: var(--raised); filter: brightness(1.08); }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.45; pointer-events: none; }
+.btn.main { background: var(--orange); color: var(--ink-on-brand); }
+.btn.main:hover { background: var(--brand-hover); filter: none; }
+.btn.danger { background: var(--danger); color: var(--ink-on-danger); }
+.btn.quiet { background: none; color: var(--muted); }
+.btn.quiet:hover { color: var(--text); }
+/* A block of rows. */
+.group { list-style: none; margin: 0; padding: 0; width: 100%; background: var(--card); border-radius: 16px; overflow: hidden; }
+.scroll { flex: 1; min-height: 0; overflow: auto; padding-bottom: 28px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.grow { flex: 1; min-width: 0; }
+.dot { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+input[type='checkbox'] {
+  -webkit-appearance: none; appearance: none; flex: none; width: 20px; height: 20px; margin: 0; border-radius: 50%;
+  background: var(--bg) center / 0 no-repeat; box-shadow: inset 0 0 0 1.5px var(--muted);
+  transition: background-color 0.16s, background-size 0.2s cubic-bezier(0.3, 1.6, 0.6, 1), box-shadow 0.16s;
+}
+input[type='checkbox']:is(:checked, :indeterminate) {
+  background-color: var(--orange); background-size: 100%; box-shadow: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.4l2.7 2.7L14 7.6' fill='none' stroke='%23141414' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+input[type='checkbox']:indeterminate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6.5 10h7' stroke='%23141414' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E"); }
+input[type='checkbox']:disabled { opacity: 0.3; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; } }

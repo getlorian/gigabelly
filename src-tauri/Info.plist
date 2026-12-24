@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSDesktopFolderUsageDescription</key><string>GigaBelly measures how much space this folder takes.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>GigaBelly measures how much space this folder takes.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>GigaBelly measures how much space this folder takes.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>GigaBelly measures how much space this disk uses.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>GigaBelly measures how much space this disk uses.</string>
+  <key>NSAppleEventsUsageDescription</key><string>GigaBelly asks Finder to empty the Trash, only when you press Flush.</string>
+</dict>
+</plist>

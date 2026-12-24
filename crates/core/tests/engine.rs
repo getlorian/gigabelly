@@ -1,0 +1,345 @@
+#![cfg(unix)]
+use belly_core::guard::{Guard, Refusal};
+use belly_core::*;
+use std::fs;
+use std::path::Path;
+
+fn put(p: &Path, len: usize, byte: u8) {
+    fs::create_dir_all(p.parent().unwrap()).unwrap();
+    fs::write(p, vec![byte; len]).unwrap();
+}
+fn scan_dir(p: &Path) -> Tree {
+    scan(&ScanOptions::new(p, Appetite::Normal), &Progress::default()).unwrap()
+}
+fn du(p: &Path) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    let m = fs::symlink_metadata(p).unwrap();
+    if m.is_dir() { fs::read_dir(p).unwrap().map(|e| du(&e.unwrap().path())).sum() } else { m.blocks() * 512 }
+}
+
+#[test]
+fn matches_the_filesystem() {
+    let d = tempfile::tempdir().unwrap();
+    for i in 0..700 {
+        put(&d.path().join(format!("a/{}/çöp {i}.bin", i % 7)), 1 + i * 37, 1);
+    }
+    std::os::unix::fs::symlink("/", d.path().join("a/escape")).unwrap();
+    let t = scan_dir(d.path());
+    assert_eq!(t.node(0).files, 701);
+    assert_eq!(t.node(0).size, du(d.path()));
+}
+
+#[test]
+fn hard_links_count_once() {
+    let d = tempfile::tempdir().unwrap();
+    put(&d.path().join("one"), 1_000_000, 1);
+    let single = scan_dir(d.path()).node(0).size;
+    fs::hard_link(d.path().join("one"), d.path().join("two")).unwrap();
+    assert_eq!(scan_dir(d.path()).node(0).size, single);
+}
+
+#[test]
+fn clones_are_found_by_content_only() {
+    let d = tempfile::tempdir().unwrap();
+    let mut data: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
+    fs::write(d.path().join("a.mov"), &data).unwrap();
+    fs::write(d.path().join("b.mov"), &data).unwrap();
+    // Same size, same edges, one byte different in the middle.
+    data[1_500_000] ^= 1;
+    fs::write(d.path().join("fake.mov"), &data).unwrap();
+    let t = scan_dir(d.path());
+    let g = dupes::find(&t, &Guard::new(), 1_000_000, 4, &Default::default());
+    assert_eq!(g.len(), 1);
+    assert_eq!((g[0].files.len(), g[0].waste), (2, 3_000_000));
+
+    // Selecting every copy must leave one alive.
+    let p = diet::plan(&t, &Guard::new(), &g[0].files, Some(&g), None);
+    assert_eq!(p.items.len(), 1);
+    assert_eq!(p.blocked[0].reason, Refusal::LastCopy);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn apfs_clones_are_not_waste() {
+    let d = tempfile::tempdir().unwrap();
+    put(&d.path().join("a.mov"), 3_000_000, 7);
+    let ok = std::process::Command::new("/bin/cp").arg("-c")
+        .args([d.path().join("a.mov"), d.path().join("b.mov")]).status().unwrap().success();
+    assert!(ok);
+    let t = scan_dir(d.path());
+    assert!(dupes::find(&t, &Guard::new(), 1_000_000, 4, &Default::default()).is_empty());
+}
+
+#[test]
+fn diet_only_takes_what_was_planned_and_unchanged() {
+    let d = tempfile::tempdir().unwrap();
+    for f in ["x/old.bin", "x/deep/more.bin", "edited.bin", "real/keep.bin"] {
+        put(&d.path().join(f), 5000, 1);
+    }
+    let mut t = scan_dir(d.path());
+    let root = t.root_path.clone();
+    let id = |t: &Tree, p: &str| t.find(&root.join(p)).unwrap();
+    let ids = [id(&t, "x"), id(&t, "x/deep/more.bin"), id(&t, "edited.bin"), id(&t, "real/keep.bin"), 0];
+    let g = Guard::new();
+    let plan = diet::plan(&t, &g, &ids, None, None);
+    assert_eq!(plan.items.len(), 3, "child of a picked folder is not listed twice");
+    assert_eq!(plan.blocked.len(), 0, "root was an ancestor of everything? {:?}", plan.blocked);
+
+    // Between plan and execution: one file is edited, one parent becomes a symlink.
+    let f = fs::File::options().write(true).open(root.join("edited.bin")).unwrap();
+    f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(50)).unwrap();
+    fs::rename(root.join("real"), root.join("moved")).unwrap();
+    std::os::unix::fs::symlink(root.join("moved"), root.join("real")).unwrap();
+
+    let took = std::cell::RefCell::new(vec![]);
+    let out = diet::execute(Some(&mut t), &g, &plan, |p| { took.borrow_mut().push(p.to_path_buf()); Ok(None) }, |_, _| {});
+    assert_eq!(*took.borrow(), vec![root.join("x")]);
+    assert_eq!(out.failed.len(), 2);
+    assert!(root.join("moved/keep.bin").exists());
+}
+
+#[test]
+fn rules_need_evidence() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    for f in [
+        "dev/app/node_modules/x/i.js", "dev/notes/node_modules/x/i.js", "dev/rs/target/debug/a", "dev/shooting/target/a",
+        ".vscode/ext/node_modules/a.js", "Library/Application Support/Slack/Cache/a", "Library/Application Support/Slack/Code Cache/a",
+        "Library/Application Support/Slack/GPUCache/a", "Library/Application Support/Game/Cache/save", "Library/pnpm/store/v3/x", "Library/Caches/com.thing/blob", "Library/Caches/com.apple.x/blob", "Downloads/a.dmg",
+    ] {
+        put(&home.join(f), 2_000_000, 1);
+    }
+    for f in ["dev/app/package.json", "dev/rs/Cargo.toml", ".vscode/ext/package.json"] {
+        put(&home.join(f), 1, 1);
+    }
+    let t = scan_dir(&home);
+    let f = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs());
+    let count = |r: &str| f.iter().find(|f| f.rule == r).map_or(0, |f| f.items.len());
+    assert_eq!(["node_modules", "build_output", "app_cache", "installers"].map(count), [1, 1, 4, 1]);
+    assert_eq!(f.iter().find(|f| f.rule == "pnpm_store").map(|f| f.risk), Some(rules::Risk::Info));
+}
+
+#[test]
+fn a_saved_scan_comes_back_the_same_or_not_at_all() {
+    let d = tempfile::tempdir().unwrap();
+    for i in 0..300 {
+        put(&d.path().join(format!("a/{}/çöp {i}.mov", i % 7)), 1 + i * 37, 1);
+    }
+    let mut t = scan_dir(d.path());
+    let gone = t.find(&t.root_path.join("a/3")).unwrap();
+    t.remove(gone);
+    let file = cache::encode(&t).unwrap();
+    let u = cache::decode(&file).unwrap();
+    assert_eq!((u.len(), u.scanned_at, &u.root_path), (t.len(), t.scanned_at, &t.root_path));
+    for (id, n) in t.iter() {
+        assert_eq!(t.path(id), u.path(id));
+        assert_eq!(format!("{n:?}"), format!("{:?}", u.node(id)));
+    }
+    assert!(u.is_gone(gone));
+    // Cut short or with one bit flipped anywhere, it must be refused, not half read.
+    for cut in [0, 7, 39, 40, file.len() / 2, file.len() - 1] {
+        assert!(cache::decode(&file[..cut]).is_none());
+    }
+    for at in (0..file.len()).step_by(97) {
+        let mut bad = file.clone();
+        bad[at] ^= 4;
+        assert!(cache::decode(&bad).is_none(), "byte {at}");
+    }
+}
+
+#[test]
+fn skipped_folders_are_not_counted_and_not_carried_off() {
+    let d = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(d.path()).unwrap();
+    put(&root.join("dev/Thesis/a.bin"), 500_000, 1);
+    put(&root.join("dev/other.bin"), 5000, 1);
+    let mut o = ScanOptions::new(&root, Appetite::Normal);
+    o.skip = vec![root.join("dev/Thesis"), "/somewhere/else".into()];
+    let t = scan(&o, &Progress::default()).unwrap();
+    assert_eq!(t.node(0).files, 1);
+    assert_eq!(t.skipped.len(), 1, "places outside this scan change nothing about it");
+    let g = Guard::new().keep([root.join("dev/Thesis")]);
+    let p = diet::plan(&t, &g, &[t.find(&root.join("dev")).unwrap()], None, None);
+    assert_eq!((p.items.len(), p.blocked[0].reason), (0, Refusal::Kept));
+
+    let a = history::Snapshot::take(&t, 1, 0);
+    assert!(!a.comparable(&history::Snapshot::take(&scan_dir(&root), 2, 0)));
+    // Picked by hand, the same folder is scanned.
+    o.root = root.join("dev/Thesis");
+    assert_eq!(scan(&o, &Progress::default()).unwrap().node(0).files, 1);
+}
+
+#[test]
+fn an_old_scan_admits_what_it_missed() {
+    let d = tempfile::tempdir().unwrap();
+    put(&d.path().join("work/old.bin"), 5000, 1);
+    put(&d.path().join("same/old.bin"), 5000, 1);
+    let t = scan_dir(d.path());
+    put(&d.path().join("work/new.bin"), 90_000, 1);
+    let ids: Vec<_> = ["work", "same"].iter().map(|n| t.find(&t.root_path.join(n)).unwrap()).collect();
+    let look = |p: &Path| scan(&ScanOptions::new(p, Appetite::Nibble), &Progress::default()).ok().map(|t| (t.node(0).size, t.node(0).files, t.node(0).mtime));
+    let p = diet::plan(&t, &Guard::new(), &ids, None, Some(&look));
+    let by = |n: &str| p.items.iter().find(|i| i.path.ends_with(n)).unwrap();
+    assert!(by("work").changed && by("work").files == 2 && by("work").size > 90_000);
+    assert!(!by("same").changed);
+    assert_eq!(p.total, by("work").size + by("same").size);
+}
+
+/// A pretend trash next to the files.
+fn bin(root: &Path) -> impl Fn(&Path) -> std::io::Result<Option<std::path::PathBuf>> + '_ {
+    move |p| {
+        let to = root.join("bin").join(p.file_name().unwrap());
+        fs::create_dir_all(root.join("bin"))?;
+        fs::rename(p, &to)?;
+        Ok(Some(to))
+    }
+}
+
+#[test]
+fn undo_brings_back_only_the_same_file_and_overwrites_nothing() {
+    let d = tempfile::tempdir().unwrap();
+    for f in ["back.bin", "dir/deep.bin", "taken.bin", "swapped.bin", "erased.bin", "lone/x.bin"] {
+        put(&d.path().join(f), 5000, 1);
+    }
+    let mut t = scan_dir(d.path());
+    let root = t.root_path.clone();
+    let before = (t.node(0).size, t.node(0).files);
+    let ids: Vec<_> = ["back.bin", "dir", "taken.bin", "swapped.bin", "erased.bin", "lone/x.bin"].iter().map(|n| t.find(&root.join(n)).unwrap()).collect();
+    let p = diet::plan(&t, &Guard::new(), &ids, None, None);
+    let out = diet::execute(Some(&mut t), &Guard::new(), &p, bin(&root), |_, _| {});
+    assert_eq!((out.moved.len(), t.node(0).files), (6, 0));
+
+    put(&root.join("taken.bin"), 3, 9);
+    fs::remove_file(root.join("bin/erased.bin")).unwrap();
+    put(&root.join("bin/new"), 5000, 7);
+    fs::rename(root.join("bin/new"), root.join("bin/swapped.bin")).unwrap();
+    fs::remove_dir(root.join("lone")).unwrap();
+
+    // It has to survive a restart in between.
+    let batch = undo::Batch { ts: 1, scan: t.scanned_at, items: out.trail };
+    let mut batch: undo::Batch = serde_json::from_slice(&serde_json::to_vec(&batch).unwrap()).unwrap();
+    let r = undo::restore(&mut batch);
+    r.ids.iter().for_each(|&i| t.restore(i));
+    assert_eq!((r.count, r.failed.len()), (3, 3));
+    assert!(root.join("back.bin").exists() && root.join("dir/deep.bin").exists() && root.join("lone/x.bin").exists());
+    assert_eq!(fs::read(root.join("taken.bin")).unwrap(), [9, 9, 9]);
+    assert!(!root.join("swapped.bin").exists() && root.join("bin/swapped.bin").exists());
+    assert_eq!(batch.items.len(), 1, "only the one whose place is taken can still come back");
+    assert_eq!((t.node(0).size, t.node(0).files), (before.0 / 2, before.1 / 2));
+}
+
+#[test]
+fn an_app_that_stays_keeps_its_data() {
+    let d = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(d.path()).unwrap();
+    let app = root.join("Thing.app");
+    put(&app.join("Contents/x"), 5000, 1);
+    put(&root.join("data/y"), 5000, 1);
+    let loose = |p: &Path| diet::Loose { path: p.into(), size: 1, files: 1, stamp: guard::Stamp::of(p).unwrap(), app: Some(app.clone()) };
+    let parts = [loose(&app), loose(&root.join("data"))];
+    let g = Guard::new();
+    let p = diet::plan_loose(None, &g, &parts);
+    let out = diet::execute(None, &g, &p, |p| if p.ends_with("Thing.app") { Err(std::io::ErrorKind::PermissionDenied.into()) } else { bin(&root)(p) }, |_, _| {});
+    assert_eq!((out.failed.len(), root.join("data/y").exists()), (2, true));
+    // Data alone, with the app left out on purpose, is the user's choice.
+    let p = diet::plan_loose(None, &g, &parts[1..]);
+    assert_eq!(diet::execute(None, &g, &p, bin(&root), |_, _| {}).files, 1);
+}
+
+#[test]
+fn napper() {
+    if std::env::var_os("BELLY_NAP").is_some() {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn running_programs_stay() {
+    let d = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(d.path()).unwrap();
+    fs::create_dir_all(root.join("tool")).unwrap();
+    // System programs may not run from elsewhere, so this test runs itself.
+    fs::copy(std::env::current_exe().unwrap(), root.join("tool/nap")).unwrap();
+    let t = scan_dir(&root);
+    let id = [t.find(&root.join("tool")).unwrap()];
+    let mut child = std::process::Command::new(root.join("tool/nap")).args(["--exact", "napper"]).env("BELLY_NAP", "1").stdout(std::process::Stdio::null()).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    let p = diet::plan(&t, &Guard::new(), &id, None, None);
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(p.blocked.first().map(|b| b.reason), Some(Refusal::Running));
+    assert_eq!(diet::plan(&t, &Guard::new(), &id, None, None).items.len(), 1);
+}
+
+/// A picture made of soft blobs; `seed` decides which one.
+fn picture(w: usize, h: usize, seed: f32, light: f32) -> Vec<u8> {
+    let mut px = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        for x in 0..w {
+            let (u, v) = (x as f32 / w as f32 * 6.0, y as f32 / h as f32 * 6.0);
+            for k in 0..3 {
+                let s = ((u * (1.0 + seed * 0.37) + k as f32).sin() + (v * (1.3 + seed * 0.21) - seed).cos() + (u * v * 0.2 * seed).sin()) / 3.0;
+                px.push((128.0 + s * 100.0 + light).clamp(0.0, 255.0) as u8);
+            }
+            px.push(255);
+        }
+    }
+    similar::bmp(w, h, &px)
+}
+
+#[test]
+fn alike_is_not_the_same_as_any() {
+    let d = tempfile::tempdir().unwrap();
+    let save = |n: &str, b: Vec<u8>| fs::write(d.path().join(n), b).unwrap();
+    save("sea.bmp", picture(900, 600, 1.0, 0.0));
+    save("sea small.bmp", picture(450, 300, 1.0, 0.0));
+    save("sea brighter.bmp", picture(600, 400, 1.0, 9.0));
+    save("sea cropped.bmp", picture(600, 600, 1.0, 0.0));
+    for i in 2..14 {
+        save(&format!("other{i}.bmp"), picture(600, 400, i as f32, 0.0));
+    }
+    for i in 0..3u8 {
+        save(&format!("wall{i}.bmp"), similar::bmp(600, 400, &vec![200 + i; 600 * 400 * 4]));
+    }
+    fs::write(d.path().join("broken.png"), vec![7; 200_000]).unwrap();
+    fs::write(d.path().join("drawing.svg"), format!("<svg>{}</svg>", " ".repeat(5000))).unwrap();
+    fs::write(d.path().join("cut.bmp"), &picture(600, 400, 1.0, 0.0)[..5000]).unwrap();
+    for n in ["broken.png", "drawing.svg", "missing.jpg"] {
+        assert!(similar::shrink(&d.path().join(n)).is_none(), "{n}");
+        assert!(similar::thumb(&d.path().join(n), 50).is_none(), "{n}");
+    }
+    let t = scan_dir(d.path());
+    let g = similar::find(&t, &Guard::new(), 1000, 4, &Default::default());
+    let names: Vec<Vec<&str>> = g.iter().map(|g| g.files.iter().map(|&i| t.name(i)).collect()).collect();
+    assert_eq!(names, vec![vec!["sea.bmp", "sea brighter.bmp", "sea small.bmp"]]);
+    let p = diet::plan(&t, &Guard::new(), &g[0].files, Some(&g), None);
+    assert_eq!((p.items.len(), p.blocked[0].reason), (2, Refusal::LastCopy));
+    assert_eq!(&similar::thumb(&d.path().join("sea.bmp"), 90).unwrap()[..2], b"BM");
+}
+
+/// Uses the real trash, so it only runs when asked for:
+/// `cargo test -p belly-core -- --ignored`
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore]
+fn really_moves_to_the_trash() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("gigabelly-self-test.txt");
+    fs::write(&f, "You can delete this.").unwrap();
+    // Through the real thing and back again.
+    let mut t = scan_dir(d.path());
+    let id = [t.find(&t.root_path.join("gigabelly-self-test.txt")).unwrap()];
+    let p = diet::plan(&t, &Guard::new(), &id, None, None);
+    let out = diet::execute(Some(&mut t), &Guard::new(), &p, trash::move_to_trash, |_, _| {});
+    assert!(!f.exists());
+    let to = out.trail[0].to.clone();
+    assert!(to.exists(), "{to:?}");
+    let mut b = undo::Batch { ts: 1, scan: 1, items: out.trail };
+    let r = undo::restore(&mut b);
+    assert_eq!((r.count, b.items.len()), (1, 0), "{:?}", r.failed);
+    assert_eq!(fs::read_to_string(&f).unwrap(), "You can delete this.");
+    assert!(!to.exists());
+    fs::remove_file(&f).unwrap();
+    assert!(trash::move_to_trash(&f).is_err(), "a missing file must be reported");
+}

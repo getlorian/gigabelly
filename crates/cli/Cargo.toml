@@ -1,0 +1,13 @@
+[package]
+name = "gigabelly-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "belly"
+path = "src/main.rs"
+
+[dependencies]
+belly-core.workspace = true
+serde_json.workspace = true
+clap = { version = "4.6", features = ["derive"] }
