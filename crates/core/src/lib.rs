@@ -17,6 +17,7 @@ pub mod programs;
 pub mod recycle;
 pub mod report;
 pub mod rules;
+pub mod running;
 pub mod scan;
 pub mod similar;
 pub mod trash;

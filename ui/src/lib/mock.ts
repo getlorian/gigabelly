@@ -115,7 +115,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     if (r !== undefined) return r;
   }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.11.0', now, rescued: q.has('rescued'), update: q.has('update') ? '0.11.1' : null } satisfies Boot;
+    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.11.1', now, rescued: q.has('rescued'), update: q.has('update') ? '0.12.0' : null } satisfies Boot;
     case 'list_disks': return disks;
     case 'places': return Array.from({ length: q.has('places') ? 3 : 1 }, (_, i) => ({ id: overview.scan - i * 7000, root: ['/', '/Volumes/Backup', '/Users/ada'][i]!, size: [735, 1310, 402][i]! * G, online: i !== 1 })).reverse();
     // `#ask=1` shows the question about permissions, `#update=1` a newer version.
@@ -175,7 +175,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     case 'toilet_size': return trash;
     // `#slow=3000` delays the reply, as Finder does with a full trash.
     case 'toilet_flush': await new Promise((r) => setTimeout(r, Number(q.get('slow') ?? 0))); trash = 0; return;
-    case 'weight_history': return { root: '/', points: q.has('new') ? [] : [610, 640, 632, 688, 701, 735].map((s, i) => ({ ts: now - (5 - i) * 9 * day, size: s * G, files: 3e6 + i * 1e5 })), changes: [{ path: `${H}/dev`, before: 40 * G, after: 78 * G }, { path: `${H}/Downloads`, before: 31 * G, after: 27.3 * G }] };
+    case 'weight_history': return { root: '/', points: q.has('new') ? [] : [610, 640, 632, 688, 701, 735].map((s, i) => ({ ts: now - (5 - i) * 9 * day, size: s * G, files: 3e6 + i * 1e5, used: (s + 70) * G })), changes: [{ path: `${H}/dev`, before: 40 * G, after: 78 * G }, { path: `${H}/Downloads`, before: 31 * G, after: 27.3 * G }] };
     case 'save_report': return true;
     default: return null;
   }

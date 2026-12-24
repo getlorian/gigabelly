@@ -20,6 +20,10 @@ pub struct Snapshot {
     /// scans with the same list are compared.
     #[serde(default)]
     pub skipped: Vec<String>,
+    /// Tells apart disks that were mounted at the same path. Empty for the system disk,
+    /// which is always the same, and in entries of older versions.
+    #[serde(default)]
+    pub disk: String,
     pub folders: Vec<(String, u64)>,
 }
 
@@ -52,6 +56,7 @@ impl Snapshot {
             files: r.files as u64,
             disk_used,
             skipped: tree.skipped.clone(),
+            disk: String::new(),
             folders: folders.into_iter().map(|(i, s)| (tree.path(i).to_string_lossy().into_owned(), s)).collect(),
         }
     }
@@ -59,7 +64,7 @@ impl Snapshot {
 
 impl Snapshot {
     pub fn comparable(&self, other: &Snapshot) -> bool {
-        self.root == other.root && self.skipped == other.skipped
+        self.root == other.root && self.skipped == other.skipped && (self.disk == other.disk || self.disk.is_empty() || other.disk.is_empty())
     }
 }
 

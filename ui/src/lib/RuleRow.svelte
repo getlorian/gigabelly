@@ -39,7 +39,7 @@
             <!-- No context menu in the sheet: the menu is outside the dialog and unreachable. -->
             <label title="{d.place}/{d.name}" oncontextmenu={(e) => { e.preventDefault(); if (!app.review) app.menu = { x: e.clientX, y: e.clientY, item: d }; }}>
               {#if pickable}<input type="checkbox" checked={has(d.id)} onchange={(e) => set([d.id], e.currentTarget.checked)} />{/if}
-              <span class="cut grow">{sameName ? shortPath(d.place) : d.name}</span>
+              <span class="cut grow">{s.rule === 'recent_projects' ? `${shortPath(d.place)}/${d.name}` : sameName ? shortPath(d.place) : d.name}</span>
               <span class="num muted">{bytes(d.size)}</span>
             </label>
           </li>

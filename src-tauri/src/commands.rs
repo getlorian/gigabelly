@@ -53,7 +53,7 @@ pub struct Belly {
     hunting: Mutex<Option<Arc<DupeProgress>>>,
     cleaning: AtomicBool,
     /// Saved scans. Held while one is written, which serializes the writes.
-    places: Mutex<Places>,
+    pub places: Mutex<Places>,
     /// The current scan has changes that are not saved yet.
     unsaved: AtomicBool,
     /// Newer version, once found.
@@ -133,7 +133,7 @@ impl Belly {
         let b = self.clone();
         std::thread::spawn(move || b.save_scan());
     }
-    fn save_scan(&self) {
+    pub fn save_scan(&self) {
         let mut places = self.places.lock().unwrap();
         let tree = self.tree.read().unwrap();
         let Some(t) = tree.as_ref().filter(|_| self.unsaved.swap(false, Relaxed)) else { return };
@@ -183,15 +183,27 @@ impl Belly {
             Err(_) => Err("scan_crashed".to_string()),
             Ok(Err(e)) if e.kind() == std::io::ErrorKind::Interrupted => Ok(None),
             Ok(Err(e)) => Err(err(e)),
-            Ok(Ok(tree)) => Ok(Some(self.install(tree))),
+            Ok(Ok(tree)) => Ok(Some(self.install(tree, auto))),
         };
         *self.scanning.lock().unwrap() = None;
         done
     }
 
-    fn install(self: &Arc<Self>, mut tree: Tree) -> u64 {
-        let used = disk_of(&tree).map_or(0, |d| d.used);
-        let _ = history::append(&self.history_file(), Snapshot::take(&tree, now_secs(), used));
+    fn install(self: &Arc<Self>, mut tree: Tree, auto: bool) -> u64 {
+        let disk = disk_of(&tree);
+        let mut snap = Snapshot::take(&tree, now_secs(), disk.as_ref().map_or(0, |d| d.used));
+        snap.disk = disk.map(|d| d.id()).unwrap_or_default();
+        let _ = history::append(&self.history_file(), snap);
+        // An automatic scan of another place must not change what is on screen.
+        let shown = self.scanned();
+        if let Some((_, id)) = shown.filter(|(root, _)| auto && *root != tree.root_path) {
+            self.save_scan();
+            let mut places = self.places.lock().unwrap();
+            tree.scanned_at = tree.scanned_at.max(places.next_id());
+            let _ = places.save(&tree, &disks::list());
+            places.touch(id);
+            return tree.scanned_at;
+        }
         // Old node ids are now invalid, so cancel any search that uses them.
         if let Some(h) = &*self.hunting.lock().unwrap() {
             h.cancel.store(true, Relaxed);
@@ -1268,6 +1280,8 @@ pub struct Point {
     ts: u64,
     size: u64,
     files: u64,
+    /// Used bytes on the whole disk; 0 if unknown.
+    used: u64,
 }
 
 /// History of the last scanned folder, with changes since the scan before it.
@@ -1278,7 +1292,8 @@ pub async fn weight_history(app: App<'_>) -> Res<Weigh> {
         // The history of the place on screen, or of the last scan if none is open.
         let shown = b.tree.read().unwrap().as_ref().and_then(|t| {
             let root = t.root_path.to_string_lossy();
-            all.iter().rev().find(|s| s.root == root && s.skipped == t.skipped)
+            let disk = disk_of(t).map(|d| d.id()).unwrap_or_default();
+            all.iter().rev().find(|s| s.root == root && s.skipped == t.skipped && (s.disk == disk || s.disk.is_empty()))
         });
         let Some(last) = shown.or(all.last()) else {
             return Ok(Weigh { points: vec![], changes: vec![], root: None });
@@ -1289,7 +1304,7 @@ pub async fn weight_history(app: App<'_>) -> Res<Weigh> {
             _ => vec![],
         };
         Ok(Weigh {
-            points: same.iter().map(|s| Point { ts: s.ts, size: s.total, files: s.files }).collect(),
+            points: same.iter().map(|s| Point { ts: s.ts, size: s.total, files: s.files, used: s.disk_used }).collect(),
             changes,
             root: Some(last.root.clone()),
         })

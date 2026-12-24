@@ -73,6 +73,7 @@ Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bi
 10. Uygulama kaldırılamazsa verilerine de dokunulmaz. Windows'ta programı yalnızca kendi kayıtlı kaldırıcısı kaldırır. Klasörü asla çöpe taşınmaz, `AppData` içinde bıraktıkları ancak kayıt defterindeki girdisi silindikten sonra ve işaretlenmemiş olarak sunulur (`programs.rs`).
 11. iCloud, Dropbox, OneDrive ve Google Drive içindeki öğeler onayda ayrıca belirtilir, çünkü diğer cihazlardan da silinirler.
 12. "Dokunulmayacaklar" listesi okunamazsa yedekten geri gelir. O da olmazsa kullanıcı listeyi gözden geçirene kadar hiçbir şey silinmez.
+13. Çalışan bir programın önbelleği silinmez. Son iki haftada değişmiş bir projenin derleme dosyaları asla güvenli diye sunulmaz.
 
 ## Bu bilgisayarda saklananlar
 

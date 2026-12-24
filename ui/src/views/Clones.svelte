@@ -127,7 +127,7 @@
       {#each armies as a (a.files[0]!.id)}
         <div class="card" in:rise|global out:expand>
           <p class="row"><span class="grow muted">{t('copies', { n: count(a.files.length), a: bytes(a.size) })}</span><b class="num">{bytes(a.waste)}</b></p>
-          <ul class="group" {@attach ledge}>{#each a.files as f, i (f.id)}<ItemRow item={f} note={i ? date(f.mtime) : `${date(f.mtime)}, ${t('oldest')}`} />{/each}</ul>
+          <ul class="group" {@attach ledge}>{#each a.files as f, i (f.id)}<ItemRow item={f} note={i ? date(f.mtime) : `${date(f.mtime)}, ${t('keeper')}`} />{/each}</ul>
         </div>
       {/each}
     {:else}

@@ -240,71 +240,17 @@ impl Stamp {
 /// Returns true if a running process was started from inside `dir`.
 #[cfg(target_os = "macos")]
 pub fn in_use(dir: &Path) -> bool {
-    use std::os::unix::ffi::OsStrExt;
-    let dir = key(dir);
-    // SAFETY: a null buffer asks for the count; then the true size is passed.
-    let pids = unsafe {
-        let n = libc::proc_listallpids(std::ptr::null_mut(), 0).max(0) as usize + 64;
-        let mut v = vec![0i32; n];
-        let got = libc::proc_listallpids(v.as_mut_ptr().cast(), (n * 4) as i32).max(0) as usize;
-        v.truncate(got);
-        v
-    };
-    let mut buf = [0u8; 4096];
-    pids.into_iter().any(|pid| {
-        // SAFETY: the buffer is as long as stated.
-        let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
-        n > 0 && inside(&key(Path::new(std::ffi::OsStr::from_bytes(&buf[..n as usize]))), &dir)
-    })
+    open_in(dir)
 }
 /// Other systems refuse to move a running program themselves.
 #[cfg(not(target_os = "macos"))]
 pub fn in_use(_: &Path) -> bool {
     false
 }
-
-/// Returns true if a process started from inside `dir` runs in this login session.
-/// Services run in another session. The user cannot close them, but uninstallers can.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn open_in(dir: &Path) -> bool {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::{ProcessStatus::K32EnumProcesses, RemoteDesktop::ProcessIdToSessionId, Threading::*};
     let dir = key(dir);
-    let session = |pid: u32| {
-        let mut s = u32::MAX;
-        // SAFETY: valid out-pointer.
-        (unsafe { ProcessIdToSessionId(pid, &mut s) } != 0).then_some(s)
-    };
-    let own = session(std::process::id());
-    let mut pids = vec![0u32; 1024];
-    let mut bytes = 0;
-    loop {
-        // SAFETY: the buffer is as long as stated.
-        if unsafe { K32EnumProcesses(pids.as_mut_ptr(), (pids.len() * 4) as u32, &mut bytes) } == 0 {
-            return false;
-        }
-        // A completely filled buffer may have cut the list.
-        if (bytes as usize) < pids.len() * 4 {
-            break;
-        }
-        pids.resize(pids.len() * 2, 0);
-    }
-    pids.truncate(bytes as usize / 4);
-    let mut buf = vec![0u16; 32_768];
-    pids.into_iter().filter(|&p| p != 0 && session(p) == own).any(|pid| {
-        let mut len = buf.len() as u32;
-        // SAFETY: the handle is checked and closed, and `len` is the size of the buffer.
-        let ok = unsafe {
-            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if h.is_null() {
-                return false;
-            }
-            let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len);
-            CloseHandle(h);
-            ok
-        };
-        ok != 0 && inside(&key(Path::new(&String::from_utf16_lossy(&buf[..len as usize]))), &dir)
-    })
+    crate::running::programs().iter().any(|p| inside(&key(p), &dir))
 }
 
 fn same_on_disk(path: &Path, node: &Node) -> Result<(), Refusal> {

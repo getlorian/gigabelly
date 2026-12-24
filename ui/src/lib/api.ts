@@ -63,7 +63,7 @@ export interface AppInfo { id: string; name: string; used: number | null; locked
 export interface Removal { gone: boolean; open: boolean }
 export interface Apps { apps: AppInfo[]; orphans: { id: string; parts: Part[] }[] }
 export interface Weigh {
-  points: { ts: number; size: number; files: number }[];
+  points: { ts: number; size: number; files: number; used: number }[];
   changes: { path: string; before: number; after: number }[]; root: string | null;
 }
 export interface Tick { files: number; bytes: number; denied: number; current: string }

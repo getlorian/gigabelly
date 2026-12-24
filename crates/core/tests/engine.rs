@@ -113,10 +113,15 @@ fn rules_need_evidence() {
         put(&home.join(f), 1, 1);
     }
     let t = scan_dir(&home);
-    let f = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs());
+    let f = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs() + 30 * 86_400);
     let count = |r: &str| f.iter().find(|f| f.rule == r).map_or(0, |f| f.items.len());
     assert_eq!(["node_modules", "build_output", "app_cache", "installers"].map(count), [1, 1, 4, 1]);
     assert_eq!(f.iter().find(|f| f.rule == "pnpm_store").map(|f| f.risk), Some(rules::Risk::Info));
+
+    // A project that is being worked on is never offered as safe.
+    let f = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs());
+    let risk = |r: &str| f.iter().find(|f| f.rule == r).map(|f| (f.risk, f.items.len()));
+    assert_eq!((risk("node_modules"), risk("build_output"), risk("recent_projects")), (None, None, Some((rules::Risk::Careful, 2))));
 }
 
 #[test]
@@ -164,6 +169,9 @@ fn skipped_folders_are_not_counted_and_not_carried_off() {
 
     let a = history::Snapshot::take(&t, 1, 0);
     assert!(!a.comparable(&history::Snapshot::take(&scan_dir(&root), 2, 0)));
+    // Two disks used at the same path. Entries of older versions do not name the disk.
+    let on = |disk: &str| history::Snapshot { disk: disk.into(), ..a.clone() };
+    assert!(!on("USB|1").comparable(&on("USB|2")) && on("USB|1").comparable(&on("")));
     // A skipped folder chosen as the root is still scanned.
     o.root = root.join("dev/Thesis");
     assert_eq!(scan(&o, &Progress::default()).unwrap().node(0).files, 1);
@@ -329,6 +337,31 @@ fn running_programs_stay() {
 }
 
 /// Generates a smooth synthetic picture that depends on `seed`.
+/// The cache of an app stays while the app runs, also if it was opened after planning.
+#[cfg(target_os = "macos")]
+#[test]
+fn caches_of_open_apps_stay() {
+    let d = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(d.path()).unwrap();
+    let app = root.join("Nap Test.app/Contents");
+    fs::create_dir_all(app.join("MacOS")).unwrap();
+    fs::write(app.join("Info.plist"), r#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.example.naptest</string></dict></plist>"#).unwrap();
+    fs::copy(std::env::current_exe().unwrap(), app.join("MacOS/nap")).unwrap();
+    put(&root.join("Library/Caches/org.example.naptest/blob"), 5000, 1);
+    let mut t = scan_dir(&root);
+    let id = [t.find(&root.join("Library/Caches/org.example.naptest")).unwrap()];
+    let before = diet::plan(&t, &Guard::new(), &id, None, None);
+    assert_eq!(before.items.len(), 1);
+    let mut child = std::process::Command::new(app.join("MacOS/nap")).args(["--exact", "napper"]).env("BELLY_NAP", "1").stdout(std::process::Stdio::null()).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    let during = diet::plan(&t, &Guard::new(), &id, None, None);
+    let out = diet::execute(Some(&mut t), &Guard::new(), &before, |_| panic!("moved"), |_, _| {});
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(during.blocked.first().map(|b| b.reason), Some(Refusal::Running));
+    assert_eq!((out.count, out.failed.len()), (0, 1));
+}
+
 fn picture(w: usize, h: usize, seed: f32, light: f32) -> Vec<u8> {
     let mut px = Vec::with_capacity(w * h * 4);
     for y in 0..h {

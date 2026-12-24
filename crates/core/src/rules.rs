@@ -38,7 +38,7 @@ use Risk::*;
 /// Paths relative to the home folder. `*` matches every entry at that position,
 /// and each match is counted separately.
 const HOME: &[(&str, &str, Menu, Risk)] = &[
-    ("Library/Developer/Xcode/DerivedData", "xcode_derived", Dev, Safe),
+    ("Library/Developer/Xcode/DerivedData/*", "xcode_derived", Dev, Safe),
     ("Library/Developer/Xcode/iOS DeviceSupport", "xcode_devices", Dev, Careful),
     ("Library/Developer/Xcode/watchOS DeviceSupport", "xcode_devices", Dev, Careful),
     ("Library/Developer/Xcode/tvOS DeviceSupport", "xcode_devices", Dev, Careful),
@@ -102,6 +102,8 @@ fn matches(tree: &Tree, home: &Path, pattern: &str) -> Vec<NodeId> {
 }
 
 const MIN: u64 = 1_000_000;
+/// Build files of a project changed within this time are not offered as safe.
+const ACTIVE: u64 = 14 * 86_400;
 
 /// Number of local Time Machine snapshots on this disk. macOS removes them when
 /// space runs low, and only root can see their size.
@@ -138,7 +140,10 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
                 let apple = tree.name(c).starts_with("com.apple.");
                 // Temp files changed in the last two days may still be in use.
                 let fresh = rule == "temp" && now.saturating_sub(tree.node(c).mtime as u64) < 2 * 86_400;
-                if !apple && !fresh {
+                let active = rule == "xcode_derived" && now.saturating_sub(tree.node(c).mtime as u64) < ACTIVE;
+                if active {
+                    add("recent_projects", Dev, Careful, c);
+                } else if !apple && !fresh {
                     add(rule, menu, risk, c);
                 }
             }
@@ -182,7 +187,12 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
         }
         let name = tree.name(id);
         if let Some((rule, risk)) = project_junk(tree, id, n.parent, name) {
-            add(rule, Dev, risk, id);
+            // Rebuilding interrupts whoever is working on the project right now.
+            if risk == Safe && active(tree, n.parent, now) {
+                add("recent_projects", Dev, Careful, id);
+            } else {
+                add(rule, Dev, risk, id);
+            }
             return false;
         }
         // Editors, version managers and apps keep their own node_modules in these
@@ -197,6 +207,21 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
     }
     found.sort_by_key(|f| std::cmp::Reverse(f.size));
     found
+}
+
+/// Whether the project in this folder was changed shortly before the scan, or since.
+fn active(t: &Tree, project: NodeId, now: u64) -> bool {
+    let recent = |mtime: u64| now.saturating_sub(mtime) < ACTIVE;
+    let own = |&c: &NodeId| project_junk(t, c, project, t.name(c)).is_none();
+    if t.children(project).filter(own).any(|c| recent(t.node(c).mtime as u64)) {
+        return true;
+    }
+    // The scan may be old. Git and editors touch these folders when files change.
+    let dir = t.path(project);
+    [dir.join(".git"), dir].iter().any(|d| {
+        let time = std::fs::symlink_metadata(d).and_then(|m| m.modified()).ok();
+        time.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).is_some_and(|d| recent(d.as_secs()))
+    })
 }
 
 fn project_junk(t: &Tree, id: NodeId, parent: NodeId, name: &str) -> Option<(&'static str, Risk)> {
