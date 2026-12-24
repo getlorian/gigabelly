@@ -1,100 +1,79 @@
-# gigabelly
+<div align="center">
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/hero-still.webp">
+  <img src="docs/hero.webp" width="880" alt="Siyah bereli, turuncu kilden Belly, ucu ısırılmış bir depolama çubuğunun yanında duruyor ve başka yere bakıyor.">
+</picture>
+
+<h3>Senin diskin. Onun öğle yemeği.</h3>
+
+Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaBelly, Mac'inde ya da PC'nde yeri neyin kapladığını gösterir ve geri almana yardım eder.
+
+**Ücretsiz** · **Hesap yok** · **İnternete çıkmaz** · **Türkçe ve İngilizce**
 
 [English](README.md)
 
-**Your storage. His lunch.** Windows ve macOS için disk analiz uygulaması. Rust + Tauri 2 + Svelte 5.
+</div>
 
-## Çalıştırma
+<br>
 
-Gerekenler: Node 20+, [Rust](https://rustup.rs). Windows'ta ayrıca Visual Studio C++ Build Tools.
+## Üç adım
 
-```sh
-npm run setup     # bir kez
-npm run dev       # uygulamayı geliştirme modunda aç
-npm run build     # kurulum paketi üret (target/release/bundle)
-npm test          # bütün testler
-npm run ui        # yalnızca arayüz, tarayıcıda, sahte veriyle
-```
+<table>
+  <tr>
+    <td width="33%"><img src="docs/find.webp" alt="Belly küçük bir küpü yutuyor"></td>
+    <td width="33%"><img src="docs/choose.webp" alt="Belly başındaki ağır küpün altında ezilmiş"></td>
+    <td width="33%"><img src="docs/undo.webp" alt="Küpler Belly'ye geri uçuyor"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>1. Bul</b><br>Diskini tara. Büyükleri, eskileri ve iki kez duranları gör.</td>
+    <td valign="top"><b>2. Sen seç</b><br>Neyin gideceğine sen karar ver. Onaylamadan hiçbir şey yerinden oynamaz.</td>
+    <td valign="top"><b>3. Vaz mı geçtin?</b><br>Her şey çöpte bekler. Mac'te GigaBelly yerine geri koyabilir.</td>
+  </tr>
+</table>
 
-Mac'te `npm run build` DMG aşamasında Finder izni isterse: `CI=true npm run build`.
+## Menüde ne var
 
-## Yapı
-
-| Klasör | İçerik |
+| Sayfa | Ne işe yarar |
 |---|---|
-| `crates/core` | Motor: tarama, arama, kopya bulma, temizlik kuralları, güvenlik |
-| `crates/cli` | `belly` komutu: sunucular ve betikler için, salt okunur |
-| `src-tauri` | Masaüstü kabuğu, arayüzün çağırabildiği komutlar |
-| `ui` | Arayüz |
+| **Belly Map** | Yerin nereye gittiğini tek bakışta gösterir |
+| **Big Boys** | En ağır dosyaların, tek listede |
+| **Belly Diet** | Atabileceğin önbellekler, günlükler ve eski kurulum dosyaları |
+| **Clone Army** | Birebir aynı dosyalar ve birbirine benzeyen fotoğraflar |
+| **Fossil Museum** | Yıllardır değiştirmediğin büyük dosyalar |
+| **App Buffet** | Uygulamayı, geride bıraktıklarıyla birlikte kaldırır (Mac) |
+| **Dev Calories** | Yazılımcılar için: `node_modules`, derleme çıktıları, paket önbellekleri |
+| **Weight History** | Geçen seferden beri ne büyümüş |
 
-### Marka rengini değiştirmek
+Sade adlar istiyorsan ya da şaka istemiyorsan ikisi de ayarlardan değişir. Belly anlayışla karşılamaya çalışır.
 
-`ui/src/brand.ts` içindeki `BRAND` satırını değiştir. Düğmeler, bağlantılar ve Belly'nin bütün tonları ondan türer. Uygulama simgesi ve HTML raporunun rengi için ardından `npm run icon` çalıştır.
+## Dosyaların güvende
 
-Anlam taşıyan renkler `ui/src/app.css` içinde ve marka renginden bağımsızdır: kalıcı silme (`--danger`), temizlenebilir (`--pickle`), klasörler ve dosya türleri. Metinde ad `GigaBelly`, logoda `gigabelly` yazılır.
+Her şeyi yer ama terbiyelidir.
 
-### Yazı tipleri
+- **Önce çöpe.** Dosyalar ancak sen sifonu çekip onaylayınca kalıcı olarak silinir.
+- **Sistem dosyalarına dokunmaz.** Anahtarlarına ve "Dokunulmayacaklar" listene de.
+- **Kopyaları temizlerken bir tanesi hep kalır.**
+- **Bulut için uyarır.** iCloud, Dropbox, OneDrive ya da Google Drive'dan silinen şey diğer cihazlarından da gider. Bunu onaylamadan önce söyler.
+- **Diskinde ne olduğu aranızda kalır.** İnternet bağlantısı yok, takip yok.
 
-Üç ses var, hepsi `ui/src/app.css` başında:
+## GigaBelly'yi edin
 
-- `--logo` (DynaPuff): yalnızca logo
-- `--display` (Nunito): başlıklar, büyük sayılar (`.figure`), Belly'nin sözleri (`.voice`)
-- `--ui` (Mac'te sistem yazısı, Windows'ta Geist): liste, menü, düğme, dosya adı ve yolu
+Henüz hazır bir indirme yok. İlki [Releases](https://github.com/getlorian/gigabelly/releases) sayfasında çıkacak.
 
-Yazı boyutları da oradaki dokuz basamaklı ölçekten seçilir.
+GigaBelly daha genç. Apple Silicon Mac'lerde geliştiriliyor ve kullanılıyor. Windows sürümü otomatik testlerden geçiyor ama gerçek bir PC'de henüz denenmedi.
 
-### Maskotu değiştirmek
+Terminalle aran iyiyse [kendin derleyebilirsin](docs/development.tr.md#çalıştırma).
 
-`ui/src/mascot/` içine `MascotProps` alan bir bileşen yaz (`fullness`, `mood`, `pokes`), `index.ts` içindeki `MASCOTS` listesine bir satır ekle. Birden fazla maskot varsa ayarlarda seçim kendiliğinden görünür.
+## Belly'yi besle
 
-Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bir tepki ya da sahne eklemek için listeye bir öğe eklemek yeter. Berenin fiziği `hat.ts`, tutup fırlatma `ui/src/lib/fling.ts`, silme düğmesine ve senin yokluğuna tepkisi `ui/src/lib/whims.svelte.ts` içinde. Kışın yağan karın tarihleri `ui/src/lib/season.svelte.ts` içindeki `FROM` ve `TO`, karın davranışı `snow.ts` içinde. Yılbaşı gösterisinin zamanlaması `ui/src/mascot/moves.ts` içindeki `SHOW`; denemek için `npm run ui` adresine `#now=2027-01-01T10:00:00` ekle.
+GigaBelly ücretsiz ve açık kaynak. Sana biraz yer açtıysa [ona bir öğle yemeği ısmarlayabilirsin](https://github.com/sponsors/getlorian).
 
-### Şaka ve kural eklemek
+Bir sorun mu buldun, bir fikrin mi var? [Bize yaz](https://github.com/getlorian/gigabelly/issues). Katkı vermek istersen [CONTRIBUTING.md](CONTRIBUTING.md) ve [geliştirici notları](docs/development.tr.md) ile başla.
 
-- Metinler ve Belly'nin inkârları: `ui/src/lib/i18n.ts`
-- Başarımlar: `ui/src/lib/achievements.ts`
-- Temizlik kuralları: `crates/core/src/rules.rs`
+<br>
 
-## Güvenlik kuralları
-
-1. Arayüz silinecek bir dosya yolu gönderemez. Yalnızca öğe numaralarını, hangi taramaya ait olduklarını ve onaylanan planın tek kullanımlık anahtarını gönderir. Tarama değiştiyse eski numaralar geçmez.
-2. Kalıcı silme yoktur, her şey sistemin çöp kutusuna gider. Tek istisna, ayrıca onay isteyen "Sifonu çek".
-3. Sistem klasörleri, anahtarlar (`.ssh` gibi), ana klasörler ve uygulama paketlerinin içi kapalıdır (`guard.rs`).
-4. Taşımadan hemen önce her öğe yeniden denetlenir. Taramadan sonra değişen dosyaya dokunulmaz. Tarama 10 dakikadan eskiyse klasörler yeniden ölçülür, değişen onayda belirtilir.
-5. Kopya temizliğinde en az bir kopya her zaman kalır. Benzer fotoğraflarda da öyle.
-6. İnternet bağlantısı ve telemetri yoktur.
-7. "Dokunulmayacaklar" listesindeki yer, içindekiler ve onu çevreleyen klasörler silinemez.
-8. İçinden bir program çalışan klasör taşınmaz (Mac).
-9. Son on temizlik geri alınabilir (Mac). Geri alma, çöptekinin aynı dosya olduğunu doğrular ve hiçbir şeyin üstüne yazmaz.
-10. Uygulama kaldırılamazsa verilerine de dokunulmaz.
-11. iCloud, Dropbox, OneDrive ve Google Drive içindeki öğeler onayda ayrıca belirtilir, çünkü diğer cihazlardan da silinirler.
-12. "Dokunulmayacaklar" listesi okunamazsa yedekten geri gelir. O da olmazsa kullanıcı listeyi gözden geçirene kadar hiçbir şey silinmez.
-
-## Bu bilgisayarda saklananlar
-
-Mac'te `~/Library/Application Support/app.gigabelly.desktop` içinde: `state.json` (ayarlar) ve yedeği `state.backup.json`, `history.json` (tartı), `scan.bin` (son tarama, dosya adları dahil), `undo.json` (son on temizlik). Bozulan bir ayar dosyası `state.damaged.json` adıyla kenara konur. Klasör silinirse uygulama sıfırdan başlar.
-
-## IT için
-
-```sh
-belly scan /srv --format json --private   # table, csv, html de olur
-belly scan D:\ --gentle                   # iki iş parçacığıyla
-belly scan /srv --skip /srv/backup        # bu klasörü atla
-belly disks --fail-above 90               # herhangi bir disk %90'ı geçtiyse çıkış kodu 2
-```
-
-## Bilinen sınırlar
-
-- Paketler imzasız. Dağıtım için Apple Developer ve Windows kod imzalama sertifikası gerekir.
-- Mac'te tam sonuç için Tam Disk Erişimi izni gerekir. Uygulama eksik okunan klasör sayısını gösterir.
-- Geri alma, önizleme ve uygulama kaldırma yalnızca Mac'te var. Windows'ta silinenler Geri Dönüşüm Kutusu'ndan elle alınır.
-- App Store'dan kurulan uygulamalar yönetici izni ister, onları Finder'dan silmek gerekir. Uygulamaların `Library/Preferences` içindeki küçük ayar dosyaları yerinde kalır.
-- Güncelleme denetimi yok: bunun için sürümlerin yayınlandığı bir adres gerekir.
-- Windows'ta sabit bağlantılar (çoğu `C:\Windows\WinSxS` içinde) birden fazla sayılır, toplam gerçekten büyük görünebilir.
-- APFS klonları taramada ayrı ayrı sayılır, kopya aramasında israf sayılmaz.
-
-## Destek ve lisans
-
-GigaBelly ücretsiz. İşine yaradıysa [destek olabilirsin](https://github.com/sponsors/getlorian).
-
-[GPL-3.0](LICENSE), [Lorian](https://github.com/getlorian). Kullanabilir, değiştirebilir ve paylaşabilirsin; değiştirip paylaşırsan kaynağını da paylaşman gerekir. Kendi sürümüne kendi adını ve maskotunu ver ki karışmasınlar.
+<div align="center">
+<sub><a href="https://github.com/getlorian">Lorian</a> yapımı · <a href="LICENSE">GPL-3.0</a> · <a href="SECURITY.md">Güvenlik</a><br>
+Kullanabilir, değiştirebilir ve paylaşabilirsin. Değiştirip paylaşırsan kaynağını da paylaş, kendi adını ve maskotunu ver.</sub>
+</div>
