@@ -1,6 +1,10 @@
+import { datesFor, numbersFor } from './locale';
 import { app, lang, mainDisk } from './state.svelte';
 
-const locale = () => (lang() === 'tr' ? 'tr-TR' : 'en-US');
+const NUMBERS = numbersFor(navigator.language);
+const DATES = datesFor(navigator.language);
+const locale = () => (lang() === 'tr' ? 'tr-TR' : NUMBERS);
+const dateLocale = () => (lang() === 'tr' ? 'tr-TR' : DATES);
 
 /** Uses the system file manager's units: 1000 on macOS, 1024 on Windows. */
 export function splitBytes(b: number): [value: string, unit: string] {
@@ -19,9 +23,9 @@ export const count = (n: number) => n.toLocaleString(locale());
 export const percent = (f: number) =>
   (Math.floor(f * 100) / 100).toLocaleString(locale(), { style: 'percent', maximumFractionDigits: 0 });
 export const date = (ts: number) =>
-  new Date(ts * 1000).toLocaleDateString(locale(), { year: 'numeric', month: 'short', day: 'numeric' });
+  new Date(ts * 1000).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
 export const dateTime = (ts: number) =>
-  new Date(ts * 1000).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  new Date(ts * 1000).toLocaleString(dateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 /** Shortens a home directory path: `/Users/ada/dev` becomes `~/dev`. */
 export const shortPath = (p: string) => p.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Z]:\\Users\\[^\\]+)(?=[\\/]|$)/, '~');
 /** Name of a disk. Windows disks are also told apart by their letter. */

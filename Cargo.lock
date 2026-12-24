@@ -302,7 +302,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "belly-core"
-version = "0.12.3"
+version = "0.12.4"
 dependencies = [
  "blake3",
  "getrandom 0.3.4",
@@ -1457,7 +1457,7 @@ dependencies = [
 
 [[package]]
 name = "gigabelly"
-version = "0.12.3"
+version = "0.12.4"
 dependencies = [
  "belly-core",
  "objc2",
@@ -1477,7 +1477,7 @@ dependencies = [
 
 [[package]]
 name = "gigabelly-cli"
-version = "0.12.3"
+version = "0.12.4"
 dependencies = [
  "belly-core",
  "clap",

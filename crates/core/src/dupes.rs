@@ -30,6 +30,8 @@ pub struct DupeProgress {
     pub stage: AtomicU64,
     pub done: AtomicU64,
     pub total: AtomicU64,
+    /// HEIC photos that could not be decoded. Windows has no built-in decoder for them.
+    pub unread: AtomicU64,
     pub cancel: AtomicBool,
 }
 

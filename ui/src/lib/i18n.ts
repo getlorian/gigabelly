@@ -277,6 +277,7 @@ const S = {
   c_looks: ['Look-alikes', 'Benzer fotoğraflar'],
   looks: ['Find look-alikes', 'Benzerleri bul'],
   looks_note: ['Finds photos that look alike: smaller copies, edits, shots taken a second apart. Photos inside a photo library or a software project are skipped. Nothing is selected for you.', 'Birbirine benzeyen fotoğrafları bulur: küçültülmüş kopyalar, düzenlenmiş hâller, peş peşe çekilenler. Fotoğraf arşivinin ve yazılım projelerinin içi atlanır. Hiçbiri senin yerine seçilmez.'],
+  looks_unread: ['HEIC photos that could not be opened and compared: {n}', 'Açılamadığı için karşılaştırılamayan HEIC fotoğraf: {n}'],
   looks_busy: ['Looking at your photos', 'Fotoğraflarına bakıyor'],
   looks_none: ['No look-alikes. You really never took two?', 'Benzer yok. Hiç mi iki kere çekmedin?'],
   looks_found: ['{n} groups of look-alikes', '{n} grup benzer fotoğraf'],

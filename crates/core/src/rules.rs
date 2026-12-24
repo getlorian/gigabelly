@@ -49,6 +49,10 @@ const HOME: &[(&str, &str, Menu, Risk)] = &[
     (".npm/_cacache", "pkg_cache", Dev, Safe),
     ("AppData/Local/npm-cache", "pkg_cache", Dev, Safe),
     ("AppData/Local/pip/cache", "pkg_cache", Dev, Safe),
+    ("AppData/Local/uv/cache", "pkg_cache", Dev, Safe),
+    ("AppData/Local/Yarn/Cache", "pkg_cache", Dev, Safe),
+    ("AppData/Local/Yarn/Berry/cache", "pkg_cache", Dev, Safe),
+    ("AppData/Local/go-build", "pkg_cache", Dev, Safe),
     (".cache/pip", "pkg_cache", Dev, Safe),
     (".cache/uv", "pkg_cache", Dev, Safe),
     (".cargo/registry", "pkg_cache", Dev, Safe),
@@ -74,6 +78,9 @@ const HOME: &[(&str, &str, Menu, Risk)] = &[
     ("AppData/Local/CrashDumps", "logs", Junk, Safe),
     ("AppData/Local/Temp/*", "temp", Junk, Safe),
     ("Library/Application Support/MobileSync/Backup/*", "phone_backup", Junk, Careful),
+    // iTunes from Apple's site, then the apps from the Microsoft Store.
+    ("AppData/Roaming/Apple Computer/MobileSync/Backup/*", "phone_backup", Junk, Careful),
+    ("Apple/MobileSync/Backup/*", "phone_backup", Junk, Careful),
 ];
 
 /// Folders that hold Chromium profiles: browsers, and apps built like one (Slack, Discord, VS Code).
@@ -155,7 +162,7 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
                 parts.into_iter().for_each(|c| add("app_cache", Junk, Safe, c));
             }
         }
-        if let Some(d) = tree.find(&home.join("Downloads")) {
+        if let Some(d) = tree.find(&crate::folders::downloads(home)) {
             for c in tree.children(d) {
                 let n = tree.name(c).to_lowercase();
                 let installer = [".dmg", ".pkg", ".msi", ".iso"].iter().any(|e| n.ends_with(e))

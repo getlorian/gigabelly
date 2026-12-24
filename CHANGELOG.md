@@ -2,6 +2,22 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.12.4 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.12.4_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Düzeltildi**
+- Windows'ta OneDrive'a ya da başka diske taşınmış Masaüstü, Belgeler, İndirilenler, Resimler, Müzik ve Videolar klasörleri artık yeni yerlerinde de korunuyor. İçindekiler eskisi gibi seçilebiliyor
+- Windows'ta İndirilenler klasörü taşınmışsa eski kurulum dosyaları yeni yerinde aranıyor
+- Tarih ve sayılar İngilizce arayüzde kullanıcının bölgesine göre yazılıyor. Önceden herkes ABD biçimini görüyordu
+
+**Eklendi**
+- Belly Diet Windows'ta iPhone yedeklerini, Dev Calories uv, Yarn ve Go önbelleklerini buluyor
+- Benzer fotoğraf aramasında açılamayan HEIC fotoğrafların sayısı yazıyor
+
+**Henüz denenmedi**
+- Windows değişiklikleri gerçek bir Windows bilgisayarda çalıştırılmadı
+
 ## 0.12.3 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.12.3_aarch64.dmg` (Apple Silicon, imzasız)

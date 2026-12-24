@@ -279,3 +279,16 @@ fn a_moved_folder_is_complete_and_only_then_erased() {
     let (out, left) = erase::erase(left, &Guard::new(), |_| {});
     assert!(out.count == 1 && left.is_empty() && !trash.exists() && !record.exists(), "{:?}", out.failed);
 }
+
+#[test]
+fn personal_folders_are_protected_where_they_are_now() {
+    let all = folders::personal();
+    assert!(!all.is_empty());
+    let g = Guard::new();
+    for d in &all {
+        assert!(g.check_location(d).is_err(), "{}", d.display());
+    }
+    let home = guard::home().unwrap();
+    assert!(all.contains(&folders::downloads(&home)));
+    assert_eq!(folders::downloads(Path::new(r"D:\ada")), Path::new(r"D:\ada\Downloads"));
+}

@@ -79,7 +79,7 @@ Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bi
 
 ## Bu bilgisayarda saklananlar
 
-Mac'te `~/Library/Application Support/app.gigabelly.desktop` içinde: `state.json` (ayarlar) ve yedeği `state.backup.json`, `history.json` (tartı), `scans/` (en fazla beş yerin son taraması, dosya adları dahil) ve listesi `scans.json`, `undo.json` (son elli temizlik), `moves.json` (başka diske taşınanlar). Bozulan bir ayar dosyası `state.damaged.json` adıyla kenara konur. Klasör silinirse uygulama sıfırdan başlar.
+Mac'te `~/Library/Application Support/app.gigabelly.desktop`, Windows'ta `%APPDATA%\app.gigabelly.desktop` içinde: `state.json` (ayarlar) ve yedeği `state.backup.json`, `history.json` (tartı), `scans/` (en fazla beş yerin son taraması, dosya adları dahil) ve listesi `scans.json`, `undo.json` (son elli temizlik), `moves.json` (başka diske taşınanlar). Bozulan bir ayar dosyası `state.damaged.json` adıyla kenara konur. Klasör silinirse uygulama sıfırdan başlar.
 
 ## IT için
 
@@ -95,6 +95,7 @@ belly disks --fail-above 90               # herhangi bir disk %90'ı geçtiyse �
 - Paketler imzasız. Dağıtım için Apple Developer ve Windows kod imzalama sertifikası gerekir.
 - Mac'te tam sonuç için Tam Disk Erişimi izni gerekir. Uygulama eksik okunan klasör sayısını gösterir. İzin vermek istemeyen tek tek klasör seçebilir, diğerleri taramaya girmez.
 - Önizleme yalnızca Mac'te var.
+- Windows'ta HEIC fotoğraflar açılamaz, bu yüzden benzer fotoğraf aramasına girmez. Kaç tane olduğu sayfada yazar.
 - Windows'ta Geri Dönüşüm Kutusu'na girmeden silinenler (kutu kapalıysa ya da öğe çok büyükse) geri alınamaz. Microsoft Store uygulamaları listelenmez, kalıntılar da yalnızca GigaBelly açıkken kaldırılan programlar için bulunur.
 - App Store'dan kurulan uygulamalar yönetici izni ister, onları Finder'dan silmek gerekir. Uygulamaların `Library/Preferences` içindeki küçük ayar dosyaları yerinde kalır.
 - Windows'ta sabit bağlantılar (çoğu `C:\Windows\WinSxS` içinde) birden fazla sayılır, toplam gerçekten büyük görünebilir.

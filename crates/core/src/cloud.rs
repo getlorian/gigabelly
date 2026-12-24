@@ -3,7 +3,7 @@
 
 use crate::diet::Plan;
 use crate::guard::{home, inside, key};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Sync folders in the home folder: lowercase name prefix and service.
 const IN_HOME: &[(&str, &str)] = &[
@@ -21,12 +21,8 @@ impl Places {
     /// the app is open.
     pub fn now() -> Self {
         let mut p = home().map_or(Places { roots: vec![] }, |h| Self::for_home(&h, icloud_has));
-        if cfg!(windows) {
-            for v in ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"] {
-                if let Some(d) = std::env::var_os(v).map(PathBuf::from).filter(|d| d.is_absolute()) {
-                    p.add(&d, "OneDrive");
-                }
-            }
+        for d in crate::folders::onedrive() {
+            p.add(&d, "OneDrive");
         }
         p
     }

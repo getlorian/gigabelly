@@ -10,6 +10,7 @@ pub mod diet;
 pub mod disks;
 pub mod dupes;
 pub mod erase;
+pub mod folders;
 pub mod guard;
 pub mod history;
 pub mod kind;

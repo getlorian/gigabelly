@@ -44,6 +44,8 @@ export interface Suggestion {
   rule: string; menu: 'dev' | 'junk'; risk: 'safe' | 'careful' | 'info'; size: number; items: number[]; details: Item[];
 }
 export interface Army { size: number; waste: number; files: Item[] }
+/** `unread`: HEIC photos that could not be opened and compared. */
+export interface Looks { groups: Army[]; unread: number }
 export interface Plan {
   token: string; items: { id: number | null; path: string; size: number; files: number; dir: boolean; kind: Kind; changed: boolean; cloud: string | null }[];
   blocked: { path: string; reason: Refusal }[]; total: number; files: number;
@@ -119,7 +121,7 @@ export const api = {
   fossils: (years: number) => call<Item[]>('fossils', { years }),
   suggestions: () => call<Suggestion[]>('suggestions'),
   findClones: (minMb: number, onTick: (t: HuntTick) => void) => call<Army[]>('find_clones', { minMb }, onTick),
-  findLooks: (onTick: (t: HuntTick) => void) => call<Army[]>('find_looks', {}, onTick),
+  findLooks: (onTick: (t: HuntTick) => void) => call<Looks>('find_looks', {}, onTick),
   thumb: (id: number) => call<ArrayBuffer>('thumb', { id }),
   preview: (id: number) => call<void>('preview', { id }),
   makePlan: (ids: number[], groups: Groups, scan: number) => call<Plan>('make_plan', { ids, groups, scan }),

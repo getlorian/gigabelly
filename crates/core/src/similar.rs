@@ -65,7 +65,13 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
                     return None;
                 }
                 let path = tree.path(id);
-                let look = guard.check_location(&path).ok().and_then(|_| describe(id, tree.node(id).size, &shrink(&path)?));
+                let look = guard.check_location(&path).ok().and_then(|_| {
+                    let small = shrink(&path);
+                    if small.is_none() && is_heic(&path) {
+                        p.unread.fetch_add(1, Relaxed);
+                    }
+                    describe(id, tree.node(id).size, &small?)
+                });
                 p.done.fetch_add(1, Relaxed);
                 look
             })
@@ -94,6 +100,10 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
         out.sort_by_key(|g| std::cmp::Reverse(g.waste));
         if p.cancel.load(Relaxed) { vec![] } else { out }
     })
+}
+
+fn is_heic(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e.eq_ignore_ascii_case("heic") || e.eq_ignore_ascii_case("heif"))
 }
 
 fn describe(id: NodeId, bytes: u64, s: &Small) -> Option<Look> {
