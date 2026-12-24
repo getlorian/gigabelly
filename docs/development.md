@@ -62,22 +62,24 @@ The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svel
 ## Safety rules
 
 1. The interface cannot send a path to be removed. It sends item numbers, the scan they belong to and the one-time token of a confirmed plan. Numbers from an older scan are rejected.
-2. Nothing is deleted permanently. Everything goes to the system trash. The only exception is "Flush", which asks separately.
+2. Nothing is deleted permanently. Everything goes to the system trash. There are two exceptions, and both ask separately: "Flush" empties the whole trash, and "Erase only what I removed here" erases items from the undo list after checking that each is still the same file in a trash folder (`erase.rs`).
 3. System folders, keys (such as `.ssh`), home folders and the inside of app packages are off limits (`guard.rs`).
 4. Every item is checked again right before it is moved. A file that changed since the scan is not touched. If the scan is older than 10 minutes, folders are measured again and changes are shown in the confirmation.
 5. At least one copy always remains when duplicates or similar photos are removed.
 6. There is no telemetry. The only network access is the update check: at most once a day the app asks the GitHub release page for the latest version number. It downloads and installs nothing, and it can be turned off.
 7. A place on the "Hands off" list, its contents and the folders around it cannot be removed.
 8. A folder with a running program inside is not moved (macOS).
-9. The last ten cleanups can be undone. Undo verifies that the file in the trash is the same one and never overwrites anything.
+9. The last fifty cleanups can be undone. Undo verifies that the file in the trash is the same one and never overwrites anything.
 10. If an app cannot be removed, its data is not touched either. On Windows only the program's own registered uninstaller removes it. Its folder never goes to the trash, and what it left in `AppData` is offered only after its registry entry is gone, never preselected (`programs.rs`).
 11. Items in iCloud, Dropbox, OneDrive and Google Drive are pointed out in the confirmation, because they disappear from other devices too.
 12. If the "Hands off" list cannot be read, it is restored from its backup. If that fails too, nothing is removed until the user has reviewed the list.
 13. The cache of a running program is not removed. Build files of a project changed in the last two weeks are never offered as safe.
+14. Moving to another disk copies first, reads the copy back from that disk and compares it. Only then does the original go to the trash. Nothing on the other disk is overwritten, and an interrupted copy leaves the original in place (`relocate.rs`). App data, hidden folders, network drives and files that are only in the cloud are left out.
+15. While the copy on the other disk cannot be checked, the original is not erased by "Erase only what I removed here".
 
 ## Data stored on this computer
 
-On macOS in `~/Library/Application Support/app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json` and `undo.json` (last ten cleanups). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
+On macOS in `~/Library/Application Support/app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json` and `undo.json` (last fifty cleanups) and `moves.json` (what was moved to other disks). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
 
 ## For IT
 

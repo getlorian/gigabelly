@@ -62,7 +62,7 @@ pub struct Failure {
     pub error: String,
 }
 
-fn token() -> String {
+pub(crate) fn token() -> String {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).expect("OS random source");
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -204,7 +204,7 @@ pub fn execute(
                     out.count += 1;
                     gone.insert(item.path.clone());
                     if let Some(to) = to {
-                        out.trail.push(Moved { from: path, to, stamp, size: item.size, files: item.files as u64, id: item.id });
+                        out.trail.push(Moved { from: path, to, stamp, size: item.size, files: item.files as u64, id: item.id, copy: None });
                     }
                     out.bytes += item.size;
                     out.files += item.files as u64;

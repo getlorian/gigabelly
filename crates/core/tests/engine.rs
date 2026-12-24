@@ -2,7 +2,7 @@
 use belly_core::guard::{Guard, Refusal};
 use belly_core::*;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 fn put(p: &Path, len: usize, byte: u8) {
     fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -279,10 +279,10 @@ fn several_cleanups_come_back_in_any_sensible_order() {
 fn only_so_many_cleanups_are_kept() {
     let d = tempfile::tempdir().unwrap();
     let mut all = vec![];
-    for i in 0..14u64 {
+    for i in 0..undo::KEEP as u64 + 4 {
         let to = d.path().join(format!("{i}"));
         put(&to, 10, 1);
-        let m = undo::Moved { from: d.path().join(format!("from{i}")), stamp: guard::Stamp::of(&to).unwrap(), to, size: 10, files: 1, id: None };
+        let m = undo::Moved { from: d.path().join(format!("from{i}")), stamp: guard::Stamp::of(&to).unwrap(), to, size: 10, files: 1, id: None, copy: None };
         undo::push(&mut all, undo::Batch { ts: i + 1, scan: 0, items: vec![m] });
     }
     assert_eq!((all.len(), all[0].ts), (undo::KEEP, 5));
@@ -431,4 +431,74 @@ fn really_moves_to_the_trash() {
     assert!(!to.exists());
     fs::remove_file(&f).unwrap();
     assert!(trash::move_to_trash(&f).is_err(), "a missing file must be reported");
+}
+
+#[test]
+fn only_our_own_trash_is_erased() {
+    let d = tempfile::tempdir().unwrap();
+    let root = fs::canonicalize(d.path()).unwrap();
+    for f in ["home/a/x", "home/b", "home/c", "home/kept", ".Trash/yours"] {
+        put(&root.join(f), 5000, 1);
+    }
+    let moved = |name: &str, to: PathBuf| {
+        fs::rename(root.join("home").join(name), &to).unwrap();
+        undo::Moved { from: root.join("home").join(name), stamp: guard::Stamp::of(&to).unwrap(), to, size: 5000, files: 1, id: None, copy: None }
+    };
+    let trash = |n: &str| root.join(".Trash").join(n);
+    let (a, b, kept) = (moved("a", trash("a")), moved("b", trash("b")), moved("kept", trash("kept")));
+    // Read-only folders, as in the Go module cache.
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(trash("a"), fs::Permissions::from_mode(0o555)).unwrap();
+    // Replaced in the trash by something else of the same name.
+    fs::remove_file(trash("b")).unwrap();
+    put(&trash("b"), 70, 2);
+    // A damaged list that points outside the trash.
+    let outside = undo::Moved { from: root.join("x"), to: root.join("home/c"), stamp: guard::Stamp::of(&root.join("home/c")).unwrap(), size: 1, files: 1, id: None, copy: None };
+    let g = Guard::new().keep([root.join("home/kept")]);
+    let (out, left) = belly_core::erase::erase(vec![a, b, kept, outside], &g, |_| {});
+    assert_eq!((out.count, out.bytes, out.failed.len(), left.len()), (1, 5000, 2, 2));
+    assert!(!trash("a").exists());
+    for stays in [trash("b"), trash("kept"), trash("yours"), root.join("home/c")] {
+        assert!(stays.exists(), "{stays:?}");
+    }
+}
+
+#[test]
+fn room_is_made_with_the_cheapest_items() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    for (f, mb) in [("Library/Logs/one/l", 3), ("Library/Caches/com.belly.a/b", 4), ("Library/Caches/com.belly.big/b", 20), ("dev/app/node_modules/x", 30), ("Downloads/a.dmg", 50)] {
+        put(&home.join(f), mb * 1_000_000, 1);
+    }
+    put(&home.join("dev/app/package.json"), 1, 1);
+    let t = scan_dir(&home);
+    let g = Guard::for_home(Some(home.clone()));
+    let later = now_secs() + 30 * 86_400;
+    let make = |mb: u64| belly_core::room::make(&t, &g, rules::suggest(&t, &g, Some(&home), later), mb * 1_000_000, &Default::default(), later);
+    let rules = |r: &belly_core::room::Room| r.picked.iter().map(|f| (f.rule, f.items.len())).collect::<Vec<_>>();
+    assert_eq!(rules(&make(2)), [("logs", 1)]);
+    // The big cache alone is enough, so the logs stay.
+    assert_eq!(rules(&make(19)), [("app_cache", 1)]);
+    let all = make(500);
+    assert_eq!(rules(&all), [("logs", 1), ("app_cache", 2), ("node_modules", 1)]);
+    assert!(all.size < 500_000_000 && all.yours.iter().any(|f| f.rule == "installers"), "the rest is left to the user");
+}
+
+#[test]
+fn growth_is_named_once_and_precisely() {
+    let snap = |f: &[(&str, u64)]| history::Snapshot {
+        ts: 1, root: "/".into(), total: 0, files: 0, disk_used: 0, skipped: vec![], disk: String::new(),
+        folders: f.iter().map(|(p, mb)| (p.to_string(), mb * 1_000_000)).collect(),
+    };
+    let old = snap(&[("/U", 900), ("/U/a", 500), ("/U/a/dev", 100), ("/U/a/dev/x", 80), ("/U/a/Movies", 300), ("/U/a/old", 60)]);
+    let new = snap(&[("/U", 1240), ("/U/a", 840), ("/U/a/dev", 300), ("/U/a/dev/x", 280), ("/U/a/Movies", 300), ("/U/a/new", 200)]);
+    let d: Vec<_> = history::diff(&old, &new).into_iter().map(|c| (c.path, c.before / 1_000_000, c.after / 1_000_000)).collect();
+    let want = [("/U/a/dev/x", 80, 280), ("/U/a/new", 0, 200), ("/U/a/old", 60, 0)].map(|(p, b, a)| (p.to_string(), b, a));
+    assert_eq!(d, want);
+    for (path, name) in [
+        ("/Users/a/Library/Containers/com.docker.docker/Data/vms", "Docker"), ("/Users/a/Library/Caches/com.spotify.client", "Spotify"),
+        ("/Users/a/Library/Application Support/Steam/steamapps", "Steam"), (r"C:\Users\a\AppData\Local\Docker\wsl", "Docker"), ("/Users/a/Movies/v1.2.3 cut", "v1.2.3 cut"), ("/Users/a/dev", "dev"),
+    ] {
+        assert_eq!(history::short_name(path), name);
+    }
 }

@@ -32,6 +32,12 @@ pub enum Refusal {
     Admin,
     /// Registered as not removable by its maker or an administrator.
     NoRemove,
+    /// A program looks for it at this place, so it cannot be moved elsewhere.
+    Fixed,
+    /// The file system of the other disk cannot hold a file of this size.
+    TooBig,
+    /// Only in the cloud, or something that cannot be copied faithfully.
+    NoCopy,
 }
 
 pub fn home() -> Option<PathBuf> {

@@ -4,15 +4,15 @@
   import { prefersReducedMotion, Tween } from 'svelte/motion';
   import Page from '../lib/Page.svelte';
   import ToiletBowl from '../lib/ToiletBowl.svelte';
-  import { api, type Undoable } from '../lib/api';
-  import { bytes, count, dateTime } from '../lib/format';
-  import { t, tj } from '../lib/i18n';
+  import { api, type Away, type Erased, type Undoable } from '../lib/api';
+  import { bytes, count, dateTime, shortPath } from '../lib/format';
+  import { failure, t, tj } from '../lib/i18n';
   import { expand } from '../lib/motion';
   import { bait } from '../lib/whims.svelte';
   import { app, attempt, complain, undo, unlock } from '../lib/state.svelte';
 
   let size = $state<number | null | undefined>();
-  let asking = $state(false);
+  let asking = $state<false | 'all' | 'ours'>(false);
   let busy = $state(false);
   let basin = $state<ReturnType<typeof ToiletBowl>>();
   /** True while the flush animation is running. */
@@ -21,8 +21,29 @@
   let past = $state.raw<Undoable[]>([]);
   const last = $derived(past[0]);
   let older = $state(false);
+  /** Things that are on another disk now. */
+  let away = $state.raw<Away[]>([]);
+  let far = $state(false);
+
+  const ours = $derived(past.reduce((s, u) => s + u.bytes, 0));
+  let erasing = $state<number | null>(null);
+  let erased = $state.raw<Erased | null>(null);
+  async function eraseOurs() {
+    busy = true;
+    erasing = 0;
+    erased = (await attempt(api.eraseOurs(past.map((u) => u.ts), (n) => (erasing = n)))) ?? null;
+    await recount();
+    asking = busy = false;
+    erasing = null;
+    await load();
+  }
+  async function recount() {
+    const d = await attempt(api.disks());
+    if (d && app.boot) app.boot.disks = d;
+    if (app.overview?.disk) app.overview.disk = d?.find((x) => x.mount === app.overview!.disk!.mount) ?? app.overview.disk;
+  }
   const load = async () => {
-    [size, past] = await Promise.all([attempt(api.toiletSize()), attempt(api.undoList()).then((u) => u ?? [])]);
+    [size, past, away] = await Promise.all([attempt(api.toiletSize()), attempt(api.undoList()).then((u) => u ?? []), attempt(api.movedList()).then((m) => m ?? [])]);
   };
   $effect(() => {
     void app.rev;
@@ -59,6 +80,7 @@
   }
   async function flush() {
     busy = true;
+    erased = null;
     // The lever moves at once and the water swirls for as long as the system needs.
     // The drain opens only when the trash is empty. Otherwise the water calms down again.
     const show = !prefersReducedMotion.current;
@@ -84,9 +106,7 @@
         if (size) size = 0;
       }
       unlock('flush');
-      const d = await attempt(api.disks());
-      if (d && app.boot) app.boot.disks = d;
-      if (app.overview?.disk) app.overview.disk = d?.find((x) => x.mount === app.overview!.disk!.mount) ?? app.overview.disk;
+      await recount();
     } catch (e) {
       // Brings the mascot back out of the water before showing the error.
       app.pool = null;
@@ -111,7 +131,15 @@
         <p class="figure num">{size ? bytes(going ? counter.current : size) : ''}</p>
         <h2>{size ? t('toilet_has', { a: '' }).trim() : t('toilet_empty')}</h2>
       {/if}
-      {#if asking}
+      {#if asking === 'ours'}
+        <div transition:expand>
+          <p class="ask">{t('ours_ask', { a: bytes(ours) })}</p>
+          <div class="row">
+            <button class="btn" onclick={() => (asking = false)} disabled={busy}>{t('cancel')}</button>
+            <button class="btn danger" onclick={eraseOurs} disabled={busy}>{erasing ? t('working', { n: erasing, m: past.reduce((s, u) => s + u.count, 0) }) : t('flush_yes')}</button>
+          </div>
+        </div>
+      {:else if asking}
         <div transition:expand>
           <p class="ask">{t('flush_ask')}</p>
           <div class="row">
@@ -121,9 +149,19 @@
         </div>
       {:else}
         <div class="row" transition:expand>
-          <button class="btn main" onclick={() => (asking = true)} disabled={size === 0 || going}>{tj('flush', 'flush_plain')}</button>
+          <button class="btn main" onclick={() => (asking = 'all')} disabled={size === 0 || going}>{tj('flush', 'flush_plain')}</button>
           <button class="btn" onclick={() => attempt(api.toiletOpen())}>{t('toilet_look')}</button>
         </div>
+        {#if ours && !going}<button class="btn quiet back num" transition:expand onclick={() => { erased = null; asking = 'ours'; }}>{t('ours', { a: bytes(ours) })}</button>{/if}
+        {#if erased}
+          <div class="past" transition:expand>
+            {#if erased.count}<p>{t('ours_done', { a: bytes(erased.bytes) })}</p>{/if}
+            {#if erased.failed.length}
+              <p class="muted">{t('ours_left', { n: count(erased.failed.length) })}</p>
+              <ul>{#each erased.failed.slice(0, 50) as f (f.path)}<li><span class="grow cut" title={f.path}>{shortPath(f.path)}<small class="muted">{failure(f.error)}</small></span></li>{/each}</ul>
+            {/if}
+          </div>
+        {/if}
         {#if last && !going}<button class="btn quiet back num" transition:expand onclick={() => undo(last.ts)}>{t('undo_last', { a: bytes(last.bytes) })}</button>{/if}
         {#if past.length > 1 && !going}
           <div class="past" transition:expand>
@@ -138,6 +176,18 @@
           </div>
         {/if}
       {/if}
+      {#if away.length && !asking && !going}
+        <div class="past" transition:expand>
+          <button class="btn quiet back num" aria-expanded={far} onclick={() => (far = !far)}>{t('away', { n: count(away.length) })}</button>
+          {#if far}
+            <ul transition:expand>
+              {#each away as a, i (a.path)}
+                <li class={{ off: !a.online }}><span class="grow cut" title={a.path}>{a.path.split(/[\\/]/).at(-1)}<small class="muted">{a.online ? a.disk : t('away_off', { d: a.disk })}</small></span><span class="num muted">{bytes(a.size)}</span><button class="btn" disabled={!a.online} onclick={() => attempt(api.revealMoved(i))}>{t('away_show')}</button></li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {/if}
       {#if app.boot!.saved.cleaned}<p class="muted num">{t('spat_total', { a: bytes(app.boot!.saved.cleaned) })}</p>{/if}
     </div>
   </div>
@@ -149,12 +199,14 @@
   /* On the floor beside the bowl. */
   .place { position: absolute; left: 57%; bottom: -8%; width: 43%; aspect-ratio: 1260 / 1180; pointer-events: none; }
   .text { flex: 0 1 360px; min-width: 0; display: grid; gap: 12px; justify-items: start; }
-  .back { margin-left: -16px; }
+  .back { margin: -5px 0 -5px -16px; }
   .past { width: 100%; }
   .past ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 190px; overflow: auto; }
   .past li { display: flex; align-items: center; gap: 14px; padding: 6px 0; font-size: var(--note); }
   .past li + li { border-top: 1px solid var(--line); }
   .past li .btn { font-size: var(--note); padding: 4px 13px; }
+  .past small { display: block; }
+  .off { opacity: 0.55; }
   .ask { margin-bottom: 14px; }
   .figure:empty { display: none; }
 </style>

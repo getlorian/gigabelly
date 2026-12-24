@@ -62,22 +62,24 @@ Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bi
 ## Güvenlik kuralları
 
 1. Arayüz silinecek bir dosya yolu gönderemez. Yalnızca öğe numaralarını, hangi taramaya ait olduklarını ve onaylanan planın tek kullanımlık anahtarını gönderir. Tarama değiştiyse eski numaralar geçmez.
-2. Kalıcı silme yoktur, her şey sistemin çöp kutusuna gider. Tek istisna, ayrıca onay isteyen "Sifonu çek".
+2. Kalıcı silme yoktur, her şey sistemin çöp kutusuna gider. İki istisna var, ikisi de ayrıca onay ister: "Sifonu çek" bütün çöpü boşaltır, "Yalnızca buradan attıklarımı sil" ise geri alma listesindekileri siler. Önce her birinin hâlâ çöp klasöründeki aynı dosya olduğu doğrulanır (`erase.rs`).
 3. Sistem klasörleri, anahtarlar (`.ssh` gibi), ana klasörler ve uygulama paketlerinin içi kapalıdır (`guard.rs`).
 4. Taşımadan hemen önce her öğe yeniden denetlenir. Taramadan sonra değişen dosyaya dokunulmaz. Tarama 10 dakikadan eskiyse klasörler yeniden ölçülür, değişen onayda belirtilir.
 5. Kopya temizliğinde en az bir kopya her zaman kalır. Benzer fotoğraflarda da öyle.
 6. Telemetri yoktur. Tek ağ erişimi güncelleme denetimidir: uygulama en fazla günde bir kez GitHub’daki sürüm sayfasına son sürüm numarasını sorar. Bir şey indirmez, kurmaz ve kapatılabilir.
 7. "Dokunulmayacaklar" listesindeki yer, içindekiler ve onu çevreleyen klasörler silinemez.
 8. İçinden bir program çalışan klasör taşınmaz (Mac).
-9. Son on temizlik geri alınabilir. Geri alma, çöptekinin aynı dosya olduğunu doğrular ve hiçbir şeyin üstüne yazmaz.
+9. Son elli temizlik geri alınabilir. Geri alma, çöptekinin aynı dosya olduğunu doğrular ve hiçbir şeyin üstüne yazmaz.
 10. Uygulama kaldırılamazsa verilerine de dokunulmaz. Windows'ta programı yalnızca kendi kayıtlı kaldırıcısı kaldırır. Klasörü asla çöpe taşınmaz, `AppData` içinde bıraktıkları ancak kayıt defterindeki girdisi silindikten sonra ve işaretlenmemiş olarak sunulur (`programs.rs`).
 11. iCloud, Dropbox, OneDrive ve Google Drive içindeki öğeler onayda ayrıca belirtilir, çünkü diğer cihazlardan da silinirler.
 12. "Dokunulmayacaklar" listesi okunamazsa yedekten geri gelir. O da olmazsa kullanıcı listeyi gözden geçirene kadar hiçbir şey silinmez.
 13. Çalışan bir programın önbelleği silinmez. Son iki haftada değişmiş bir projenin derleme dosyaları asla güvenli diye sunulmaz.
+14. Başka diske taşırken önce kopyalanır, kopya o diskten geri okunup aslıyla karşılaştırılır. Aslı ancak ondan sonra çöpe gider. Öteki diskte hiçbir şeyin üstüne yazılmaz, yarıda kalan kopya aslına dokunmaz (`relocate.rs`). Uygulama verileri, gizli klasörler, ağ diskleri ve yalnızca bulutta duran dosyalar taşınmaz.
+15. Öteki diskteki kopya doğrulanamıyorsa "Yalnızca buradan attıklarımı sil" aslını silmez.
 
 ## Bu bilgisayarda saklananlar
 
-Mac'te `~/Library/Application Support/app.gigabelly.desktop` içinde: `state.json` (ayarlar) ve yedeği `state.backup.json`, `history.json` (tartı), `scans/` (en fazla beş yerin son taraması, dosya adları dahil) ve listesi `scans.json`, `undo.json` (son on temizlik). Bozulan bir ayar dosyası `state.damaged.json` adıyla kenara konur. Klasör silinirse uygulama sıfırdan başlar.
+Mac'te `~/Library/Application Support/app.gigabelly.desktop` içinde: `state.json` (ayarlar) ve yedeği `state.backup.json`, `history.json` (tartı), `scans/` (en fazla beş yerin son taraması, dosya adları dahil) ve listesi `scans.json`, `undo.json` (son elli temizlik), `moves.json` (başka diske taşınanlar). Bozulan bir ayar dosyası `state.damaged.json` adıyla kenara konur. Klasör silinirse uygulama sıfırdan başlar.
 
 ## IT için
 

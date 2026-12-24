@@ -241,3 +241,41 @@ fn icons_become_pictures() {
     assert!(png.starts_with(b"\x89PNG") && png.len() > 500);
     assert!(programs::icon(r"u\gigabelly-none").is_none() && programs::icon("odd").is_none());
 }
+
+/// Moves within one disk, which the engine allows. Choosing another one is up to the caller.
+#[test]
+fn a_moved_folder_is_complete_and_only_then_erased() {
+    // Not in the temporary folder: that is in AppData, where nothing may be moved from.
+    let d = tempfile::Builder::new().prefix("move").tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
+    let real = fs::canonicalize(d.path()).unwrap();
+    let root = PathBuf::from(real.to_str().unwrap().trim_start_matches(r"\\?\"));
+    put(&root.join(r"from\film\çöp.txt"), "one");
+    put(&root.join(r"from\film\sub\two.txt"), "two");
+    fs::create_dir(root.join("to")).unwrap();
+    let disk = disks::Disk { name: "To".into(), mount: root.join("to").to_string_lossy().into(), fs: "NTFS".into(), total: 1 << 40, free: 1 << 39, used: 1 << 39, removable: true };
+    let tree = scan(&ScanOptions::new(root.join("from"), Appetite::Nibble), &Progress::default()).unwrap();
+    let film = tree.find(&tree.root_path.join("film")).unwrap();
+    let job = relocate::prepare(diet::plan(&tree, &Guard::new(), &[film], None, None), &disk);
+    assert!(job.fits && job.blocked.is_empty(), "{:?}", job.blocked);
+    let from = root.join("from").to_string_lossy().into_owned();
+
+    // A file that is being written to is not copied.
+    let open = fs::OpenOptions::new().append(true).open(root.join(r"from\film\sub\two.txt")).unwrap();
+    assert!(relocate::copy(&job.items[0], &from, &disk, &Default::default()).is_err());
+    drop(open);
+
+    let copy = relocate::copy(&job.items[0], &from, &disk, &Default::default()).unwrap();
+    assert_eq!(fs::read_to_string(copy.path.join(r"sub\two.txt")).unwrap(), "two");
+    let mut b = throw(&[&root.join(r"from\film")]);
+    b.items[0].copy = Some(copy.clone());
+    let trash = b.items[0].to.clone();
+    let record = record(&b.items[0]);
+
+    // Without the copy, the one in the bin may be the last.
+    fs::rename(&copy.path, root.join("away")).unwrap();
+    let (out, left) = erase::erase(b.items, &Guard::new(), |_| {});
+    assert!(out.count == 0 && left.len() == 1 && trash.exists());
+    fs::rename(root.join("away"), &copy.path).unwrap();
+    let (out, left) = erase::erase(left, &Guard::new(), |_| {});
+    assert!(out.count == 1 && left.is_empty() && !trash.exists() && !record.exists(), "{:?}", out.failed);
+}

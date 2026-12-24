@@ -1,6 +1,6 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { listen } from '@tauri-apps/api/event';
-import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Suggestion, type Target, type Tick } from './api';
+import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Suggestion, type Target, type Tick } from './api';
 import type { Pool } from './dive';
 import { ACHIEVEMENTS, type AchievementId } from './achievements';
 
@@ -50,6 +50,10 @@ export const app = $state({
   boysKind: '' as Kind | '',
   /** Suggestions the user is looking through before anything is planned. */
   review: null as Suggestion[] | null,
+  /** The "make room" sheet. Kept here so that it survives a look at the confirmation. */
+  room: null as RoomState | null,
+  /** Items that are being moved to another disk. */
+  moving: null as { ids: number[]; size: number; running: boolean } | null,
   /** The app whose parts are being chosen for removal. */
   leaving: null as Leaving | null,
   plan: null as Plan | null,
@@ -85,6 +89,9 @@ export const isDark = () => {
   return t === 'system' ? app.systemDark : t === 'dark';
 };
 export const jokes = () => app.boot?.saved.settings.jokes ?? true;
+
+/** One gigabyte in the units of the system. */
+export const gigabyte = () => (app.boot?.os === 'windows' ? 1024 ** 3 : 1e9);
 
 /** The disk of the current scan, or the first disk. */
 export const mainDisk = () => app.overview?.disk ?? app.boot?.disks[0] ?? null;
@@ -158,7 +165,7 @@ export async function unlock(id: AchievementId) {
 function checkDiskAwards() {
   const d = mainDisk();
   if (!d) return;
-  const gb = app.boot?.os === 'windows' ? 1024 ** 3 : 1e9;
+  const gb = gigabyte();
   if (Math.floor(d.free / gb) === 69) unlock('nice');
   if (Math.floor(d.used / gb) === 420) unlock('interesting');
   if (d.used >= gb * (app.boot?.os === 'windows' ? 1024 : 1000)) unlock('final_form');
@@ -199,15 +206,20 @@ export async function boot() {
   }
 }
 
+export interface RoomState { bytes: number; data: Room | null; on: SvelteSet<number> }
+export const openRoom = () => { app.room = { bytes: 20 * gigabyte(), data: null, on: new SvelteSet() }; };
+
 /** True while something is open or running that a new scan would invalidate. */
-export const busy = () => app.scanning || app.planning || !!app.review || !!app.plan || !!app.outcome || !!app.restored;
+export const busy = () => app.scanning || app.planning || !!app.review || !!app.room || !!app.moving || !!app.plan || !!app.outcome || !!app.restored;
 export const onMac = () => app.boot?.os === 'macos';
 export const onWindows = () => app.boot?.os === 'windows';
 
 async function reload() {
   selection.clear();
   app.menu = app.hot = null;
-  if (!app.progress) app.review = app.leaving = app.plan = null;
+  // Moving does not depend on the ids of the old scan once it runs.
+  if (!app.progress) app.review = app.leaving = app.plan = app.room = null;
+  if (!app.moving?.running) app.moving = null;
   const o = await api.overview();
   app.mapRoot = 0;
   app.overview = o;
@@ -304,7 +316,7 @@ export async function undo(ts: number) {
   undoing = false;
   if (!r) return;
   app.boot!.saved.cleaned = Math.max(0, app.boot!.saved.cleaned - r.bytes);
-  app.plan = app.review = app.leaving = app.outcome = null;
+  app.plan = app.review = app.leaving = app.room = app.moving = app.outcome = null;
   app.restored = r;
   await moved();
 }
@@ -314,7 +326,7 @@ export function closePlan() {
   request++;
   app.planning = false;
   // Backing out of the confirmation returns to the list. Finishing closes both.
-  if (app.outcome || app.restored) app.review = app.leaving = null;
+  if (app.outcome || app.restored) app.review = app.leaving = app.room = null;
   app.plan = app.outcome = app.restored = null;
 }
 

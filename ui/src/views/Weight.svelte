@@ -2,10 +2,10 @@
   import NotYet from '../lib/NotYet.svelte';
   import Page from '../lib/Page.svelte';
   import { api, type Weigh } from '../lib/api';
-  import { bytes, count, dateTime } from '../lib/format';
+  import { bytes, count, dateTime, shortPath } from '../lib/format';
   import { t } from '../lib/i18n';
   import { dim, expand } from '../lib/motion';
-  import { app, attempt } from '../lib/state.svelte';
+  import { app, attempt, openInMap } from '../lib/state.svelte';
 
   let data = $state.raw<Weigh | null>(null);
   $effect(() => {
@@ -82,7 +82,7 @@
             <tbody>
               {#each data!.changes as c (c.path)}
                 {const d = $derived(c.after - c.before)}
-                <tr><td class="path">{c.path}</td><td class="num muted">{bytes(c.before)} → {bytes(c.after)}</td><td class={['num', { up: d > 0, down: d < 0 }]}>{signed(d)}</td></tr>
+                <tr><td><b>{#if c.id !== null}<button class="link" onclick={() => openInMap(c.id!)}>{c.name}</button>{:else}{c.name}{/if}</b><small class="path muted">{shortPath(c.path)}</small></td><td class="num muted">{bytes(c.before)} → {bytes(c.after)}</td><td class={['num', { up: d > 0, down: d < 0 }]}>{signed(d)}</td></tr>
               {/each}
             </tbody>
           </table>
@@ -114,6 +114,10 @@
   td, th { padding: 7px 0 7px 18px; border-top: 1px solid var(--line); text-align: right; }
   td:first-child, th:first-child { text-align: left; padding-left: 0; word-break: break-all; }
   th { color: var(--muted); font-weight: 500; }
+  td b { font-weight: 500; }
+  td small { display: block; font-size: var(--small); }
+  .link { border: 0; background: none; padding: 0; color: inherit; font: inherit; }
+  .link:hover { text-decoration: underline; }
   .up { color: var(--bad-text); }
   .down { color: var(--good-text); }
   .table { margin-top: 20px; }

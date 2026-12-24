@@ -54,7 +54,7 @@
       open: raw('w_open'), quit: raw('w_quit'), free: raw('free'), percent: raw('w_percent'),
       full_other: raw('w_full_other'), full_other_body: raw('w_full_plain'),
       full_title: raw('w_full'), full_body: raw(j ? 'w_full_body' : 'w_full_plain'),
-      grew_title: raw(j ? 'w_grew' : 'w_grew_plain'), grew_body: raw('w_grew_body'),
+      grew_title: raw(j ? 'w_grew' : 'w_grew_plain'), grew_body: raw('w_grew_body'), grew_most: raw('w_grew_most'), jump_body: raw('w_jump_body'),
       update_title: raw('w_update'), update_body: raw('w_update_body'),
     }).catch(console.warn);
   });

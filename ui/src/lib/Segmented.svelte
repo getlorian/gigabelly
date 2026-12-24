@@ -7,7 +7,10 @@
     void options.map((o) => o[1]).join();
     const at = options.findIndex(([v]) => v === value);
     const b = box.querySelectorAll('button')[at];
-    if (!b) return;
+    if (!b) {
+      thumb.w = 0;
+      return;
+    }
     thumb = { x: b.offsetLeft, w: b.offsetWidth };
     // Enables the transition only after the first placement, to avoid sliding in from the left.
     const f = requestAnimationFrame(() => (ready = true));

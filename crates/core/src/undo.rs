@@ -18,6 +18,9 @@ pub struct Moved {
     pub size: u64,
     pub files: u64,
     pub id: Option<NodeId>,
+    /// Set if the item was moved to another disk before it went to the trash.
+    #[serde(default)]
+    pub copy: Option<crate::relocate::Copy>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -46,7 +49,7 @@ pub fn in_trash(m: &Moved) -> bool {
 }
 
 /// Maximum number of cleanups that can be undone.
-pub const KEEP: usize = 10;
+pub const KEEP: usize = 50;
 
 /// Returns cleanups oldest first. Before 0.10.8 the file held a single cleanup.
 pub fn read(json: &[u8]) -> Vec<Batch> {
@@ -121,7 +124,7 @@ fn put_back(m: &Moved) -> io::Result<()> {
 
 /// Renames atomically, failing if the target exists.
 #[cfg(target_os = "macos")]
-fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
     let c = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes());
     let (a, b) = (c(from)?, c(to)?);
@@ -139,7 +142,7 @@ fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 #[cfg(windows)]
-fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS};
     let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
@@ -157,6 +160,6 @@ fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 #[cfg(not(any(windows, target_os = "macos")))]
-fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     std::fs::rename(from, to)
 }

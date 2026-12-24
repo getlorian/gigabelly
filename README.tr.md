@@ -45,6 +45,8 @@ Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaB
 | **Dev Calories** | Yazılımcılar için: `node_modules`, derleme çıktıları, paket önbellekleri |
 | **Weight History** | Geçen seferden beri ne büyümüş |
 
+Hemen 20 GB mı lazım? Söyle, Belly listeyi hazırlasın. Silmeye kıyamadığını da başka bir diske taşır.
+
 Sade adlar istiyorsan ya da şaka istemiyorsan ikisi de ayarlardan değişir. Belly anlayışla karşılamaya çalışır.
 
 ## Dosyaların güvende

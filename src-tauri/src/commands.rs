@@ -11,12 +11,16 @@ use belly_core::{
     diet::{self, Outcome, Plan},
     disks::{self, Disk},
     dupes::{self, CloneGroup, DupeProgress},
+    erase::{self, Erased},
     guard::{self, Guard},
     history::{self, Change, Snapshot},
     kind::Kind,
     now_secs, programs,
+    relocate,
     report::Report,
+    room,
     rules::{self, Finding},
+    running::Running,
     similar,
     tree::{Filter, F_DENIED, F_DIR, ROOT},
     trash, trouble, undo, Appetite, NodeId, Progress, ScanOptions, Tree,
@@ -52,6 +56,9 @@ pub struct Belly {
     scanning: Mutex<Option<(Arc<Progress>, bool)>>,
     hunting: Mutex<Option<Arc<DupeProgress>>>,
     cleaning: AtomicBool,
+    /// The move the user is looking at, and the one that runs.
+    job: Mutex<Option<relocate::Job>>,
+    moving: Mutex<Option<Arc<relocate::Progress>>>,
     /// Saved scans. Held while one is written, which serializes the writes.
     pub places: Mutex<Places>,
     /// The current scan has changes that are not saved yet.
@@ -80,6 +87,8 @@ impl Belly {
             apps: Mutex::default(),
             removing: Mutex::default(),
             cleaning: AtomicBool::new(false),
+            job: Mutex::default(),
+            moving: Mutex::default(),
             places: Mutex::new(Places::open(&dir)),
             unsaved: AtomicBool::new(false),
             update: Mutex::default(),
@@ -225,11 +234,13 @@ impl Belly {
         *self.plan.lock().unwrap() = None;
         *slot = Some(tree);
     }
-    /// Bytes gained since the previous comparable scan.
-    pub fn growth(&self) -> u64 {
+    /// Bytes gained since the previous comparable scan, and the folder that grew most.
+    pub fn growth(&self) -> (u64, Option<(String, u64)>) {
         let all = history::load(&self.history_file());
-        let Some((last, before)) = all.split_last() else { return 0 };
-        before.iter().rev().find(|s| s.comparable(last)).map_or(0, |s| last.total.saturating_sub(s.total))
+        let Some((last, before)) = all.split_last() else { return (0, None) };
+        let Some(old) = before.iter().rev().find(|s| s.comparable(last)) else { return (0, None) };
+        let most = history::diff(old, last).into_iter().find(|c| c.after > c.before);
+        (last.total.saturating_sub(old.total), most.map(|c| (history::short_name(&c.path), c.after - c.before)))
     }
 
     fn with_tree<T>(&self, f: impl FnOnce(&Tree) -> Res<T>) -> Res<T> {
@@ -511,6 +522,9 @@ pub fn cancel(app: App<'_>) {
     if let Some(p) = &*app.hunting.lock().unwrap() {
         p.cancel.store(true, Relaxed);
     }
+    if let Some(p) = &*app.moving.lock().unwrap() {
+        p.cancel.store(true, Relaxed);
+    }
 }
 
 fn disk_of(tree: &Tree) -> Option<Disk> {
@@ -731,11 +745,37 @@ pub async fn suggestions(app: App<'_>) -> Res<Vec<Suggestion>> {
         b.with_tree(|t| {
             Ok(rules::suggest(t, &b.guard(), guard::home().as_deref(), t.scanned_at)
                 .into_iter()
-                .map(|f| Suggestion { details: f.items.iter().take(300).map(|&i| item(b, t, i)).collect(), finding: f })
+                .map(|f| suggestion(b, t, f))
                 .collect())
         })
     })
     .await
+}
+
+#[derive(Serialize)]
+pub struct Room {
+    picked: Vec<Suggestion>,
+    yours: Vec<Suggestion>,
+    size: u64,
+}
+
+/// Suggests what to remove to gain `bytes`. Nothing is planned yet.
+#[tauri::command]
+pub async fn make_room(app: App<'_>, bytes: u64) -> Res<Room> {
+    work(&app, move |b| {
+        b.with_tree(|t| {
+            let guard = b.guard();
+            let found = rules::suggest(t, &guard, guard::home().as_deref(), t.scanned_at);
+            let r = room::make(t, &guard, found, bytes, &Running::now(), now_secs());
+            let view = |f: Vec<Finding>| f.into_iter().map(|f| suggestion(b, t, f)).collect();
+            Ok(Room { size: r.size, picked: view(r.picked), yours: view(r.yours) })
+        })
+    })
+    .await
+}
+
+fn suggestion(b: &Belly, t: &Tree, f: Finding) -> Suggestion {
+    Suggestion { details: f.items.iter().take(300).map(|&i| item(b, t, i)).collect(), finding: f }
 }
 
 #[derive(Clone, Serialize)]
@@ -854,16 +894,16 @@ pub struct Done {
 #[tauri::command]
 pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, u64)>) -> Res<Done> {
     work_arc(&app, move |b| {
+        let busy = Busy::start(&b.cleaning)?;
         // A plan runs once, and only if its token matches the one the user saw.
         let plan = b.plan.lock().unwrap().take_if(|p| p.token == token).ok_or("stale_plan")?;
         let mut slot = b.tree.write().unwrap();
-        b.cleaning.store(true, Relaxed);
         let scan = slot.as_ref().map_or(0, |t| t.scanned_at);
         let mut out = diet::execute(slot.as_mut(), &b.guard(), &plan, trash::move_to_trash, |n, bytes| {
             let _ = on_tick.send((n, bytes));
         });
         drop(slot);
-        b.cleaning.store(false, Relaxed);
+        drop(busy);
         let trail = std::mem::take(&mut out.trail);
         let undo = (!trail.is_empty()).then(|| {
             let mut all = b.undo.lock().unwrap();
@@ -878,6 +918,248 @@ pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, 
         s.data.cleaned += out.bytes;
         let _ = s.save();
         Ok(Done { out, undo })
+    })
+    .await
+}
+
+/// Set while files are moved or erased, so that nothing else changes them.
+struct Busy<'a>(&'a AtomicBool);
+impl<'a> Busy<'a> {
+    fn start(flag: &'a AtomicBool) -> Res<Self> {
+        if flag.swap(true, Relaxed) { Err("busy".into()) } else { Ok(Busy(flag)) }
+    }
+}
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Relaxed);
+    }
+}
+
+/// Erases the given cleanups from the trash for good. Everything else in it stays.
+#[tauri::command]
+pub async fn erase_ours(app: App<'_>, batches: Vec<u64>, on_tick: Channel<usize>) -> Res<Erased> {
+    work(&app, move |b| {
+        b.list_known()?;
+        let _busy = Busy::start(&b.cleaning)?;
+        let guard = b.guard();
+        let mut total = Erased::default();
+        for ts in batches {
+            let (scan, items) = {
+                let mut all = b.undo.lock().unwrap();
+                let Some(batch) = all.iter_mut().find(|u| u.ts == ts) else { continue };
+                let taken = (batch.scan, std::mem::take(&mut batch.items));
+                b.save_undo(&mut all);
+                taken
+            };
+            let before = total.count;
+            let (done, left) = erase::erase(items, &guard, |n| drop(on_tick.send(before + n)));
+            total.count += done.count;
+            total.bytes += done.bytes;
+            total.failed.extend(done.failed);
+            if !left.is_empty() {
+                let mut all = b.undo.lock().unwrap();
+                all.push(undo::Batch { ts, scan, items: left });
+                all.sort_by_key(|u| u.ts);
+                b.save_undo(&mut all);
+            }
+        }
+        Ok(total)
+    })
+    .await
+}
+
+/// Disks that something from the current scan could be moved to.
+#[tauri::command]
+pub async fn move_targets(app: App<'_>) -> Res<Vec<Disk>> {
+    work(&app, |b| {
+        b.with_tree(|t| {
+            let Some(from) = disk_of(t) else { return Ok(vec![]) };
+            Ok(disks::list().into_iter().filter(|d| relocate::suitable(&from, d)).collect())
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn plan_move(app: App<'_>, ids: Vec<NodeId>, scan: u64, mount: String) -> Res<relocate::Job> {
+    work(&app, move |b| {
+        b.list_known()?;
+        if b.cleaning.load(Relaxed) {
+            return Err("busy".into());
+        }
+        let plan = b.with_tree(|t| {
+            if t.scanned_at != scan {
+                return Err("stale_plan".into());
+            }
+            Ok(diet::plan(t, &b.guard(), &ids, None, None))
+        });
+        let mut plan = plan?;
+        let from = b.with_tree(|t| disk_of(t).ok_or("no_disk".into()))?;
+        let to = disks::list().into_iter().find(|d| d.mount == mount && relocate::suitable(&from, d)).ok_or("no_disk")?;
+        relocate::sweep(&to).map_err(err)?;
+        cloud::Places::now().mark(&mut plan);
+        let job = relocate::prepare(plan, &to);
+        *b.job.lock().unwrap() = Some(job.clone());
+        Ok(job)
+    })
+    .await
+}
+
+/// Something that was moved to another disk.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Away {
+    ts: u64,
+    from: PathBuf,
+    size: u64,
+    copy: relocate::Copy,
+}
+#[derive(Serialize)]
+pub struct AwayInfo {
+    ts: u64,
+    from: String,
+    path: String,
+    disk: String,
+    size: u64,
+    /// The copy can be reached right now.
+    online: bool,
+}
+#[derive(Clone, Serialize)]
+pub struct MoveTick {
+    /// Copying and checking both count, so this ends at twice the size.
+    done: u64,
+    item: usize,
+}
+#[derive(Default, Serialize)]
+pub struct MoveDone {
+    count: usize,
+    bytes: u64,
+    failed: Vec<diet::Failure>,
+    /// Number used to undo it, while the originals are in the trash.
+    undo: Option<u64>,
+    stopped: bool,
+}
+
+#[tauri::command]
+pub async fn execute_move(app: App<'_>, token: String, on_tick: Channel<MoveTick>) -> Res<MoveDone> {
+    work_arc(&app, move |b| {
+        let job = b.job.lock().unwrap().take_if(|j| j.token == token).ok_or("stale_plan")?;
+        b.list_known()?;
+        if !job.fits {
+            return Err("full".into());
+        }
+        // Another disk may have been connected at the same place since.
+        if !disks::list().iter().any(|d| d.mount == job.disk.mount && d.id() == job.disk.id()) {
+            return Err("no_disk".into());
+        }
+        let _busy = Busy::start(&b.cleaning)?;
+        let progress = Arc::new(relocate::Progress::default());
+        *b.moving.lock().unwrap() = Some(progress.clone());
+        let at = std::sync::atomic::AtomicUsize::new(0);
+        let done = std::thread::scope(|s| {
+            let run = s.spawn(|| b.move_all(&job, &progress, &at));
+            while !run.is_finished() {
+                let _ = on_tick.send(MoveTick { done: progress.done.load(Relaxed), item: at.load(Relaxed) });
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            run.join().map_err(|_| "move_crashed".to_string())
+        });
+        *b.moving.lock().unwrap() = None;
+        done
+    })
+    .await
+}
+
+impl Belly {
+    fn moves_file(&self) -> PathBuf {
+        self.dir.join("moves.json")
+    }
+    fn moves(&self) -> Vec<Away> {
+        std::fs::read(self.moves_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    /// Each original goes to the trash as soon as its copy is proven, so that stopping
+    /// halfway leaves nothing in between.
+    fn move_all(self: &Arc<Self>, job: &relocate::Job, progress: &relocate::Progress, at: &std::sync::atomic::AtomicUsize) -> MoveDone {
+        let mut out = MoveDone::default();
+        for (n, item) in job.items.iter().enumerate() {
+            at.store(n, Relaxed);
+            let fail = |error: String| diet::Failure { path: item.path.clone(), error };
+            let path = PathBuf::from(&item.path);
+            let mount = disks::list().into_iter().filter(|d| path.starts_with(&d.mount)).max_by_key(|d| d.mount.len()).map(|d| d.mount).unwrap_or_default();
+            let copy = match relocate::copy(item, &mount, &job.disk, progress) {
+                Ok(c) => c,
+                Err(_) if progress.cancel.load(Relaxed) => {
+                    out.stopped = true;
+                    break;
+                }
+                Err(e) => {
+                    out.failed.push(fail(err(e)));
+                    continue;
+                }
+            };
+            let loose = diet::Loose { path: path.clone(), size: item.size, files: item.files, stamp: item.stamp.clone(), app: None };
+            let guard = self.guard();
+            let mut slot = self.tree.write().unwrap();
+            let plan = diet::plan_loose(slot.as_ref(), &guard, &[loose]);
+            let scan = slot.as_ref().map_or(0, |t| t.scanned_at);
+            let mut done = diet::execute(slot.as_mut(), &guard, &plan, trash::move_to_trash, |_, _| {});
+            drop(slot);
+            // The copy is complete either way, so the user can always find it.
+            let mut all = self.moves();
+            all.push(Away { ts: now_secs(), from: path, size: item.size, copy: copy.clone() });
+            let extra = all.len().saturating_sub(300);
+            all.drain(..extra);
+            let _ = serde_json::to_vec(&all).map(|j| history::write_atomic(&self.moves_file(), &j));
+            if done.count == 0 {
+                out.failed.push(fail("move_stayed".into()));
+                continue;
+            }
+            out.count += 1;
+            out.bytes += item.size;
+            done.trail.iter_mut().for_each(|m| m.copy = Some(copy.clone()));
+            let mut all = self.undo.lock().unwrap();
+            match all.iter_mut().find(|u| Some(u.ts) == out.undo && u.scan == scan) {
+                Some(batch) => batch.items.append(&mut done.trail),
+                None if done.trail.is_empty() => {}
+                None => out.undo = Some(undo::push(&mut all, undo::Batch { ts: now_secs(), scan, items: done.trail })),
+            }
+            self.save_undo(&mut all);
+        }
+        if out.count > 0 {
+            self.remember();
+            let mut s = self.store.lock().unwrap();
+            s.data.cleaned += out.bytes;
+            let _ = s.save();
+        }
+        out
+    }
+
+    fn named(&self, changes: Vec<Change>, root: &str) -> Vec<Grown> {
+        let tree = self.tree.read().unwrap();
+        let tree = tree.as_ref().filter(|t| t.root_path.to_string_lossy() == root);
+        changes.into_iter().map(|c| Grown { name: history::short_name(&c.path), id: tree.and_then(|t| t.find(Path::new(&c.path))), change: c }).collect()
+    }
+}
+
+/// What has been moved to other disks, newest first.
+#[tauri::command]
+pub async fn moved_list(app: App<'_>) -> Res<Vec<AwayInfo>> {
+    work(&app, |b| {
+        let info = |a: Away| AwayInfo {
+            ts: a.ts, size: a.size, online: std::fs::symlink_metadata(&a.copy.path).is_ok(),
+            from: a.from.to_string_lossy().into_owned(), path: a.copy.path.to_string_lossy().into_owned(), disk: a.copy.name,
+        };
+        Ok(b.moves().into_iter().rev().map(info).collect())
+    })
+    .await
+}
+
+/// `index` counts from the newest, as in `moved_list`.
+#[tauri::command]
+pub async fn reveal_moved(app: App<'_>, index: usize) -> Res<()> {
+    work(&app, move |b| {
+        let path = b.moves().into_iter().rev().nth(index).map(|a| a.copy.path);
+        show_in_folder(path.filter(|p| std::fs::symlink_metadata(p).is_ok()).ok_or("no_disk")?)
     })
     .await
 }
@@ -1272,7 +1554,7 @@ pub async fn toilet_flush(app: App<'_>) -> Res<()> {
 #[derive(Serialize)]
 pub struct Weigh {
     points: Vec<Point>,
-    changes: Vec<Change>,
+    changes: Vec<Grown>,
     root: Option<String>,
 }
 #[derive(Serialize)]
@@ -1282,6 +1564,16 @@ pub struct Point {
     files: u64,
     /// Used bytes on the whole disk; 0 if unknown.
     used: u64,
+}
+
+#[derive(Serialize)]
+pub struct Grown {
+    #[serde(flatten)]
+    change: Change,
+    /// Short name, such as the app the folder belongs to.
+    name: String,
+    /// Node in the current scan, if it is there.
+    id: Option<NodeId>,
 }
 
 /// History of the last scanned folder, with changes since the scan before it.
@@ -1305,7 +1597,7 @@ pub async fn weight_history(app: App<'_>) -> Res<Weigh> {
         };
         Ok(Weigh {
             points: same.iter().map(|s| Point { ts: s.ts, size: s.total, files: s.files, used: s.disk_used }).collect(),
-            changes,
+            changes: b.named(changes, &last.root),
             root: Some(last.root.clone()),
         })
     })

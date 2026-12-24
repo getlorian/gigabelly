@@ -18,6 +18,9 @@ fn plain(s: &str) -> String {
 
 /// Last parts of bundle ids that say nothing about the program.
 const VAGUE: &[&str] = &["app", "desktop", "mac", "macos", "osx", "client", "browser", "helper", "electron", "main", "launcher", "agent"];
+pub(crate) fn is_vague(word: &str) -> bool {
+    VAGUE.contains(&word.to_lowercase().as_str())
+}
 /// Folders inside a profile that Chromium and Firefox use as caches.
 const CACHES: &[&str] = &["cache", "code cache", "gpucache", "cache2"];
 const PLACES: &[&str] = &["library/caches", "library/application support", "appdata/local", "appdata/roaming"];
