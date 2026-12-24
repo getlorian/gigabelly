@@ -74,22 +74,45 @@ pub fn move_to_trash(_: &Path) -> io::Result<Option<PathBuf>> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
-/// Bytes in the trash, or `None` when the OS denies access.
+/// Bytes in the trash, or `None` if it holds something but the OS denies access.
 #[cfg(not(windows))]
 pub fn trash_size() -> Option<u64> {
-    let dir = crate::guard::home()?.join(".Trash");
+    let home = crate::guard::home()?;
+    let dir = home.join(".Trash");
+    #[allow(unused_mut)]
+    let mut others: Vec<PathBuf> = vec![];
+    #[cfg(target_os = "macos")]
+    {
+        // Finder shows the trash of iCloud Drive and of other disks as part of the same one.
+        others.push(home.join("Library/Mobile Documents/com~apple~CloudDocs/.Trash"));
+        // SAFETY: getuid has no preconditions and cannot fail.
+        let user = unsafe { libc::getuid() }.to_string();
+        others.extend(crate::disks::list().iter().filter(|d| d.mount != "/").map(|d| Path::new(&d.mount).join(".Trashes").join(&user)));
+    }
+    if is_empty(&dir) && others.iter().all(|d| is_empty(d)) {
+        return Some(0);
+    }
+    // Reading this one needs Full Disk Access, so the others cannot cause a permission
+    // prompt afterwards.
     std::fs::read_dir(&dir).ok()?;
     let size = |dir: PathBuf| crate::scan(&crate::ScanOptions::new(dir, crate::Appetite::Nibble), &Default::default()).ok().map(|t| t.node(0).size);
-    let mut total = size(dir)?;
-    // Other disks have their own trash folder per user. Reading the one above needs Full
-    // Disk Access, so these cannot cause a permission prompt.
-    #[cfg(target_os = "macos")]
-    for d in crate::disks::list().iter().filter(|d| d.mount != "/") {
-        // SAFETY: getuid has no preconditions and cannot fail.
-        let own = Path::new(&d.mount).join(".Trashes").join(unsafe { libc::getuid() }.to_string());
-        total += size(own).unwrap_or(0);
+    let total = size(dir)?;
+    Some(total + others.into_iter().filter_map(size).sum::<u64>())
+}
+
+/// Whether a trash folder is certainly empty. Works without permission to read it: APFS
+/// and HFS+ count all entries of a folder as links, plus two for the folder itself.
+#[cfg(not(windows))]
+fn is_empty(dir: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match std::fs::symlink_metadata(dir) {
+        Ok(m) => {
+            // Written by Finder and not shown to the user.
+            let hidden = u64::from(std::fs::symlink_metadata(dir.join(".DS_Store")).is_ok());
+            cfg!(target_os = "macos") && m.nlink() == 2 + hidden
+        }
+        Err(e) => e.kind() == io::ErrorKind::NotFound,
     }
-    Some(total)
 }
 
 #[cfg(windows)]
@@ -137,4 +160,28 @@ pub fn flush() -> io::Result<()> {
 #[cfg(not(any(windows, target_os = "macos")))]
 pub fn flush() -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::is_empty;
+    use std::fs;
+
+    #[test]
+    fn an_empty_trash_is_recognized_without_reading_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let bin = d.path().join("bin");
+        assert!(is_empty(&bin));
+        fs::create_dir(&bin).unwrap();
+        fs::write(bin.join(".DS_Store"), "x").unwrap();
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o300)).unwrap();
+        assert!(fs::read_dir(&bin).is_err() && is_empty(&bin));
+        fs::write(bin.join("file"), "x").unwrap();
+        assert!(!is_empty(&bin));
+        fs::remove_file(bin.join("file")).unwrap();
+        fs::create_dir(bin.join("folder")).unwrap();
+        assert!(!is_empty(&bin));
+        fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+    }
 }
