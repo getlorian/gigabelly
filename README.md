@@ -1,48 +1,79 @@
-# gigabelly
+<div align="center">
 
-**Your storage. His lunch.** Finds out what is eating your disk, and gives it back. For macOS and Windows.
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/hero-still.webp">
+  <img src="docs/hero.webp" width="880" alt="Belly, an orange clay creature in a black beanie, stands next to a storage bar with a bite taken out of it and looks away.">
+</picture>
+
+<h3>Your storage. His lunch.</h3>
+
+Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>GigaBelly shows you what takes up the space on your Mac or PC and helps you get it back.
+
+**Free** · **No account** · **Never goes online** · **English and Turkish**
 
 [Türkçe](README.tr.md)
 
-Belly lives on your disk and swears it wasn't him. Scan, see what is big, choose what goes. It lands in the trash and can be put back.
+</div>
 
-- **Belly Check and Belly Map**: where the space went
-- **Belly Diet and Dev Calories**: caches, logs, `node_modules`, build output
-- **Clone Army**: identical files and photos that look alike
-- **App Buffet**: removes an app with everything it left behind (macOS)
-- **Fossils, Big Boys, Weight History**: old things, large things, and how it got this way
+<br>
 
-## What it will not do
+## Three steps
 
-- Delete anything for good, unless you press Flush and confirm
-- Touch system folders, keys such as `.ssh`, or anything on your "Hands off" list
-- Go online. There is no telemetry and no account
+<table>
+  <tr>
+    <td width="33%"><img src="docs/find.webp" alt="Belly swallows a small block"></td>
+    <td width="33%"><img src="docs/choose.webp" alt="Belly is squashed under a heavy block on his head"></td>
+    <td width="33%"><img src="docs/undo.webp" alt="Blocks fly back to Belly"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>1. Find it</b><br>Scan your disk and see what is big, old, or there twice.</td>
+    <td valign="top"><b>2. You choose</b><br>Pick what goes. Nothing moves until you confirm.</td>
+    <td valign="top"><b>3. Changed your mind?</b><br>Everything waits in the trash. On a Mac, GigaBelly can put it back.</td>
+  </tr>
+</table>
 
-It warns you when something is in iCloud, Dropbox, OneDrive or Google Drive, because trashing it there removes it from your other devices too. The last ten cleanups can be put back while they are still in the trash (macOS).
+## What's on the menu
 
-## Status
+| Page | What you get |
+|---|---|
+| **Belly Map** | See at a glance where your space went |
+| **Big Boys** | Your heaviest files, in one list |
+| **Belly Diet** | Caches, logs and old installers you can throw away |
+| **Clone Army** | Identical files, and photos that look alike |
+| **Fossil Museum** | Big files you haven't changed in years |
+| **App Buffet** | Removes an app together with what it left behind (Mac) |
+| **Dev Calories** | For developers: `node_modules`, build output, package caches |
+| **Weight History** | What grew since last time |
 
-Early. Developed and used on macOS with Apple silicon. The Windows version is built and tested automatically but has not been used on a real machine yet. Packages are not signed.
+Rather have plain names and no jokes? Both can be changed in the settings. Belly will try to understand.
 
-## Build it
+## Your files are safe with him
 
-You need Node 20+ and [Rust](https://rustup.rs); on Windows also the Visual Studio C++ Build Tools.
+He eats everything, but he has manners.
 
-```sh
-npm run setup     # once
-npm run dev       # run the app
-npm run build     # make a package, in target/release/bundle
-npm test
-```
+- **Trash first.** Files are only deleted for good when you press Flush and confirm.
+- **System files are off limits.** So are your keys and everything on your own "Hands off" list.
+- **One copy always stays** when you clean up duplicates.
+- **He warns you about the cloud.** Removing something from iCloud, Dropbox, OneDrive or Google Drive also removes it from your other devices. You are told before you confirm.
+- **What's on your disk stays between you two.** No internet connection, no tracking.
 
-There is also `belly`, a read-only command for servers and scripts: `belly scan /srv --format json`.
+## Get GigaBelly
 
-The engine is Rust (`crates/core`), the window is Tauri 2 (`src-tauri`), the interface Svelte 5 (`ui`). See [CONTRIBUTING.md](CONTRIBUTING.md); more detail is in the [Turkish README](README.tr.md).
+There is no ready-made download yet. The first one will appear under [Releases](https://github.com/getlorian/gigabelly/releases).
 
-## Support
+GigaBelly is young. It is developed and used on Macs with Apple silicon. The Windows version passes its automatic tests, but has not been tried on a real PC yet.
 
-GigaBelly is free. If it gave you some space back, you can [sponsor it](https://github.com/sponsors/getlorian).
+Comfortable with a terminal? You can [build it yourself](docs/development.md#running-it).
 
-## License
+## Feed Belly
 
-[GPL-3.0](LICENSE), by [Lorian](https://github.com/getlorian). You may use, change and share it; if you share a changed version, share its source as well. Please give your version its own name and mascot, so people can tell them apart.
+GigaBelly is free and open source. If it gave you some space back, you can [buy him lunch](https://github.com/sponsors/getlorian).
+
+Found a problem or have an idea? [Open an issue](https://github.com/getlorian/gigabelly/issues). Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [developer notes](docs/development.md).
+
+<br>
+
+<div align="center">
+<sub>Made by <a href="https://github.com/getlorian">Lorian</a> · <a href="LICENSE">GPL-3.0</a> · <a href="SECURITY.md">Security</a><br>
+You may use, change and share it. If you share a changed version, share its source too, and give it its own name and mascot.</sub>
+</div>
