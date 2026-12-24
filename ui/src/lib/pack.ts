@@ -10,7 +10,7 @@ export function pack(sizes: number[], w: number, h: number): Circle[] {
   const radii = sizes.map((s) => Math.sqrt(s));
   const gap = radii[0]! * 0.05;
   const placed: Circle[] = [];
-  // Spread sideways in a wide area, so the group takes the shape of its space.
+  // Stretches the layout toward the aspect ratio of the area.
   const stretch = Math.min(2, Math.max(0.5, w / h));
   const free = (x: number, y: number, r: number) => placed.every((c) => Math.hypot(c.x - x, c.y - y) >= c.r + r + gap * 0.999);
   for (const r of radii) {

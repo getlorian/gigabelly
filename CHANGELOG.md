@@ -2,6 +2,24 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.10.9 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.10.9_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Değişti**
+- **Belly elde taşınırken artık yumuşak.** Sağa sola sallanınca gövdesi elin gerisinde kalıp kıvrılıyor, yukarı çekilince uzuyor, bırakılınca dalgalanarak duruluyor. Gözleri, beresi ve küpü eskisi gibi sert
+
+**Düzeltildi**
+- Çok sallanınca bere ters dönüp öyle kalıyordu. Artık en fazla yana yatıyor, elde ve havada başına daha sıkı tutunuyor ve her seferinde düz oturuyor
+
+**Proje**
+- Koddaki bütün yorumlar açık kaynak için sade teknik dille yeniden yazıldı, yazım kuralları CONTRIBUTING.md'de
+- Berenin ters dönmediğini 400 rastgele sallamayla deneyen yeni bir test
+
+**Henüz denenmedi**
+- Taşıma hissi benzetilmiş fare hareketiyle, uygulamanın kullandığı motorda denendi; gerçek elle ve paketin kendi penceresinde değil
+- 0.10.8'deki liste hâlâ geçerli
+
 ## 0.10.8 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.10.8_aarch64.dmg` (Apple Silicon, imzasız)

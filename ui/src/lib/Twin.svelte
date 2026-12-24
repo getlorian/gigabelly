@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * The clone from Clone Army. Comes up next to Belly and copies him, almost
-   * perfectly, then not quite, then not at all.
+   * The Clone Army clone. Appears next to Belly and copies its moves, at first with
+   * small delays, then with a wrong move that exposes it.
    */
   import { onMount } from 'svelte';
   import { MASCOTS, type Cue } from '../mascot';
@@ -9,7 +9,7 @@
 
   let { x, y, w, oncue, onend }: { x: number; y: number; w: number; oncue: (c: Cue) => void; onend: () => void } = $props();
   const Shape = $derived((MASCOTS[settings().mascot] ?? MASCOTS.belly!).component);
-  /** What Belly does, and how late the clone is. */
+  /** Belly's moves and the clone's delay for each, in seconds. */
   const SHOW = ([['sides', 0.12], ['hops', 0.14], ['sway', 0.3], ['bow', 0.55]] as const).map(([act, late]) => ({ act, late })).sort(() => Math.random() - 0.5)
     .map((s, i) => ({ act: s.act, late: [0.12, 0.2, 0.5][i] ?? 0.5 })).slice(0, 3);
   let cue = $state.raw<Cue>();
@@ -39,7 +39,7 @@
       later(at, () => his(act));
       later(at + late, () => own(act));
     });
-    // The last one goes wrong.
+    // The last move goes wrong.
     const at = 2.1 + SHOW.length * 2.5;
     later(at, () => his('sides'));
     later(at + 0.35, () => own('hops'));

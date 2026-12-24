@@ -8,7 +8,7 @@ export type View =
   | 'check' | 'map' | 'boys' | 'clones' | 'diet' | 'dev' | 'apps' | 'fossils' | 'weight' | 'toilet' | 'report' | 'awards' | 'prefs';
 
 export interface Leaving { name: string; path?: string; note: string; locked: Refusal | null; parts: Part[]; picked: SvelteSet<number> }
-/** Something thrown to Belly, from the middle of where it was. */
+/** Something thrown to Belly. `x` and `y` are the center of its origin. */
 export interface Bait { path: string; name: string; x: number; y: number }
 export const app = $state({
   boot: null as Boot | null,
@@ -16,29 +16,29 @@ export const app = $state({
   overview: null as Overview | null,
   scanning: false,
   tick: null as Tick | null,
-  /** Goes up whenever the scanned tree changes, so open views reload. */
+  /** Incremented when the scanned tree changes, so that open views reload. */
   rev: 0,
   mapRoot: 0,
-  /** Where an empty page would like Belly to sit. */
+  /** Where the current page wants Belly to sit. */
   place: null as HTMLElement | null,
-  /** What he does at `place`, if it isn't telling stories. */
+  /** Belly's role at `place`, if not the default one. */
   part: null as 'asking' | 'glad' | null,
-  /** Water he may jump into. He comes back out of the pipe by himself. */
+  /** Water the mascot can jump into. It comes back out of the pipe on its own. */
   pool: null as Pool | null,
-  /** A notice that covers his corner. He looks over the top of it. */
+  /** A notice covering the mascot's corner. The mascot peeks over it. */
   perch: null as HTMLElement | null,
-  /** He is slipping out of his corner, or has left it and pretends to be somebody else. */
+  /** The mascot is leaving its corner, or has left and is posing as something else. */
   hiding: null as 'slips' | 'gone' | null,
-  /** Where he comes from when he stops hiding. */
+  /** Where the mascot returns from after hiding. */
   exit: null as { x: number; y: number; w: number } | null,
-  /** A logo he can't take his eyes off. */
+  /** Point the mascot looks at. */
   gaze: null as { x: number; y: number; close: boolean } | null,
   snack: null as Bait | null,
   /** A very big file has just been picked. */
   heavy: false,
-  /** His clone may come. */
+  /** The mascot's twin may appear. */
   twin: false,
-  /** He has arrived at `place`. */
+  /** The mascot has arrived at `place`. */
   seated: false,
   /** File type to open Big Boys with. */
   boysKind: '' as Kind | '',
@@ -49,20 +49,20 @@ export const app = $state({
   plan: null as Plan | null,
   progress: null as [number, number] | null,
   outcome: null as Outcome | null,
-  /** What came back after pressing undo. */
+  /** Result of the last undo. */
   restored: null as Restored | null,
-  /** The folders are being looked at once more before the question is asked. */
+  /** Folders are being rechecked before asking for confirmation. */
   planning: false,
-  /** Reading the scan from last time. */
+  /** The previous scan is being loaded. */
   recalling: false,
-  /** Which groups on this page must keep one member. */
+  /** Which groups on the current page must keep one member. */
   groups: 'none' as Groups,
-  /** The row under the pointer or with the focus: what the space bar shows. */
+  /** The hovered or focused row. The space bar previews it. */
   hot: null as Item | null,
   menu: null as { x: number; y: number; item: Item } | null,
-  /** Goes up when someone presses the search shortcut. */
+  /** Incremented by the search shortcut. */
   find: 0,
-  /** A folder hangs over the window. */
+  /** A folder is being dragged over the window. */
   hover: false,
   toasts: [] as { key: number; id?: AchievementId; error?: string; kept?: Keep }[],
   systemDark: matchMedia('(prefers-color-scheme: dark)').matches,
@@ -80,7 +80,7 @@ export const isDark = () => {
 };
 export const jokes = () => app.boot?.saved.settings.jokes ?? true;
 
-/** The disk Belly is currently digesting. */
+/** The disk of the current scan, or the first disk. */
 export const mainDisk = () => app.overview?.disk ?? app.boot?.disks[0] ?? null;
 export const fullness = () => {
   const d = mainDisk();
@@ -112,7 +112,7 @@ export function openInMap(id: number) {
 
 let toastKey = 0;
 function toast(t: { id?: AchievementId; error?: string; kept?: Keep }) {
-  // Several parts of a page may trip over the same thing. Once is enough.
+  // Several parts of a page may hit the same error. It is shown once.
   if (t.error && app.toasts.some((x) => x.error === t.error)) return;
   const key = ++toastKey;
   app.toasts.push({ key, ...t });
@@ -125,7 +125,7 @@ export function complain(e: unknown) {
   toast({ error: String(e) });
 }
 
-/** Run something that may fail; errors become a toast instead of vanishing. */
+/** Awaits `p` and shows a toast if it fails. */
 export async function attempt<T>(p: Promise<T>): Promise<T | undefined> {
   try {
     return await p;
@@ -166,11 +166,11 @@ export async function boot() {
       go('check');
       scan({ type: 'dropped' });
     });
-    // A scan made while the window was closed. The old ids mean nothing now.
+    // A scan ran while the window was closed. The old ids are invalid.
     listen('rescanned', () => attempt(reload()));
     app.recalling = true;
     try {
-      // Whoever was quicker and started a scan gets that one.
+      // A scan started in the meantime takes precedence.
       if ((await api.recall()) && !app.overview && !app.scanning) app.overview = await api.overview();
     } catch (e) {
       console.warn(e);
@@ -185,7 +185,7 @@ export async function boot() {
   }
 }
 
-/** Something is open or running that a new scan would pull the rug from under. */
+/** True while something is open or running that a new scan would invalidate. */
 export const busy = () => app.scanning || app.planning || !!app.review || !!app.plan || !!app.outcome || !!app.restored;
 export const onMac = () => app.boot?.os === 'macos';
 
@@ -230,7 +230,7 @@ async function plan(ask: () => Promise<Plan>) {
   if (app.planning) return;
   app.outcome = app.restored = app.progress = null;
   const mine = ++request;
-  // Usually done at once. Only a longer look deserves a word.
+  // Planning is usually instant. The progress state appears only after 180 ms.
   const slow = setTimeout(() => { if (mine === request) app.planning = true; }, 180);
   const p = await attempt(ask());
   clearTimeout(slow);
@@ -244,7 +244,7 @@ export function openPlan(ids: number[]) {
 }
 export const planApps = (keys: number[]) => (keys.length ? plan(() => api.planApps(keys)) : undefined);
 
-/** Files moved: everything on screen may have changed. */
+/** Reloads after files have moved. */
 async function moved() {
   app.mapRoot = 0;
   if (app.overview) app.overview = (await attempt(api.overview())) ?? app.overview;
@@ -269,7 +269,7 @@ export async function executePlan() {
 }
 
 let undoing = false;
-/** Puts a cleanup back where it was. */
+/** Undoes a cleanup. */
 export async function undo(ts: number) {
   if (undoing || app.progress) return;
   undoing = true;
@@ -286,17 +286,17 @@ export function closePlan() {
   if (app.progress) return;
   request++;
   app.planning = false;
-  // Backing out of the confirmation returns to the list; finishing closes both.
+  // Backing out of the confirmation returns to the list. Finishing closes both.
   if (app.outcome || app.restored) app.review = app.leaving = null;
   app.plan = app.outcome = app.restored = null;
 }
 
-/** Hands off this, from now on. */
+/** Adds an item to the hands-off list. */
 export async function keep(item: Item, skip: boolean) {
   const list = await attempt(api.keep(item.id, skip, app.overview?.scan ?? 0));
   if (!list) return;
   app.boot!.saved.keep = list;
-  // It may have been picked, or sit inside something that was.
+  // The item, or a folder containing it, may be selected.
   selection.clear();
   toast({ kept: list.at(-1)! });
   app.rev++;
@@ -308,7 +308,7 @@ export async function unkeep(path: string) {
   app.rev++;
 }
 
-/** The user has seen that the list was lost. Cleaning works again. */
+/** Confirms that the user has seen the list was lost, which re-enables cleaning. */
 export async function acceptKeep() {
   try {
     await api.acceptKeep();

@@ -22,7 +22,7 @@
   // svelte-ignore state_referenced_locally
   let scan = app.overview?.scan;
 
-  // Every way of removing something from here has to leave one of each group.
+  // Every removal from this page must leave at least one member of each group.
   $effect(() => {
     app.groups = mode;
     return () => void (app.groups = 'none');
@@ -51,11 +51,11 @@
     stopped = true;
     api.cancel();
   }
-  // After a cleanup drop what was moved; no need to read the disk again.
+  // After a cleanup, drops the moved files instead of reading the disk again.
   $effect(() => {
     if (app.rev === rev) return;
     rev = app.rev;
-    // Another scan, or files that came back: the groups are no longer right.
+    // A new scan or restored files invalidate the groups.
     if (app.overview?.scan !== scan || app.restored) {
       scan = app.overview?.scan;
       found = { clones: null, looks: null };
@@ -72,7 +72,7 @@
       .filter((a) => a.files.length > 1);
     found = { clones: trim(found.clones), looks: trim(found.looks) };
   });
-  /** Show the hands-off list at once; the engine goes by it in any case. */
+  /** Reflects the hands-off list immediately. The engine enforces it regardless. */
   function mark(f: Item, keep: string[]): Item {
     const path = `${f.place}/${f.name}`.replaceAll('\\', '/').toLowerCase();
     const kept = keep.some((k) => `${path}/`.startsWith(`${k.replaceAll('\\', '/').toLowerCase()}/`));
@@ -81,7 +81,7 @@
 
   const waste = $derived((armies ?? []).reduce((s, a) => s + a.waste, 0));
   const pickRest = (a: Army) => { for (const f of a.files.slice(1)) if (!f.locked) selection.set(f.id, f.size); };
-  // Clones all around: sooner or later Belly gets one, too.
+  // While clone groups are shown, Belly's twin appears.
   const crowd = $derived(mode === 'clones' && !hunting && !!armies?.length && jokes());
   $effect(() => {
     if (!crowd || app.twin) return;
@@ -90,7 +90,7 @@
   });
   let shows = 0;
   $effect(() => () => void (app.twin = false));
-  // Leaving the page must not leave a hunt running.
+  // Cancels a running search when the page is left.
   $effect(() => () => void (hunting && api.cancel()));
 </script>
 
@@ -131,7 +131,7 @@
         </div>
       {/each}
     {:else}
-      <!-- No button for everything at once: looking alike is an opinion, so each group gets a look. -->
+      <!-- No select-all button: similarity is a judgment, so each group must be reviewed. -->
       <h2 in:rise>{t('looks_found', { n: count(armies.length) })}</h2>
       {#each armies as a (a.files[0]!.id)}
         <div class="card" in:rise|global out:expand>

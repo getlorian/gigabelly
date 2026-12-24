@@ -5,17 +5,17 @@
   import { app, attempt, dismiss, go, lang, unkeep } from './state.svelte';
   import { explain, fixName, repair, type Fix } from './trouble';
 
-  // One at a time: a pile of trophies must not cover the buttons.
+  // Shows one toast at a time, so that stacked toasts do not cover buttons.
   const now = $derived(app.toasts[0]);
   let held = $state(false);
   $effect(() => {
     if (!now || held) return;
     const { key } = now;
-    // Trouble takes longer to read than a trophy.
+    // Errors take longer to read than achievements.
     const timer = setTimeout(() => dismiss(key), now.error ? 11000 : app.toasts.length > 1 ? 2500 : 4500);
     return () => clearTimeout(timer);
   });
-  /** Tells Belly what is covering his corner, until it starts to leave. */
+  /** Registers the card covering the mascot's corner until it starts to leave. */
   function perch(card: HTMLElement) {
     app.perch = card;
     return () => leave(card);
@@ -23,7 +23,7 @@
   function leave(card: EventTarget | null) {
     if (app.perch === card) app.perch = null;
   }
-  /** Only a Mac has these settings pages. */
+  /** The system settings pages exist only on macOS. */
   const canFix = (f?: Fix) => !!f && (app.boot?.os === 'macos' || f === 'rescan' || f === 'trash' || f === 'keep');
   function mend(f: Fix, key: number) {
     dismiss(key);
@@ -49,9 +49,9 @@
       </div>
     {:else}
       {const e = $derived(explain(x.error))}
-      <!-- Stays while the pointer is on it, so there is time to read and press. -->
+      <!-- Stays while hovered, to allow reading and clicking. -->
       <div class="toast trouble" role="group" {@attach perch} transition:toast|global onoutrostart={(o) => leave(o.currentTarget)} onmouseenter={() => (held = true)} onmouseleave={() => (held = false)}>
-        <!-- The patch from his hat, in his own colour. -->
+        <!-- The patch from the mascot's hat, in the brand color. -->
         <svg in:follow|global={0} viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" style="fill:var(--orange)" /><g transform="rotate(-8 12 12)" fill="#17130f"><rect class="eye" x="7" y="7" width="3.6" height="10" rx="1.8" /><rect class="eye" x="13.6" y="7" width="3.6" height="10" rx="1.8" /></g></svg>
         <div>
           <p class="voice" in:follow|global={1}>{e.title}</p>

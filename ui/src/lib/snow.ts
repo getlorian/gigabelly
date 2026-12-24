@@ -1,39 +1,39 @@
 /**
- * Snow lying on an edge, and the ball you can make of it. Sizes in pixels.
- * Knows nothing about the page: Snow.svelte tells it where the edge is.
+ * Snow lying on an edge and the snowballs made from it. Sizes are in pixels.
+ * Independent of the DOM: Snow.svelte supplies the edge position.
  */
 export const STEP = 4;
 const DEEPEST = 19;
-/** Without anybody touching it, it lies about this many seconds after it began. */
+/** Seconds for untouched snow to reach full depth. */
 const FULL_AFTER = 25;
 export const BIGGEST = 30;
 const GRAVITY = 1500;
-/** Faster than this it does not survive the landing. */
+/** Impact speed in pixels per second above which a ball breaks. */
 const BREAKS = 540;
-/** Seconds a ball stays a ball when nobody touches it, and how long it takes to spread. */
+/** Seconds an untouched ball keeps its shape, and seconds it takes to spread out. */
 const KEEPS = 12;
 const SPREADS = 5;
 
-/** The same bumps every time: layered waves, no two of the same length. */
+/** Deterministic unevenness from layered sine waves of different lengths. */
 const bump = (x: number) => Math.sin(x * 0.021 + 1.3) * 0.5 + Math.sin(x * 0.057 + 4.1) * 0.3 + Math.sin(x * 0.13 + 0.4) * 0.2;
 
 export class Drift {
   h = new Float32Array(0);
-  /** How deep it may get at each place. */
+  /** Maximum depth at each sample. */
   #most = new Float32Array(0);
   width = 0;
-  /** `deep`: 1 for a proper winter, less where only a little of it lies. */
+  /** `deep`: depth factor, 1 for full snow. */
   constructor(readonly deep = 1) {}
-  /** Radius of the corners it lies on. */
+  /** Corner radius of the edge. */
   round = 0;
 
-  /** How far the edge itself has dropped here: it follows the rounded corners. */
+  /** Returns how far the edge drops at `x` because of the rounded corners. */
   base(x: number) {
     const r = this.round;
     const d = r - Math.min(x, this.width - x);
     return d <= 0 ? 0 : r - Math.sqrt(Math.max(0, r * r - Math.min(d, r) ** 2));
   }
-  /** Height of the snow's surface above the straight part of the edge. */
+  /** Returns the height of the snow surface above the straight part of the edge. */
   top(x: number) { return this.at(x) - this.base(x); }
   resize(width: number, round = 0) {
     if (Math.abs(width - this.width) < 1 && round === this.round) return;
@@ -43,13 +43,13 @@ export class Drift {
     this.h = Float32Array.from({ length: n }, (_, i) => (old.length ? old[Math.round((i / (n - 1)) * (old.length - 1))]! : 0));
     this.#most = Float32Array.from({ length: n }, (_, i) => {
       const x = i * STEP;
-      // Thins out where the corner gets too steep to hold it.
+      // Thins out where the corner is too steep to hold snow.
       const end = Math.min(1, Math.max(0, Math.min(x, width - x) - round * 0.24) / 42);
       return DEEPEST * this.deep * (0.72 + 0.28 * bump(x)) * Math.sqrt(Math.max(0, end * (2 - end)));
     });
     this.width = width;
   }
-  /** Nobody watched for so many seconds, but it went on snowing. */
+  /** Advances the snowfall by a number of seconds that were not simulated. */
   pass(seconds: number) {
     const part = seconds / FULL_AFTER;
     for (let i = 0; i < this.h.length; i++) {
@@ -57,20 +57,20 @@ export class Drift {
       this.h[i] = h < most ? Math.min(most, h + most * part) : most + (h - most) * Math.exp(-0.035 * seconds);
     }
   }
-  /** As it looks after a long quiet night. */
+  /** Sets full depth everywhere. */
   settle() { this.h = Float32Array.from(this.#most); }
   at(x: number) {
     const p = Math.max(0, Math.min(this.h.length - 1.001, x / STEP));
     const i = Math.floor(p);
     return this.h[i]! + ((this.h[i + 1] ?? 0) - this.h[i]!) * (p - i);
   }
-  /** `falling`: how hard it snows, 0 to 1. */
+  /** `falling`: snowfall intensity, 0 to 1. */
   step(dt: number, falling = 1) {
     const { h } = this;
     const most = this.#most;
     for (let i = 0; i < h.length; i++) if (h[i]! < most[i]!) h[i] = Math.min(most[i]!, h[i]! + (most[i]! / FULL_AFTER) * falling * dt);
     for (let i = 0; i < h.length; i++) if (!most[i]) h[i] = h[i]! * Math.max(0, 1 - 4 * dt);
-    // What is too steep slides down; the rest keeps its shape, so tracks stay for a while.
+    // Steep slopes slide. The rest keeps its shape, so tracks persist for a while.
     for (let pass = 0; pass < 2; pass++) for (let i = 1; i < h.length; i++) {
       const d = h[i]! - h[i - 1]!;
       const over = Math.abs(d) - STEP * 0.62;
@@ -79,7 +79,7 @@ export class Drift {
       h[i] = h[i]! - by;
       h[i - 1] = h[i - 1]! + by;
     }
-    // Snow has no points: whatever is sharp is rounded off, gentle waves are left alone.
+    // Rounds off sharp points and leaves gentle waves alone.
     let last = h[0]!;
     for (let i = 1; i < h.length - 1; i++) {
       const here = h[i]!;
@@ -88,15 +88,15 @@ export class Drift {
       if (sharp > 0) h[i] = here + Math.sign(bent) * sharp * Math.min(0.5, 14 * dt);
       last = here;
     }
-    // A pile that is higher than snow lies here sinks in slowly.
+    // Snow above the maximum depth settles slowly.
     for (let i = 0; i < h.length; i++) if (h[i]! > most[i]!) h[i] = h[i]! - (h[i]! - most[i]!) * 0.035 * dt;
   }
-  /** One flake more. */
+  /** Adds one landed flake. */
   land(x: number, size: number) {
     const i = Math.round(x / STEP);
     if (i > 0 && i < this.h.length - 1 && this.h[i]! < this.#most[i]! * 1.15) this.h[i] = this.h[i]! + size * 0.35;
   }
-  /** Presses a round hollow down to `floor` above the edge. Returns how much snow that moved, in square pixels. */
+  /** Presses a round hollow down to `floor` above the edge. Returns the amount of snow removed, in square pixels. */
   carve(x: number, floor: number, radius: number, keep: number) {
     let taken = 0;
     const [from, to] = [Math.max(0, Math.ceil((x - radius) / STEP)), Math.min(this.h.length - 1, Math.floor((x + radius) / STEP))];
@@ -108,12 +108,12 @@ export class Drift {
       this.h[i] = this.h[i]! - cut;
       taken += cut * STEP;
     }
-    // The rest is pushed up at both sides of the track.
+    // The share given by `keep` piles up on both sides of the track.
     if (keep && taken) for (const side of [-1, 1]) this.#heap(x + side * (radius + 10), (taken * keep) / 2, 17);
     return taken;
   }
   mound(x: number, mass: number, wide = 20 + Math.sqrt(mass) * 0.95) { this.#heap(x, mass, wide); }
-  /** Gone in a second or two. */
+  /** Melts the snow within a second or two. */
   melt(dt: number) { for (let i = 0; i < this.h.length; i++) this.h[i] = this.h[i]! * Math.max(0, 1 - 2.6 * dt); }
   #heap(x: number, mass: number, wide: number) {
     let sum = 0;
@@ -134,21 +134,21 @@ export class Ball {
   turn = 0;
   /** 'rolled': pushed along the snow by the pointer. */
   state: 'held' | 'rolled' | 'flying' | 'lying' = 'held';
-  /** Seconds since somebody touched it. */
+  /** Seconds since the last touch. */
   age = 0;
   #wide = 30;
   constructor(public x: number, public y: number) {}
-  /** Loose snow becomes dense: the ball is smaller than the hole it leaves. */
+  /** Radius. Snow compacts, so the ball is smaller than the hole it leaves. */
   get r() { return Math.min(BIGGEST, Math.sqrt((this.mass * 0.6) / Math.PI)); }
 
-  /** What is seen of it: follows `r`, so it swells instead of jumping. */
+  /** Displayed radius. Follows `r` smoothly. */
   size = 0;
-  /** It is above the box, which carries it. Otherwise it is in front of it. */
+  /** True when the ball is above the box and supported by it, false when it is in front of it. */
   over = true;
-  /** Touches the snow. */
+  /** True when touching the snow. */
   low = false;
   #grow(dt: number) { this.size += (this.r - this.size) * Math.min(1, 12 * dt); }
-  /** Where its middle is when it lies here: pressed into the snow a little, never into the box. */
+  /** Returns the center height when resting here: slightly sunk into the snow, never into the box. */
   seat(drift: Drift, edge: Edge) {
     const x = this.x - edge.x;
     return edge.y - drift.top(x) - this.size + Math.min(this.size * 0.3, drift.at(x) * 0.75);
@@ -163,7 +163,7 @@ export class Ball {
     else if (this.y < edge.y - this.size - 20) this.over = true;
     const seat = above && this.over ? this.seat(drift, edge) : Infinity;
     if (seat < Infinity) {
-      // Rolls on while the hand only wobbles; pulled up further it comes along.
+      // Small upward pointer movement keeps the ball rolling. A larger one lifts it.
       const up = Math.max(0, seat - y);
       const t = Math.min(1, Math.max(0, (up - 16) / 44));
       y = seat - up * t * t * (3 - 2 * t);
@@ -171,15 +171,15 @@ export class Ball {
     this.vy += ((y - this.y) * 900 - this.vy * 60) * dt;
     this.y += this.vy * dt;
     if (this.y > seat) {
-      // Eased when it has to come up from below, as right after it was picked up.
+      // Eases up from below, for example right after being picked up.
       this.y += (seat - this.y) * Math.min(1, 30 * dt);
       this.vy = Math.min(0, this.vy);
     }
     this.low = this.y > seat - 2.5;
-    // In the air it only keeps a little of its spin.
+    // Less rotation in the air.
     this.turn += ((this.x - before) / Math.max(6, this.size)) * (this.low ? 1 : 0.25);
   }
-  /** Stays on the box, whatever the pointer does. */
+  /** Rolls toward `to` and stays on the box. */
   roll(to: number, dt: number, drift: Drift, edge: Edge) {
     this.vx += ((to - this.x) * 500 - this.vx * 42) * dt;
     this.rest(dt, drift, edge);
@@ -198,16 +198,16 @@ export class Ball {
       this.#wide = Math.max(30, this.mass / 21);
       return;
     }
-    // Sinks into itself: what it loses lies around it.
+    // The ball collapses and its mass returns to the drift.
     const part = Math.min(this.mass, Math.max(this.mass, 300) * (dt / SPREADS) * 2.2);
     drift.mound(this.x - edge.x, part, this.#wide);
     this.mass -= part;
   }
-  /** Returns 'snow' or 'floor' when it falls apart there. */
+  /** Returns 'snow' or 'floor' when the ball breaks there. */
   step(dt: number, drift: Drift, edge: Edge | null, room: { w: number; h: number }): 'snow' | 'floor' | null {
     const over = !!edge && this.x > edge.x && this.x < edge.x + edge.w;
     if (this.state === 'lying') {
-      // Rolls out.
+      // Rolls to a stop.
       this.vx *= Math.max(0, 1 - 3.4 * dt);
       if (edge) this.rest(dt, drift, edge);
       else this.state = 'flying';
@@ -223,7 +223,7 @@ export class Ball {
     if ((this.x < this.r && this.vx < 0) || (this.x > room.w - this.r && this.vx > 0)) this.vx *= -0.35;
     if (over && this.vy > 0) {
       const top = this.seat(drift, edge);
-      // Only from above: what flies past in front of the box does not land on it.
+      // Lands only from above. A ball passing in front of the box does not.
       if (this.y >= top && was <= top + 6) {
         if (Math.hypot(this.vx * 0.6, this.vy) > BREAKS) return 'snow';
         this.y = top;
@@ -236,7 +236,7 @@ export class Ball {
   }
 }
 
-/** Falls apart: lumps, and a cloud of fine snow around them. */
+/** Returns the debris of a broken ball: lumps and fine snow. */
 export function burst(x: number, y: number, r: number, vx: number): Crumb[] {
   const lumps = Math.round(5 + r * 0.45);
   return Array.from({ length: lumps + Math.round(14 + r * 1.3) }, (_, i) => {
@@ -246,7 +246,7 @@ export function burst(x: number, y: number, r: number, vx: number): Crumb[] {
     return { x: x + Math.cos(a) * r * 0.6, y: y + Math.sin(a) * r * 0.5, vx: Math.cos(a) * v + vx * 0.25, vy: Math.sin(a) * v, r: fine ? 0.4 + Math.random() * 0.9 : 1.2 + Math.random() * (1 + r * 0.08), age: 0, life: fine ? 0.5 + Math.random() * 0.7 : 0.9, fine };
   });
 }
-/** Fine snow thrown up behind a rolling ball. `way` is where it goes. */
+/** Returns fine snow thrown up behind a rolling ball. `way` is the rolling direction. */
 export function powder(x: number, y: number, r: number, way: number, count: number): Crumb[] {
   return Array.from({ length: count }, () => ({
     x: x - way * r * (0.2 + Math.random() * 0.6), y: y - Math.random() * 3,
@@ -256,7 +256,7 @@ export function powder(x: number, y: number, r: number, way: number, count: numb
 }
 export function moveCrumbs(list: Crumb[], dt: number) {
   for (const c of list) {
-    // Fine snow is slowed by the air and floats down.
+    // Fine snow has air drag and floats down.
     const drag = c.fine ? Math.max(0, 1 - 3.2 * dt) : 1;
     c.vx *= drag;
     c.vy = c.vy * drag + (c.fine ? 330 : 900) * dt;

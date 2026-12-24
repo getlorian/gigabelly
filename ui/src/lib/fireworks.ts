@@ -1,4 +1,4 @@
-/** Rockets, bursts and paper confetti. Every spark is a body with speed, air and weight. */
+/** Rockets, bursts and confetti. Every spark has velocity, drag and gravity. */
 type Rgb = [number, number, number];
 const TINTS: Rgb[] = [[255, 120, 62], [196, 243, 107], [255, 214, 130], [160, 132, 255], [112, 214, 255], [255, 240, 220], [255, 112, 150]];
 const GOLD: Rgb = [255, 196, 104];
@@ -11,7 +11,7 @@ interface Flash { x: number; y: number; age: number; tint: Rgb; r: number }
 export type Kind = 'ball' | 'willow' | 'ring' | 'crackle' | 'words';
 
 const lamps = new Map<string, HTMLCanvasElement>();
-/** A soft point of light, drawn once for each colour. */
+/** Returns a soft point of light, cached per color. */
 function lamp(tint: Rgb) {
   const key = tint.join();
   let c = lamps.get(key);
@@ -36,11 +36,11 @@ export class Fireworks {
   #flashes: Flash[] = [];
   constructor(private bang: (kind: Kind) => void) {}
 
-  /** Goes up from the floor and opens at that place. */
+  /** Launches a rocket from the floor that bursts at (x, y). */
   launch(x: number, y: number, floor: number, kind: Kind = pick(['ball', 'ball', 'willow', 'ring', 'crackle']), words?: { x: number; y: number }[]) {
     const left = between(0.75, 0.95);
     const from = { x: x + between(-90, 90), y: floor + 20 };
-    // Thrown so that it has almost stopped where it opens.
+    // Initial velocity chosen so the rocket has nearly stopped where it bursts.
     this.rockets.push({ ...from, vx: (x - from.x) / left, vy: ((y - from.y) / left) * 1.75, left, kind, tint: pick(TINTS), words });
   }
   #spark(x: number, y: number, vx: number, vy: number, tint: Rgb, more: Partial<Spark> = {}) {
@@ -69,30 +69,30 @@ export class Fireworks {
         this.#spark(x, y, u * Math.cos(turn[1]) - v * Math.sin(turn[1]), u * Math.sin(turn[1]) + v * Math.cos(turn[1]), tint);
         continue;
       }
-      // Evenly over a sphere, seen from the front.
+      // Uniform over a sphere, projected from the front.
       const z = between(-1, 1);
       const a = Math.random() * Math.PI * 2;
       const flat = Math.sqrt(1 - z * z);
-      // Most of them at the rim, some left behind inside.
+      // Speed is biased so that most sparks end up at the rim.
       const v = power * (0.5 + 0.54 * Math.random() ** 0.45);
       const [vx, vy] = [Math.cos(a) * flat * v, Math.sin(a) * flat * v];
       if (kind === 'willow') this.#spark(x, y, vx * 0.8, vy * 0.8 - 40, GOLD, { life: between(1.9, 2.7), drag: 1.5, heavy: 125, long: 26, r: 3.4 });
       else this.#spark(x, y, vx, vy, i % 3 ? tint : other, { pops: kind === 'crackle' && i % 2 === 0, r: between(3, 4.4) + z });
     }
-    // A small heart of another colour.
+    // Small inner core in a second color.
     if (kind === 'ball') for (let i = 0; i < 30; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = between(40, 130);
       this.#spark(x, y, Math.cos(a) * v, Math.sin(a) * v, other, { life: between(0.7, 1.1), long: 4 });
     }
   }
-  /** The sparks that stand in the sky as a word find their places in another one. */
+  /** Moves the sparks that form a word to the points of another word. */
   rewrite(points: { x: number; y: number }[]) {
     const all = this.sparks.filter((s) => s.to).sort((a, b) => a.to!.x - b.to!.x);
     const to = [...points].sort((a, b) => a.x - b.x);
     all.forEach((s, i) => {
       s.to = to[Math.floor((i / all.length) * to.length)]!;
-      // Whirled up first, or they would only slide across.
+      // A random impulse keeps the sparks from just sliding across.
       s.vx += between(-260, 260);
       s.vy += between(-420, 120);
     });
@@ -135,7 +135,7 @@ export class Fireworks {
   draw(g: CanvasRenderingContext2D, seen: number) {
     g.save();
     g.globalCompositeOperation = 'lighter';
-    // For a moment the sky around it is lit.
+    // Brief glow around each burst.
     for (const f of this.#flashes) {
       const c = f.tint.join();
       const light = g.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
@@ -174,7 +174,7 @@ export class Fireworks {
 }
 
 interface Scrap { x: number; y: number; vx: number; vy: number; a: number; va: number; flip: number; vf: number; w: number; h: number; tint: Rgb; age: number; curl: boolean }
-/** Paper: quick off the mark, then the air has it. */
+/** Confetti: fast launch, then dominated by air drag. */
 export class Confetti {
   scraps: Scrap[] = [];
   throw(x: number, y: number, way: number, count: number) {
@@ -189,7 +189,7 @@ export class Confetti {
       s.age += dt;
       s.flip += s.vf * dt;
       s.a += s.va * dt;
-      // Edge on it slips through the air, flat it is held back.
+      // Edge-on pieces fall faster than flat ones.
       const face = Math.abs(Math.cos(s.flip));
       s.vx += (-s.vx * 2.1 + Math.sin(s.flip * 0.5 + s.a) * 130) * dt;
       s.vy += (520 - s.vy * (2.2 + 2.6 * face)) * dt;

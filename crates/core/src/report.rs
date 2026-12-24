@@ -32,8 +32,8 @@ pub struct Report {
 }
 
 impl Report {
-    /// `private` swaps the home folder for `~`, so reports can be shared
-    /// without the user name in every line.
+    /// `private` replaces the home folder with `~`, so shared reports do not
+    /// contain the user name.
     pub fn build(tree: &Tree, disk: Option<Disk>, top: usize, private: bool) -> Report {
         let home = crate::guard::home().map(|h| h.to_string_lossy().into_owned());
         let show = |id| {
@@ -57,7 +57,7 @@ impl Report {
             .map(|&kind| KindRow { kind, bytes: by[kind as usize].0, files: by[kind as usize].1 })
             .collect();
         kinds.sort_by_key(|k| std::cmp::Reverse(k.bytes));
-        // Two levels say more than one: "/Users" alone explains nothing.
+        // List two levels: a top-level folder such as "/Users" alone is not informative.
         let mut dirs: Vec<_> = tree
             .children(ROOT)
             .flat_map(|c| std::iter::once(c).chain(tree.children(c)))
@@ -136,7 +136,8 @@ pub fn human(b: u64) -> String {
     format!("{v:.2} TB")
 }
 
-/// A file called `=cmd|...` must not become a formula in someone's Excel.
+/// Quotes a CSV cell and prevents names such as `=cmd|...` from being read as
+/// spreadsheet formulas.
 fn csv_cell(s: &str) -> String {
     let lead = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) { "'" } else { "" };
     format!("\"{lead}{}\"", s.replace('"', "\"\""))

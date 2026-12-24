@@ -1,5 +1,5 @@
-//! Clone Army: size -> first and last 16 KB -> full BLAKE3. Each stage only sees
-//! what survived the one before, so most of the disk is never read.
+//! Duplicate finder: size, then first and last 16 KB, then full BLAKE3. Each
+//! stage only reads files that matched in the previous one.
 
 use crate::guard::{is_package, Guard};
 use crate::tree::{Node, NodeId, Tree, F_SKIPPED, ROOT};
@@ -16,11 +16,12 @@ const EDGE: u64 = 16 * 1024;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct CloneGroup {
-    /// Exact length in bytes of each copy.
+    /// Exact length in bytes of each copy. For similar photos, of the first one.
     pub size: u64,
-    /// Oldest first: most likely the original.
+    /// Duplicates: oldest first, so the first is most likely the original.
+    /// Similar photos: highest resolution first.
     pub files: Vec<NodeId>,
-    /// What removing all but one copy gives back.
+    /// Bytes freed by removing all copies but one.
     pub waste: u64,
 }
 
@@ -42,7 +43,7 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
     tree.walk(ROOT, &mut |id, n: &Node| {
         if n.is_dir() {
             let name = tree.name(id);
-            // Duplicates in here are how the software works, not waste.
+            // Duplicates in these folders are required by the software.
             return id == ROOT
                 || !(n.flags & F_SKIPPED != 0
                     || is_package(name)
@@ -85,8 +86,8 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
             .filter_map(|mut g| {
                 let size = g[0].len;
                 g.sort_by_key(|c| (tree.node(c.id).mtime, c.id));
-                // APFS copy-on-write clones already share their blocks. Removing
-                // one frees nothing, so they don't count as separate copies.
+                // APFS copy-on-write clones share their blocks. Removing one frees
+                // nothing, so clones count as a single copy.
                 let mut stored: Vec<Option<u64>> = g.iter().map(|c| clone_id(&tree.path(c.id))).collect();
                 stored.sort_unstable();
                 stored.dedup_by(|a, b| a.is_some() && a == b);
@@ -103,7 +104,7 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
     })
 }
 
-/// Split every group by a new key, dropping singletons and unreadable files.
+/// Splits every group by a new key, dropping singletons and unreadable files.
 fn regroup<K: Hash + Eq + Send>(groups: Vec<Vec<Candidate>>, key: impl Fn(&Candidate) -> Option<K> + Sync) -> Vec<Vec<Candidate>> {
     let keyed: Vec<((usize, K), Candidate)> = groups
         .into_iter()
@@ -158,7 +159,7 @@ fn hash_all(path: &Path, len: u64, p: &DupeProgress) -> io::Result<[u8; 32]> {
                 read += n as u64;
                 p.done.fetch_add(n as u64, Relaxed);
             }
-            // Not EINTR-retrying our own cancel error: that one returns above.
+            // Retry on EINTR. Cancellation returns above and is never retried.
             Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
             Err(e) => return Err(e),
         }

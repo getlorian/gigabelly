@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** One button that says which type is shown, and a list of all of them with their weight. */
+  /** File type picker: a button showing the current type and a menu of all types with sizes. */
   import type { Kind } from './api';
   import { bytes } from './format';
   import { kindName, t } from './i18n';
@@ -23,7 +23,7 @@
     open = false;
     opener()?.focus({ preventScroll: true });
   }
-  /** Start on the one that is chosen now. */
+  /** Focuses the selected option. */
   const start = (el: HTMLElement) => el.querySelector<HTMLElement>('[aria-checked=true]')?.focus({ preventScroll: true });
   function key(e: KeyboardEvent) {
     if (!open) {

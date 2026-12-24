@@ -7,7 +7,7 @@
   $effect(() => {
     if (open && !dialog.open) dialog.showModal();
   });
-  // The dialog itself closes only after its contents have finished leaving.
+  // Closes the dialog only after the exit transition of its contents has finished.
   function left() {
     if (!open) dialog.close();
     h = 0;

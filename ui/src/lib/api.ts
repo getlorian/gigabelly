@@ -20,7 +20,7 @@ export interface Keep { path: string; skip: boolean }
 export interface Boot {
   saved: { settings: Settings; achievements: Record<string, number>; cleaned: number; last_open: number; keep: Keep[]; keep_lost: boolean };
   disks: Disk[]; os: string; version: string; now: number;
-  /** The settings were damaged and could be brought back. */
+  /** The settings file was damaged and has been recovered. */
   rescued: boolean;
 }
 export interface Item {
@@ -28,7 +28,7 @@ export interface Item {
   kind: Kind; dir: boolean; locked: Refusal | null;
 }
 export interface Overview {
-  /** When it was scanned, and which scan the ids belong to. */
+  /** Scan time. Also identifies the scan that the item ids belong to. */
   scan: number;
   root: string; whole_disk: boolean; size: number; files: number; folders: number; denied: number;
   disk: Disk | null; kinds: { kind: Kind; size: number; files: number }[]; suspects: Item[];
@@ -42,7 +42,7 @@ export interface Plan {
   blocked: { path: string; reason: Refusal }[]; total: number; files: number;
 }
 export interface Outcome { count: number; undo: number | null; moved: number[]; bytes: number; files: number; failed: { path: string; error: string }[] }
-/** A cleanup that can still be taken back. `ts` is its time and its number. */
+/** A cleanup that can be undone. `ts` is both its time and its identifier. */
 export interface Undoable { ts: number; count: number; bytes: number }
 export interface Restored { count: number; bytes: number; failed: { path: string; error: string }[] }
 export type Groups = 'none' | 'clones' | 'looks';
@@ -63,7 +63,7 @@ export type Target = { type: 'disk'; mount: string } | { type: 'home' } | { type
 type Args = Record<string, unknown>;
 export const inApp = '__TAURI_INTERNALS__' in window;
 
-/** In a plain browser (`npm run ui`) the dev build answers with made-up data. */
+/** In a plain browser (`npm run ui`), the dev build returns mock data. */
 async function call<T>(cmd: string, args: Args = {}, onTick?: (t: never) => void): Promise<T> {
   if (import.meta.env.DEV && !inApp) {
     const { mock } = await import('./mock');

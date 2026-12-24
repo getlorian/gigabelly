@@ -1,7 +1,7 @@
 /**
- * Mascots are plug-ins. To replace Belly: write a component that takes
- * `MascotProps`, add one line to `MASCOTS`, done. Nothing else in the app knows
- * what the mascot looks like. It may be SVG, canvas, Lottie or a sprite sheet.
+ * Mascot plug-in registry. To replace Belly, write a component that takes
+ * `MascotProps` and add it to `MASCOTS`. The rest of the app does not depend on the
+ * mascot's appearance, so it can be SVG, canvas, Lottie or a sprite sheet.
  */
 import type { Component } from 'svelte';
 import Belly from './Belly.svelte';
@@ -9,65 +9,67 @@ import type { DUET } from './moves';
 
 export type Mood =
   | 'starving' | 'snacking' | 'guilty' | 'innocent' | 'stuffed'
-  /** Being searched. */
+  /** The disk is being scanned. */
   | 'scanning'
-  /** Giving files back. */
+  /** Restoring files. */
   | 'spitting'
-  /** Hidden behind something up to his hat, looking over it. */
+  /** Hidden up to the hat behind an element, looking over it. */
   | 'peeking'
-  /** Wants to know whether you really mean it. */
+  /** Waiting for confirmation. */
   | 'asking'
   | 'glad'
-  /** In the air, on his way into the water. */
+  /** In the air, on the way into the water. */
   | 'jumping'
-  /** The pointer is close to a delete button (`bait` says how close), or has just left it again. */
+  /** Pointer close to a delete button (see `bait`), or just moved away. */
   | 'eager' | 'letdown'
-  /** Nobody is looking, so he goes for his block. Then somebody is. */
+  /** Goes for its block while the window is unfocused, then gets caught. */
   | 'sneaking' | 'caught'
-  /** Between your fingers, thrown, and what is left of him afterwards. */
+  /** Grabbed, thrown, and stunned after landing. */
   | 'held' | 'flying' | 'dazed'
-  /** Jumping back to his place. */
+  /** Jumping back into place. */
   | 'leaping'
-  /** Slips away; stands among the apps as if he were one; has been found out. */
+  /** Sneaking away, posing as an app icon, and discovered. */
   | 'slipping' | 'posing' | 'found'
-  /** Sees a logo he would like, waits for one that is in the air, has it. */
+  /** Wants an app logo, waits for a thrown one, eats it. */
   | 'craving' | 'catching' | 'munching'
-  /** Tries to pick up a block as heavy as the chosen file. */
+  /** Lifts a block as heavy as the selected file. */
   | 'lifting'
-  /** The hat has slid over his eyes. */
+  /** The hat has slid over the eyes. */
   | 'blinded'
-  /** Has spotted the pointer; missed it and pretends he never tried. */
+  /** Stalking the pointer, and feigning indifference after missing it. */
   | 'hunting' | 'aloof'
-  /** Long after midnight: asleep on his feet, then wide awake, really. */
+  /** Late at night: dozing while standing, then abruptly awake. */
   | 'dozing' | 'woken'
-  /** The last ten seconds of the year, and the first ones. */
+  /** Countdown to New Year and the show after midnight. */
   | 'countdown' | 'newyear'
-  /** On stage with his clone; every move comes as a `cue`. */
+  /** Performing with the clone. Every move arrives as a `cue`. */
   | 'duet'
-  /** Eats everything he had given back. */
+  /** Eats everything that was restored. */
   | 'swallowing'
   | 'poked';
 
 export interface Cue { act: keyof typeof DUET; n: number }
 
 export interface MascotProps {
-  /** 0 = empty disk, 1 = full. Drives the size of the belly. */
+  /** Disk usage: 0 = empty, 1 = full. Drives belly size. */
   fullness: number;
   mood: Mood;
-  /** How many times in a row he has been poked. Goes back to 0 afterwards. */
+  /** Consecutive pokes. Resets to 0 afterwards. */
   pokes?: number;
-  /** How fast he is being moved across the window, -1 to 1 each way. */
+  /** Speed of movement across the window, -1 to 1 per axis. */
   drift?: { x: number; y: number };
   bait?: number;
-  /** Pulled by the head with his feet on the floor, in widths of his box. */
+  /** Head pull while the feet stay on the floor, in box widths. */
   pull?: { x: number; y: number };
-  /** Longer (above 0) or flatter (below) than his own muscles make him, right now. */
+  /** Momentary external stretch (above 0) or squash (below 0). */
   press?: number;
-  /** A place on screen he can't take his eyes off. */
+  /** Sideways bending while carried, in widths of the box. `pivot` is the height of the fixed point, from the middle of the body. */
+  flex?: { mid: number; tip: number; pivot: number };
+  /** Screen position the eyes stay fixed on. */
   watch?: { x: number; y: number } | null;
-  /** Do this now. Counts as new when `n` changes. */
+  /** Move to perform now. Counts as new when `n` changes. */
   cue?: Cue;
-  /** Bumped into something at this speed, in widths per second. Counts as new when `n` changes. */
+  /** Collision velocity in widths per second. Counts as new when `n` changes. */
   jolt?: { x: number; y: number; n: number };
 }
 

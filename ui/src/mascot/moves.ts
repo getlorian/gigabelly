@@ -1,21 +1,21 @@
 /**
- * Everything Belly can do. A mood is a handful of small scenes, a poke gets one
- * of several reactions, and `shuffled` makes sure none comes twice in a row.
- * To teach him something new, add an entry to a list; nothing else changes.
+ * Mascot animations. A mood is a set of short scenes, a poke triggers one of several
+ * reactions, and `shuffled` avoids immediate repeats. A new scene is added as an
+ * entry in one of the lists.
  */
 export interface Pose {
-  /** Height of the body: 1 = at rest, below = squashed, above = stretched. */
+  /** Body height: 1 = at rest, below 1 squashed, above 1 stretched. */
   tall: number;
   lean: number;
   hop: number;
-  /** Eyelids, 1 = open. Left and right, so he can peek. */
+  /** Left and right eyelids, 1 = open. */
   lidL: number;
   lidR: number;
-  /** The fat itself, always a little late. */
+  /** Lagging wobble of the belly. */
   jelly: number;
-  /** How much he has eaten, 0 to 1. */
+  /** Fill from eating, 0 to 1. */
   full: number;
-  /** Pulled long or pressed flat by something else. */
+  /** External stretch (above 0) or squash (below 0). */
   slime: number;
 }
 export type Look = { x: number; y: number };
@@ -24,44 +24,44 @@ export interface Stage {
   /** Seconds into this scene. */
   c: number;
   to: Pose;
-  /** True once, when the scene passes this second. */
+  /** Returns true once, when the scene passes this second. */
   once: (at: number) => boolean;
   kick: (part: keyof Pose, by: number) => void;
-  /** Where the user is, or straight ahead when nobody moved for a while. */
+  /** Direction of the user, or straight ahead after a period without input. */
   you: Look;
-  /** How close the pointer is, 0 to 1. */
+  /** Pointer proximity, 0 to 1. */
   near: number;
-  /** Side he was poked from: -1 left, 1 right. */
+  /** Side of the last poke: -1 left, 1 right. */
   side: number;
-  /** What he would look at if he had nothing to do. */
+  /** Default gaze direction when idle. */
   idle: Look;
   breathe: (depth: number, pace: number) => void;
-  /** How close the pointer is to the button he has his eye on, 0 to 1. */
+  /** Pointer proximity to the watched button, 0 to 1. */
   bait: number;
-  /** Draws the block towards the bite, 0 to 1. Lets go by itself. */
+  /** Pulls the block toward the mouth, 0 to 1. Releases automatically. */
   lure: (much: number) => void;
-  /** Takes the block above his head, grown to `big` times its size. */
+  /** Lifts the block above the head at `big` times its size. */
   carry: (big: number) => void;
-  /** Loosens the hat so that it slides over his eyes, 0 to 1. Holds again by itself. */
+  /** Slides the hat over the eyes, 0 to 1. Resets automatically. */
   slip: (much: number) => void;
-  /** Shoots the hat into the sky, where it stays until `don` lets it fall on his head again. */
+  /** Launches the hat into the sky, where it stays until `don` drops it back. */
   doff: () => void;
   don: () => void;
-  /** Throws a block at him that arrives `FLIGHT` seconds later. */
+  /** Throws a block that arrives after `FLIGHT` seconds. */
   feed: () => void;
 }
-/** Returns where he looks. */
+/** `play` returns the gaze direction. */
 export interface Scene { name: string; for: number; play: (s: Stage) => Look }
 
 export const BLOCK: Look = { x: 1, y: -0.75 };
 const eyes = (s: Stage, open: number) => { s.to.lidL = s.to.lidR = open; };
 const jump = (s: Stage, how: number) => { s.kick('hop', 1700 * how); s.kick('tall', 2.6 * how); };
 const at = (x: number, y: number): Look => ({ x, y });
-/** Standing up behind an edge: hat only, half the eyes, the whole face. */
+/** Hop offsets when rising behind an edge: hat only, half the eyes, full face. */
 const HAT = 0, HALF = 255, FACE = 430;
-/** How long a returned block is in the air. */
+/** Flight time of a returned block in seconds. */
 export const FLIGHT = 0.6;
-/** Relief, then everything comes back. The ending is up to the scene. */
+/** Shared intro of the swallowing scenes: relief, then all blocks come back. */
 const MEALS = [1.5, 2.05, 2.5, 2.85, 3.1];
 const FED = MEALS.at(-1)! + FLIGHT;
 function refill(s: Stage): Look {
@@ -75,7 +75,7 @@ function refill(s: Stage): Look {
   const eaten = MEALS.filter((m) => s.c > m + FLIGHT).length / MEALS.length;
   s.to.full += -0.28 + 0.36 * eaten;
   if (s.c < 1.35) {
-    // Light at last.
+    // Relieved while empty.
     s.to.tall = 1.04;
     s.to.lean = 5 * Math.sin(s.c * 3);
     eyes(s, 0.45);
@@ -88,20 +88,20 @@ function refill(s: Stage): Look {
 }
 
 /**
- * New Year, in seconds from the first one. Party.svelte brings the paper hat, the
- * horn and the fireworks at the same moments.
+ * New Year timeline in seconds after midnight. Party.svelte times the paper hat,
+ * horn and fireworks from the same values.
  */
 export const SHOW = {
   hat: 1.7,
   horn: 2.6,
-  /** When he blows, and for how long. */
+  /** Horn blows as [start, duration]. */
   blows: [[4.2, 0.3], [5, 0.3], [6.2, 1.3]] as const,
   wild: 7.6,
   year: 9,
-  /** Shuts his eyes; a moment later the sky shows what he wants. */
+  /** Eyes close to make a wish. The sky shows it at `granted`. */
   wish: 11.5,
   granted: 13.4,
-  /** Remembers who he is. */
+  /** Returns to the usual composure. */
   sober: 16.4,
   don: 16.5,
   drop: 17.4,
@@ -119,7 +119,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
       return s.c < 2.6 ? BLOCK : s.c < 4 ? s.you : at(0.15, 0.9);
     } },
     { name: 'sneaks up on it', for: 6, play: (s) => {
-      // Slowly closer, freezes when he feels watched, one big leap, misses.
+      // Creeps closer, freezes when watched, leaps and misses.
       const watched = s.c > 1.7 && s.c < 2.5;
       s.to.lean = s.c < 3.4 ? Math.min(s.c, 2.6) * 3.6 : 0;
       s.to.tall = s.c < 3.4 ? 0.93 : s.c > 4 ? 0.88 : 1;
@@ -168,7 +168,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
       return c < 1.3 ? at(-1, 0.15) : c < 1.75 ? BLOCK : c < 2.1 ? s.you : c < 3.5 ? at(-1, 0.35) : c < 3.9 ? s.you : at(0.9, 0.5);
     } },
     { name: 'pretends to sleep', for: 6, play: (s) => {
-      // One eye opens to see whether you left.
+      // One eye opens to check whether the user left.
       const peek = (s.c > 2 && s.c < 2.7) || (s.c > 3.6 && s.c < 4.1);
       eyes(s, s.c > 5.2 ? 1 : 0.1);
       if (peek) s.to.lidR = 0.75;
@@ -259,7 +259,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
     { name: 'reads it over the edge', for: 5.4, play: (s) => {
       const reads = s.c < 3.4;
       s.to.hop = reads ? HALF + 60 : s.c < 4.8 ? FACE : HALF;
-      // Line by line, then looks up: did you see that?
+      // Reads line by line, then looks up at the user.
       const line = (s.c * 0.95) % 1;
       s.to.lean = reads ? -5 + 9 * line : 0;
       eyes(s, reads ? 0.86 : s.c < 4 ? 1.15 : 1);
@@ -295,7 +295,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
       s.to.lean = bowl ? -9 : 7;
       s.to.tall = bowl ? 1.04 : 0.98;
       eyes(s, bowl ? 1.1 : 0.95);
-      // One eye narrower than the other: really?
+      // Skeptical look with one eye narrowed.
       if (!bowl) s.to.lidL = 0.52;
       if (s.once(0.9) || s.once(3.2)) s.kick('tall', -1.6);
       return bowl ? at(-0.9, -0.5) : s.you;
@@ -330,7 +330,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
       return s.you;
     } },
     { name: 'winds himself up', for: 2.4, play: (s) => {
-      // Lower and lower, shaking harder, until something has to give.
+      // Crouches lower and shakes harder, then jumps.
       const wound = Math.min(1, s.c / 1.7);
       s.to.tall = s.c < 1.8 ? 1 - 0.16 * wound * s.bait : 1.05;
       s.to.lean = s.c < 1.8 ? 22 * wound * s.bait * Math.sin(s.c * 30) : 0;
@@ -457,7 +457,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
   ],
   posing: [
     { name: 'is an icon', for: 6, play: (s) => {
-      // The closer you get, the harder he tries.
+      // Tries harder the closer the pointer gets.
       const peek = s.c > 3.2 && s.c < 3.7 && s.near < 0.6;
       s.breathe(s.near > 0.5 ? 0 : 0.004, 1.5);
       s.to.tall = 1.02;
@@ -649,7 +649,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
   countdown: [
     { name: 'counts along', for: 11, play: (s) => {
       const near = Math.min(1, s.c / 10);
-      // A small hop on every second; in between he gets lower and lower.
+      // A small hop every second while sinking lower.
       if (s.c % 1 < 0.02) jump(s, 0.28 + 0.3 * near);
       s.to.tall = 1.02 - 0.14 * near;
       s.to.lean = Math.floor(s.c) % 2 ? 4 : -4;
@@ -660,7 +660,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
   newyear: [
     { name: 'everything, then nothing', for: 60, play: (s) => {
       const { c } = s;
-      // Is anybody looking? Good.
+      // Looks left and right first.
       if (c < 1.2) {
         s.to.lean = c < 0.6 ? -7 : 7;
         eyes(s, 0.82);
@@ -679,7 +679,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
         for (const [from, long] of SHOW.blows) {
           const deep = Math.min(0.55, long + 0.15);
           if (c > from - deep && c < from) {
-            // Takes a breath, all the way down.
+            // Takes a deep breath.
             s.to.tall = 1.13;
             s.to.lean = -9;
             s.to.jelly += 26;
@@ -706,13 +706,13 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
           return at(0, -0.6);
         }
         if (c < SHOW.wish) {
-          // Looks up at what he has done.
+          // Looks up at the fireworks.
           if (s.once(SHOW.year + 0.05)) jump(s, 1.1);
           eyes(s, 1.2);
           return at(0, -1);
         }
         if (c < SHOW.granted) {
-          // Everybody makes a wish. One eye checks whether it is working.
+          // Makes a wish. One eye checks the result.
           const peeks = c > SHOW.granted - 0.55;
           s.to.tall = 1.05;
           s.to.lean = -3;
@@ -728,7 +728,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
       if (s.once(SHOW.don)) s.don();
       const cool = c - SHOW.sober;
       s.breathe(0.014, 1.3);
-      // Frozen. You saw that? A shrug, and the paper hat is gone. Then the sky gives his own one back.
+      // Freezes and shrugs off the paper hat. The original hat drops back from the sky.
       if (cool < 0.95) {
         s.to.tall = 1.05;
         eyes(s, 1.15);
@@ -771,7 +771,7 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
   ],
 };
 
-/** What Belly and his clone can do on cue. The same for both, or it would be no copy. */
+/** Cued moves, shared by Belly and its clone so that the copy matches. */
 export const DUET = {
   sides: { name: 'left, right', for: 1.9, play: (s: Stage) => {
     s.to.lean = s.c < 0.8 ? -14 : s.c < 1.6 ? 14 : 0;
@@ -825,7 +825,7 @@ const jelly: Scene = { name: 'jelly', for: 1.1, play: (s) => {
   return s.you;
 } };
 const startle: Scene = { name: 'startle', for: 1.5, play: (s) => {
-  // Even a fright starts in the knees.
+  // Brief crouch before the jump.
   if (s.c < 0.09) s.to.tall = 0.8;
   if (s.once(0.09)) jump(s, 1.05);
   eyes(s, 1.2);
@@ -841,14 +841,14 @@ const giggle: Scene = { name: 'giggle', for: 1.5, play: (s) => {
   return at(-0.3 * s.side, 0.1);
 } };
 const dodge: Scene = { name: 'dodge', for: 1.9, play: (s) => {
-  // Out of the way first, then has a look at who that was.
+  // Dodges first, then looks.
   s.to.lean = s.c < 1.1 ? -17 * s.side : -5 * s.side;
   s.to.tall = s.c < 1.1 ? 0.9 : 1;
   eyes(s, s.c < 0.3 ? 0.3 : 1.05);
   return s.c < 0.6 ? at(-1 * s.side, 0.1) : at(s.side, 0);
 } };
 const hatOff: Scene = { name: 'hat off', for: 1.9, play: (s) => {
-  // Ducks and shoots up. When he stops, the hat doesn't.
+  // Ducks and shoots up. The hat keeps going when the body stops.
   if (s.c < 0.2) s.to.tall = 0.78;
   if (s.once(0.2)) s.kick('tall', 3.3);
   if (s.c > 1.35 && s.c < 1.6) s.to.lean = 5 * s.side;
@@ -880,7 +880,7 @@ const dizzy: Scene = { name: 'dizzy', for: 2.6, play: (s) => {
 } };
 export const REACTIONS = { jelly, startle, giggle, dodge, hatOff, playDead, stare, dizzy };
 
-/** Friendly at first, then he has had enough. A few moods have their own taste. */
+/** Returns the reactions for a poke: friendlier at first, annoyed after repeated pokes. Some moods have their own set. */
 export function reactionsFor(pokes: number, mood: string): Scene[] {
   if (pokes >= 8) return [dizzy, playDead, dodge];
   if (pokes >= 4) return [stare, dodge, playDead, hatOff, jelly];
@@ -889,7 +889,7 @@ export function reactionsFor(pokes: number, mood: string): Scene[] {
   return [jelly, startle, giggle, dodge, hatOff];
 }
 
-/** Picks at random, but not one of the last two (or the last, in a short list). */
+/** Returns a random picker that skips the last two picks (the last one for short lists). */
 export function shuffled() {
   let recent: string[] = [];
   return (from: Scene[]): Scene => {

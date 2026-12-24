@@ -1,6 +1,6 @@
-//! Takes a cleanup back out of the trash. Works only where the system
-//! says where it put things (macOS). It never overwrites and never guesses:
-//! what comes back must be the very same file that went in.
+//! Restores a cleanup from the trash. Works only where the system reports where it
+//! put items (macOS). It never overwrites, and only restores the exact file that
+//! was trashed.
 
 use crate::diet::Failure;
 use crate::guard::{real_parent, Stamp};
@@ -37,7 +37,7 @@ pub struct Restored {
     pub ids: Vec<NodeId>,
 }
 
-/// Still in the trash, as far as we can tell. No permission to look is not a no.
+/// Returns true if the item appears to be in the trash. Permission denied counts as present.
 pub fn in_trash(m: &Moved) -> bool {
     match Stamp::of(&m.to) {
         Ok(s) => s == m.stamp,
@@ -45,10 +45,10 @@ pub fn in_trash(m: &Moved) -> bool {
     }
 }
 
-/// How many cleanups can be taken back.
+/// Maximum number of cleanups that can be undone.
 pub const KEEP: usize = 10;
 
-/// Oldest first. Before 0.10.8 the file held a single cleanup.
+/// Returns cleanups oldest first. Before 0.10.8 the file held a single cleanup.
 pub fn read(json: &[u8]) -> Vec<Batch> {
     #[derive(Deserialize)]
     #[serde(untagged)]
@@ -63,9 +63,9 @@ pub fn read(json: &[u8]) -> Vec<Batch> {
     }
 }
 
-/// Adds a cleanup and returns its number, which is also its time.
+/// Adds a cleanup and returns its number, which is also its timestamp.
 pub fn push(all: &mut Vec<Batch>, mut new: Batch) -> u64 {
-    // Two within one second must not share a number.
+    // Two cleanups within one second must not share a number.
     new.ts = all.last().map_or(new.ts, |b| new.ts.max(b.ts + 1));
     all.retain(|b| b.items.iter().any(in_trash));
     let ts = new.ts;
@@ -75,9 +75,9 @@ pub fn push(all: &mut Vec<Batch>, mut new: Batch) -> u64 {
     ts
 }
 
-/// What could not be restored but might be later stays in the batch. `newer` are
-/// the cleanups after it: if one of them took the folder this was in, that folder
-/// has to come back first, or a new one would sit in its place.
+/// Items that could not be restored but might be later stay in the batch. `newer`
+/// holds the later cleanups. If one of them removed a parent folder, that folder
+/// must be restored first; otherwise a new folder would take its place.
 pub fn restore(batch: &mut Batch, newer: &[Batch]) -> Restored {
     let mut out = Restored::default();
     let around = |m: &Moved| newer.iter().flat_map(|b| &b.items).any(|n| m.from != n.from && m.from.starts_with(&n.from) && in_trash(n));
@@ -98,7 +98,7 @@ pub fn restore(batch: &mut Batch, newer: &[Batch]) -> Restored {
 }
 
 fn put_back(m: &Moved) -> io::Result<()> {
-    // The trash reuses names. Another file may have taken this one's place.
+    // The trash reuses names, so another file may be at this path.
     match Stamp::of(&m.to) {
         Ok(s) if s == m.stamp => {}
         Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Err(e),
@@ -115,7 +115,7 @@ fn put_back(m: &Moved) -> io::Result<()> {
     rename_new(&m.to, &m.from)
 }
 
-/// Rename that fails when the target exists, even if it appeared just now.
+/// Renames atomically, failing if the target exists.
 #[cfg(target_os = "macos")]
 fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
@@ -128,7 +128,8 @@ fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     let e = io::Error::last_os_error();
     match e.raw_os_error() {
         Some(libc::EEXIST) => Err(named("undo_taken", "something new is in its place")),
-        // exFAT and friends don't know the flag; the caller has just looked.
+        // exFAT and similar file systems do not support the flag. The caller has
+        // already checked that the target does not exist.
         Some(libc::ENOTSUP | libc::EINVAL) => std::fs::rename(from, to),
         _ => Err(e),
     }

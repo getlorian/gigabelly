@@ -1,4 +1,4 @@
-//! `belly` - the same engine without the jokes, for scripts and servers.
+//! `belly`: command line interface to the engine, for scripts and servers.
 //! Read-only by design: it has no command that removes anything.
 
 use belly_core::{disks, report, report::Report, scan, Appetite, Progress, ScanOptions};
@@ -55,7 +55,7 @@ fn main() -> ExitCode {
     belly_core::scan::dont_download_cloud_files();
     match Cli::parse().cmd {
         Cmd::Scan { path, format, top, gentle, private, skip } => {
-            // Compared by full path, so make them full first.
+            // Skipped folders are compared by full path.
             let skip = skip.into_iter().filter_map(|p| std::fs::canonicalize(p).ok()).collect();
             let t0 = std::time::Instant::now();
             let appetite = if gentle { Appetite::Nibble } else { Appetite::Normal };

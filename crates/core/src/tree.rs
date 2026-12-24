@@ -12,7 +12,7 @@ pub const F_DENIED: u8 = 4;
 pub const F_SPECIAL: u8 = 8;
 /// Another hard link to data that was already counted.
 pub const F_HARDLINK: u8 = 16;
-/// A directory on another volume, or one we deliberately don't enter.
+/// A directory on another volume, or one that is deliberately not entered.
 pub const F_SKIPPED: u8 = 32;
 
 /// 40 bytes. A four-million-file disk fits in roughly 250 MB including names.
@@ -26,7 +26,7 @@ pub struct Node {
     pub child_count: u32,
     /// Files in the subtree (1 for a file).
     pub files: u32,
-    /// Last modified, unix seconds.
+    /// Last modified, Unix seconds.
     pub mtime: u32,
     pub(crate) name_len: u16,
     pub kind: Kind,
@@ -50,7 +50,7 @@ pub struct Filter {
     pub text: String,
     pub kind: Option<Kind>,
     pub min_size: u64,
-    /// Last changed before / since this moment, unix seconds.
+    /// Last changed before / since this time, Unix seconds.
     pub before: Option<u32>,
     pub after: Option<u32>,
 }
@@ -60,8 +60,8 @@ impl Filter {
     }
 }
 
-/// How names are compared: no case, no accents. A Mac may store "ş" as "s" plus
-/// a cedilla, and people type "sisko" when they mean "şişko".
+/// Normalizes a name for comparison, ignoring case and accents. macOS may store
+/// "ş" as "s" plus a combining cedilla, and users may type "sisko" for "şişko".
 pub fn fold(s: &str) -> std::borrow::Cow<'_, str> {
     use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
     if s.is_ascii() {
@@ -82,9 +82,9 @@ pub struct RawEntry {
 /// their parent, so totals are one reverse pass and no node needs a Vec.
 pub struct Tree {
     pub root_path: PathBuf,
-    /// When the scan finished, unix seconds. Also tells two scans apart.
+    /// When the scan finished, Unix seconds. Also distinguishes scans.
     pub scanned_at: u64,
-    /// Folders the user asked not to look into.
+    /// Folders the user excluded from the scan.
     pub skipped: Vec<String>,
     pub(crate) nodes: Vec<Node>,
     pub(crate) names: String,
@@ -120,9 +120,9 @@ impl Tree {
         });
     }
 
-    /// Append the children of `parent`; returns the id of the first one.
-    /// `None` when the 32-bit arenas are full - the caller marks the directory
-    /// as unread instead of corrupting offsets.
+    /// Appends the children of `parent` and returns the id of the first one.
+    /// Returns `None` when the 32-bit arenas are full; the caller then marks the
+    /// directory as unread instead of corrupting offsets.
     pub fn add_children(&mut self, parent: NodeId, entries: &[RawEntry]) -> Option<NodeId> {
         let bytes: usize = entries.iter().map(|e| e.name.len()).sum();
         if self.nodes.len() + entries.len() >= u32::MAX as usize
@@ -144,7 +144,7 @@ impl Tree {
         self.nodes[id as usize].flags |= flag;
     }
 
-    /// Roll sizes, file counts and newest-modified up to the root.
+    /// Rolls up sizes, file counts and newest modification times to the root.
     pub fn finish(&mut self) {
         for i in (1..self.nodes.len()).rev() {
             let n = self.nodes[i];
@@ -221,7 +221,7 @@ impl Tree {
         self.ancestry(id).iter().any(|&a| self.node(a).is_removed())
     }
     pub fn is_within(&self, id: NodeId, ancestor: NodeId) -> bool {
-        // Parents have smaller ids, so we can stop climbing early.
+        // Parents have smaller ids, so the climb can stop early.
         let mut cur = id;
         while cur > ancestor {
             cur = self.node(cur).parent;
@@ -229,7 +229,7 @@ impl Tree {
         cur == ancestor
     }
 
-    /// Forget a node after it went to the trash.
+    /// Removes a node after it was moved to the trash.
     pub fn remove(&mut self, id: NodeId) {
         if id == ROOT || self.is_gone(id) {
             return;
@@ -245,7 +245,7 @@ impl Tree {
         }
     }
 
-    /// Bring back a node that was taken out of the trash again.
+    /// Restores a node that was taken back out of the trash.
     pub fn restore(&mut self, id: NodeId) {
         let Some(n) = self.nodes.get(id as usize).copied().filter(|n| id != ROOT && n.is_removed()) else { return };
         self.nodes[id as usize].flags &= !F_REMOVED;
@@ -258,7 +258,7 @@ impl Tree {
         }
     }
 
-    /// Visit live nodes below `id`; return false from `f` to not descend.
+    /// Visits `id` and the live nodes below it. Return false from `f` to not descend.
     pub fn walk(&self, id: NodeId, f: &mut impl FnMut(NodeId, &Node) -> bool) {
         let mut stack = vec![id];
         while let Some(i) = stack.pop() {
@@ -282,7 +282,7 @@ impl Tree {
         out
     }
 
-    /// Everything that passes the filter, biggest first. An empty filter finds nothing.
+    /// Returns all nodes matching the filter, largest first. An empty filter matches nothing.
     pub fn search(&self, q: &Filter) -> Vec<NodeId> {
         let needle = fold(q.text.trim()).into_owned();
         let mut found = Vec::new();
@@ -290,11 +290,11 @@ impl Tree {
             return found;
         }
         self.walk(ROOT, &mut |i, n| {
-            // A folder is never bigger than the folder around it.
+            // A child is never larger than its folder, so the subtree can be pruned.
             if n.size < q.min_size {
                 return false;
             }
-            // Folders have no kind and their date is only that of the newest thing inside.
+            // Date filters skip folders, whose date is only that of the newest item inside.
             let fits = i != ROOT
                 && q.kind.is_none_or(|k| k == n.kind)
                 && (q.before.is_none() && q.after.is_none()
@@ -312,7 +312,7 @@ impl Tree {
         found
     }
 
-    /// Largest plain files, biggest first, using a bounded heap.
+    /// Returns the largest plain files, largest first, using a bounded heap.
     pub fn biggest(&self, limit: usize, keep: impl Fn(NodeId, &Node) -> bool) -> Vec<NodeId> {
         use std::{cmp::Reverse, collections::BinaryHeap};
         let mut heap: BinaryHeap<Reverse<(u64, NodeId)>> = BinaryHeap::with_capacity(limit + 1);
@@ -356,10 +356,10 @@ mod tests {
         assert_eq!(fold("s\u{327}İŞKO ılık"), "sisko ilik");
         assert!(t.is_within(c, s) && !t.is_within(s + 1, s));
         t.remove(s);
-        t.remove(c); // already gone with its parent: must not subtract twice
+        t.remove(c); // Already removed with its parent: must not subtract twice.
         assert_eq!((t.node(0).size, t.node(0).files), (10, 1));
         t.restore(s);
-        t.restore(s); // twice must not count twice
+        t.restore(s); // A second restore must not count twice.
         assert_eq!((t.node(0).size, t.node(0).files), (111, 2));
     }
     #[test]

@@ -1,10 +1,10 @@
-//! Moves things to the system trash using the OS's own API. There is no
-//! "delete permanently" fallback anywhere: if the trash refuses, we stop.
+//! Moves items to the system trash using the OS API. There is no permanent delete
+//! fallback: if the trash refuses, the operation fails.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Returns where it ended up, when the system says so.
+/// Returns the new location in the trash, if the system reports it.
 #[cfg(target_os = "macos")]
 pub fn move_to_trash(path: &Path) -> io::Result<Option<PathBuf>> {
     use objc2::rc::autoreleasepool;
@@ -16,7 +16,7 @@ pub fn move_to_trash(path: &Path) -> io::Result<Option<PathBuf>> {
         NSFileManager::defaultManager()
             .trashItemAtURL_resultingItemURL_error(&url, Some(&mut to))
             .map_err(|e| {
-                // Numbers of NSCocoaErrorDomain.
+                // NSCocoaErrorDomain codes.
                 let kind = match e.code() {
                     4 | 260 => io::ErrorKind::NotFound,
                     257 | 513 => io::ErrorKind::PermissionDenied,
@@ -35,8 +35,8 @@ pub fn move_to_trash(path: &Path) -> io::Result<Option<PathBuf>> {
 pub fn move_to_trash(path: &Path) -> io::Result<Option<PathBuf>> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::*;
-    // The API takes a double-NUL-terminated list and expands wildcards. Neither
-    // NUL, `*` nor `?` can occur in a real file name, so refuse them.
+    // The API takes a double-NUL-terminated list and expands wildcards. NUL, `*`
+    // and `?` cannot occur in a real file name, so they are refused.
     let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
     if !path.is_absolute() || from.iter().any(|&c| c == 0 || c == b'*' as u16 || c == b'?' as u16) {
         return Err(io::ErrorKind::InvalidInput.into());
@@ -46,15 +46,15 @@ pub fn move_to_trash(path: &Path) -> io::Result<Option<PathBuf>> {
     let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
     op.wFunc = FO_DELETE;
     op.pFrom = from.as_ptr();
-    // WANTNUKEWARNING: if an item is too big for the bin, Windows asks before
-    // destroying it, even though NOCONFIRMATION is set for the normal case.
+    // WANTNUKEWARNING: if an item is too big for the Recycle Bin, Windows asks
+    // before deleting it permanently, despite NOCONFIRMATION.
     op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI) as u16;
     // SAFETY: `op` and the buffer it points to live across the call.
     let rc = unsafe { SHFileOperationW(&mut op) };
     if rc != 0 {
         return Err(match rc {
             2 | 3 | 5 | 32 | 33 => io::Error::from_raw_os_error(rc),
-            // DE_ACCESSDENIEDSRC, from before Windows had shared error numbers.
+            // DE_ACCESSDENIEDSRC, a legacy code predating the shared Win32 error codes.
             0x78 => io::ErrorKind::PermissionDenied.into(),
             _ => io::Error::other(format!("Recycle Bin refused (0x{rc:x})")),
         });
@@ -70,7 +70,7 @@ pub fn move_to_trash(_: &Path) -> io::Result<Option<PathBuf>> {
     Err(io::ErrorKind::Unsupported.into())
 }
 
-/// Bytes sitting in the trash, or `None` when the OS won't let us look.
+/// Bytes in the trash, or `None` when the OS denies access.
 #[cfg(not(windows))]
 pub fn trash_size() -> Option<u64> {
     let dir = crate::guard::home()?.join(".Trash");
@@ -90,10 +90,10 @@ pub fn trash_size() -> Option<u64> {
     }
 }
 
-/// Permanent. The UI must have asked the user first.
+/// Empties the trash permanently. The UI must ask the user first.
 #[cfg(target_os = "macos")]
 pub fn flush() -> io::Result<()> {
-    // Let Finder do it: it knows about locked files and other volumes' trashes.
+    // Finder handles locked files and the trash of other volumes.
     let out = std::process::Command::new("/usr/bin/osascript")
         .args(["-e", "tell application \"Finder\" to if (count items of trash) > 0 then empty trash"])
         .output()?;

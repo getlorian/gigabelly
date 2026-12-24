@@ -1,4 +1,4 @@
-// Digs, rolls and throws, and fails if snow turns up from nowhere, never lies still or the ball gets lost.
+// Digs, rolls and throws snow. Fails if snow appears from nowhere, never comes to rest or the ball gets lost.
 import { rmSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'vite';

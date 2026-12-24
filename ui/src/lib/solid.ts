@@ -1,6 +1,6 @@
 /**
- * A tiny camera for drawing solid things as SVG. You look from a little above
- * and to the side. x runs along the thing's width, y towards its front, z up.
+ * Minimal 3D projection for drawing solids as SVG, viewed from slightly above and
+ * to the side. x runs along the width, y toward the front, z up.
  */
 const TURN = (36 * Math.PI) / 180;
 const DOWN = (34 * Math.PI) / 180;
@@ -9,7 +9,7 @@ const [ct, st, cd, sd] = [Math.cos(TURN), Math.sin(TURN), Math.cos(DOWN), Math.s
 export type Point = [x: number, y: number];
 export const see = (x: number, y: number, z: number): Point => [x * ct + y * st, (y * ct - x * st) * sd - z * cd];
 
-/** A horizontal slice: half width, half length, place along y, height, and how boxy (2 = oval). */
+/** Horizontal slice: half width, half length, y position, height, boxiness (2 = oval). */
 export interface Slice { w: number; l: number; y: number; z: number; box?: number }
 
 const STEPS = 60;
@@ -22,7 +22,7 @@ const ring = ({ w, l, y, z, box = 2 }: Slice): Point[] =>
 const line = (p: Point[]) => `M${p.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
 export const slice = (s: Slice) => line(ring(s));
 
-/** The smallest rounded shape around some points, always drawn the same way round. */
+/** Returns the convex hull of the points, always with the same winding. */
 function around(points: Point[]): Point[] {
   const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const half = (from: Point[]) => {
@@ -40,7 +40,7 @@ function around(points: Point[]): Point[] {
   return [...half(p), ...half(p.reverse())];
 }
 
-/** What slices stacked on each other cover, smoothly joined, from the lowest up. */
+/** Returns the outline covered by stacked slices, smoothly interpolated, ordered bottom up. */
 export function stack(slices: Slice[]): string {
   const all: Slice[] = [];
   const mix = (a: number, b: number, c: number, d: number, t: number) =>
@@ -57,11 +57,11 @@ export function stack(slices: Slice[]): string {
   return rings.slice(1).map((r, i) => line(around([...rings[i]!, ...r]))).join('');
 }
 
-/** Puts a flat drawing (x right, y down) on the front of something, `z` being its height there. */
+/** Returns the transform that puts a flat drawing (x right, y down) on a front face at height `z`. */
 export const onFront = (x: number, y: number, z: number) => {
   const [e, f] = see(x, y, z);
   return `matrix(${ct} ${-st * sd} 0 ${cd} ${e} ${f})`;
 };
 
-/** Lays a flat drawing on the floor: x to its right, y towards the front. */
+/** Transform that lays a flat drawing on the floor: x to the right, y toward the front. */
 export const onFloor = `matrix(${ct} ${-st * sd} ${st} ${ct * sd} 0 0)`;

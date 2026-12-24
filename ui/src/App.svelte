@@ -30,7 +30,7 @@
 
   const NAV: View[][] = $derived([
     ['check', 'map', 'boys'],
-    // Windows programs bring their own uninstaller.
+    // Windows programs ship their own uninstaller.
     ['diet', 'dev', 'clones', 'fossils', ...(onMac() ? ['apps' as const] : []), 'toilet'],
     ['weight', 'report', 'awards', 'prefs'],
   ]);
@@ -47,7 +47,7 @@
     document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
     document.documentElement.lang = lang();
   });
-  // The menu bar and the notices are drawn outside this window but speak its language.
+  // The menu bar and notifications are drawn outside this window and use its language.
   $effect(() => {
     if (!app.boot) return;
     const j = jokes();
@@ -57,7 +57,7 @@
       grew_title: raw(j ? 'w_grew' : 'w_grew_plain'), grew_body: raw('w_grew_body'),
     }).catch(console.warn);
   });
-  /** The browser's own menu offers "Reload", which means nothing here. */
+  /** Suppresses the browser context menu, whose "Reload" entry has no use here. Text fields and paths keep it. */
   function noMenu(e: MouseEvent) {
     if (!(e.target as Element).closest('input:not([type=checkbox]), .path')) e.preventDefault();
   }

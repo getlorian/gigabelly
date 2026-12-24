@@ -1,8 +1,8 @@
-/** A paper party hat, painted pixel by pixel: a foil cone lit from the upper left, a tinsel brim, a wool pompom. */
-export const HAT = { w: 460, h: 640, /** The middle of the brim, where it sits on the head. */ x: 230, y: 560 };
+/** Paints a paper party hat pixel by pixel: a foil cone lit from the upper left, a tinsel brim, a wool pompom. */
+export const HAT = { w: 460, h: 640, /** `x`, `y`: center of the brim, where it sits on the head. */ x: 230, y: 560 };
 const TALL = 410;
 const WIDE = 148;
-/** How round the brim looks from here. */
+/** Vertical radius of the brim in perspective. */
 const DEEP = 40;
 type Rgb = [number, number, number];
 const STRIPES: Rgb[] = [[255, 113, 57], [250, 244, 230], [112, 82, 214], [250, 244, 230]];
@@ -23,7 +23,7 @@ export function partyHat() {
     const x = i + 0.5 - HAT.x;
     const y = j + 0.5 - top;
     if (y <= 0) continue;
-    // Which height of the cone is seen here: its rings hang down a little at the front.
+    // Solves for the cone height at this pixel. Rings curve downward at the front.
     let h = y / (TALL + DEEP);
     let side = 0;
     for (let k = 0; k < 6; k++) {
@@ -55,7 +55,7 @@ export function partyHat() {
   }
   g.putImageData(image, 0, 0);
   g.lineCap = 'round';
-  // Tinsel: many thin strips along the brim, the dark ones first.
+  // Tinsel: thin strips along the brim, darkest first.
   for (const [count, light, long] of [[240, 0.45, 40], [260, 0.8, 34], [170, 1.25, 26]] as const) for (let i = 0; i < count; i++) {
     const a = Math.PI * (0.02 + 0.96 * random());
     const x = HAT.x - Math.cos(a) * WIDE;
@@ -70,7 +70,7 @@ export function partyHat() {
     g.quadraticCurveTo(x + Math.cos(to) * l * 0.5 + (random() - 0.5) * 9, y + Math.sin(to) * l * 0.5, x + Math.cos(to) * l, y + Math.sin(to) * l * 0.8);
     g.stroke();
   }
-  // Pompom: threads from the inside out, lit like a ball.
+  // Pompom: threads drawn inner first, shaded as a sphere.
   for (let i = 0; i < 1500; i++) {
     const z = i / 1500;
     const a = random() * Math.PI * 2;

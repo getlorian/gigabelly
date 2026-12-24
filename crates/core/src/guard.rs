@@ -1,5 +1,5 @@
-//! The bouncer. Every path passes here twice: when a plan is made and again
-//! right before it is moved to the trash.
+//! Path safety checks. Every path is checked when a plan is made and again right
+//! before it is moved to the trash.
 
 use crate::tree::{Node, NodeId, Tree, F_SKIPPED, ROOT};
 use serde::{Deserialize, Serialize};
@@ -11,24 +11,24 @@ use std::time::UNIX_EPOCH;
 pub enum Refusal {
     /// Belongs to the operating system.
     System,
-    /// A folder other things depend on: home, Documents, ~/Library...
+    /// A folder other things depend on, such as home, Documents or `~/Library`.
     Essential,
     /// Keys and credentials.
     Secrets,
-    /// A piece of an app or photo library; remove the whole thing or nothing.
+    /// Inside an app or photo library. The package can only be removed as a whole.
     InsidePackage,
-    /// Not what the scan saw any more.
+    /// No longer matches what the scan saw.
     Changed,
     Gone,
     /// The only remaining copy of a duplicate group.
     LastCopy,
     /// Mount point, link target on another disk, or the scan root.
     NotOurs,
-    /// On the user's own "hands off" list, or a folder around something on it.
+    /// On the user's "hands off" list, or a folder containing an entry of it.
     Kept,
-    /// A program inside is running right now.
+    /// A program inside is currently running.
     Running,
-    /// Belongs to the administrator; only Finder can ask for the password.
+    /// Owned by the administrator. Only Finder can prompt for the password.
     Admin,
 }
 
@@ -39,11 +39,11 @@ pub fn home() -> Option<PathBuf> {
 }
 
 pub struct Guard {
-    /// Off limits together with everything inside.
+    /// Protected, including all contents.
     sealed: Vec<(String, Refusal)>,
     /// Exceptions inside sealed areas.
     open: Vec<String>,
-    /// The folder itself is off limits, its contents are not.
+    /// The folder itself is protected; its contents are not.
     pinned: Vec<String>,
 }
 
@@ -134,13 +134,13 @@ impl Guard {
         g
     }
 
-    /// Seal the places the user never wants touched.
+    /// Protects the paths on the user's "hands off" list.
     pub fn keep(mut self, paths: impl IntoIterator<Item = PathBuf>) -> Self {
         self.sealed.extend(paths.into_iter().map(|p| (key(&p), Refusal::Kept)));
         self
     }
 
-    /// Location-only check: is this somewhere we may clean at all?
+    /// Checks by location only whether the path may be removed.
     pub fn check_location(&self, path: &Path) -> Result<(), Refusal> {
         let k = key(path);
         if path.parent().is_none() || !path.is_absolute() {
@@ -149,7 +149,7 @@ impl Guard {
         if path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
             return Err(Refusal::NotOurs);
         }
-        // Being an ancestor of something protected is as bad as being it.
+        // An ancestor of a protected path is also protected.
         if let Some((_, r)) = self.sealed.iter().find(|(s, _)| inside(s, &k)) {
             return Err(*r);
         }
@@ -168,7 +168,7 @@ impl Guard {
         Ok(())
     }
 
-    /// Full check of a scanned node against what is on disk right now.
+    /// Checks a scanned node against the current state on disk.
     pub fn check(&self, tree: &Tree, id: NodeId) -> Result<PathBuf, Refusal> {
         let node = tree.get(id).ok_or(Refusal::Gone)?;
         if id == ROOT || node.flags & F_SKIPPED != 0 {
@@ -186,7 +186,7 @@ impl Guard {
         Ok(path)
     }
 
-    /// The same for something that was found without a scan.
+    /// Same as `check`, for an item found without a scan.
     pub fn check_path(&self, path: &Path, seen: &Stamp) -> Result<(), Refusal> {
         self.check_location(path)?;
         match Stamp::of(path) {
@@ -202,13 +202,13 @@ impl Guard {
     }
 }
 
-/// Enough to recognise a file or folder again after it was moved or replaced.
+/// Identifies a file or folder, to detect whether it was moved or replaced.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stamp {
     pub dir: bool,
-    /// Device and inode, or on Windows the moment it was created.
+    /// Device and inode, or creation time on Windows.
     id: (u64, u64),
-    /// Files only: a folder's date changes with every visit.
+    /// Modification time in milliseconds. Files only, because folder times change often.
     changed: Option<u64>,
 }
 impl Stamp {
@@ -229,7 +229,7 @@ impl Stamp {
     }
 }
 
-/// Is a program from inside this folder running?
+/// Returns true if a running process was started from inside `dir`.
 #[cfg(target_os = "macos")]
 pub fn in_use(dir: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
@@ -249,7 +249,7 @@ pub fn in_use(dir: &Path) -> bool {
         n > 0 && inside(&key(Path::new(std::ffi::OsStr::from_bytes(&buf[..n as usize]))), &dir)
     })
 }
-/// Elsewhere the system itself refuses to move a running program.
+/// Other systems refuse to move a running program themselves.
 #[cfg(not(target_os = "macos"))]
 pub fn in_use(_: &Path) -> bool {
     false
@@ -273,8 +273,8 @@ fn same_on_disk(path: &Path, node: &Node) -> Result<(), Refusal> {
     real_parent(path)
 }
 
-/// Someone may have swapped a parent folder for a symlink since the scan;
-/// following it would trash a file the user never saw.
+/// Rejects a path if a parent folder was replaced by a symlink since the scan.
+/// Following the link would trash a file the user never saw.
 pub(crate) fn real_parent(path: &Path) -> Result<(), Refusal> {
     let parent = path.parent().ok_or(Refusal::NotOurs)?;
     let real = std::fs::canonicalize(parent).map_err(|_| Refusal::Gone)?;

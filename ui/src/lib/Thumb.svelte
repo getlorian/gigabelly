@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  /** Decoding photos is heavy; a few at a time keeps the window smooth. */
+  /** Photo decoding is expensive. Limits concurrency to 4 to keep the window responsive. */
   let running = 0;
   const line: (() => void)[] = [];
   async function turn<T>(f: () => Promise<T>): Promise<T> {
@@ -15,7 +15,7 @@
 </script>
 
 <script lang="ts">
-  /** A small picture, fetched only once it is about to be seen. */
+  /** A thumbnail, fetched only when it is about to become visible. */
   import { api } from './api';
   let { id, name }: { id: number; name: string } = $props();
   let url = $state('');

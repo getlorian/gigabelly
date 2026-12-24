@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Every folder, one clean list at a time. Going deeper slides in, going back slides out. */
+  /** Browses folders as lists. Entering a folder slides in, going back slides out. */
   import KindPicker from './KindPicker.svelte';
   import ItemRow from './ItemRow.svelte';
   import Segmented from './Segmented.svelte';
@@ -41,7 +41,7 @@
   let kind = $state<Kind | ''>('');
   const narrowed = $derived(!!minMb || !!days || !!kind);
   let field: HTMLInputElement;
-  // The shortcut may be what opened this page, so the request waits here to be taken.
+  // The search shortcut may have opened this page, so the pending request is consumed here.
   $effect(() => {
     if (!app.find) return;
     app.find = 0;
@@ -59,7 +59,7 @@
     const timer = setTimeout(async () => {
       const r = await attempt(api.search(query));
       if (mine !== last) return;
-      // What is no longer listed must not stay picked.
+      // Deselects items that are no longer listed.
       const ids = new Set(r?.items.map((i) => i.id));
       for (const id of selection.keys()) if (!ids.has(id)) selection.delete(id);
       found = r ?? { items: [], more: 0 };

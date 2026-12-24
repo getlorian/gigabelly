@@ -1,40 +1,37 @@
 <script lang="ts">
   /**
-   * Belly: clay body with a pixel bite, black beanie, one floating block.
-   * Redrawn as vectors from GigaBelly-Original.svg, in that picture's coordinates.
+   * Belly, the default mascot: a clay body with a pixel bite, a black beanie and one
+   * floating block. Vector drawing in the coordinates of the original artwork.
    *
-   * House rules for this character:
-   * - The eyes are always the same black pills. They look, narrow and blink, nothing else.
-   * - No mouth, brows, tears, cheeks or other stickers, and the colour never changes.
+   * Design constraints:
+   * - The eyes are always the same black pills. They only move, narrow and blink.
+   * - No mouth, brows, tears or other additions. The color never changes.
    * - The block stays at its place next to the bite.
-   * Feelings come from movement only: a small spring simulation gives the body
-   * weight, the hat trails behind it and the eyes move first.
-   * - Only the body is soft. Hat, eyes and block are solid: they move, turn and
-   *   scale evenly, but are never squashed or slanted.
-   * What he does, and when, is in moves.ts.
+   * - Only the body is soft. Hat, eyes and block move, turn and scale evenly, but are
+   *   never squashed or slanted.
    *
-   * Nothing here ever jumps or starts over. Moves only set targets and give
-   * pushes; position and speed carry on from wherever they are. A thrown hat, the
-   * block and spat-out crumbs are bodies with their own speed and gravity.
+   * All movement comes from a spring simulation. Scenes (moves.ts) only set targets and
+   * apply impulses; position and speed are never reset. The hat, the block and the
+   * crumbs are separate bodies with their own velocity.
    */
   import { onMount, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { tone } from '../brand';
   import type { MascotProps, Mood } from './index';
-  import { lift, moveHat, seated, type Hat, type Head } from './hat';
+  import { lift, limitHat, moveHat, seated, type Hat, type Head } from './hat';
   import { BLOCK, DUET, FLIGHT, reactionsFor, SCENES, shuffled, type Look, type Scene, type Stage } from './moves';
 
-  let { fullness, mood, pokes = 0, drift, bait = 0, pull, press, jolt, watch, cue, rehearse, tiny = false }: MascotProps & {
-    /** Leaves out the knitting and stitches, which turn to noise in the smallest app icons. */
+  let { fullness, mood, pokes = 0, drift, bait = 0, pull, press, flex, jolt, watch, cue, rehearse, tiny = false }: MascotProps & {
+    /** Omits the knit texture and stitches, which are unreadable in the smallest app icons. */
     tiny?: boolean;
-    /** Plays this instead of a random reaction, for previews and tests. */
+    /** Plays this scene instead of a random reaction. For previews and tests. */
     rehearse?: Scene;
   } = $props();
   const id = $props.id();
   const url = (n: string) => `url(#${id}-${n})`;
   const part = (v: number) => Math.min(1, Math.max(0, v));
 
-  /** Everything that moves. `k` pulls towards the target, `c` calms it down. */
+  /** Spring per animated value: stiffness `k`, damping `c`. */
   const SPRINGS = {
     full: { k: 60, c: 7 },
     tall: { k: 170, c: 11 },
@@ -45,16 +42,16 @@
     lidL: { k: 900, c: 50 },
     lidR: { k: 900, c: 50 },
     jelly: { k: 130, c: 5.5 },
-    /** Pulled like slime, on top of what his own muscles do. */
+    /** Stretch from outside forces, added to `tall`. */
     slime: { k: 230, c: 8 },
   };
   type Part = keyof typeof SPRINGS;
   const parts = Object.keys(SPRINGS) as Part[];
   const rest = (full: number): Record<Part, number> => ({ full: part(full), tall: 1, lean: 0, hop: 0, eyeX: 0, eyeY: 0, lidL: 1, lidR: 1, jelly: 0, slime: 0 });
   let v = $state.raw(untrack(() => rest(mood === 'swallowing' ? fullness - 0.28 : fullness)));
-  // The animation loop outlives a closing window by a moment, so it reads a copy.
-  let now = untrack(() => ({ fullness, mood, drift, bait, pull, press, watch }));
-  $effect.pre(() => { now = { fullness, mood, drift, bait, pull, press, watch }; });
+  // The animation loop can run briefly after the component is destroyed, so it reads a copy of the props.
+  let now = untrack(() => ({ fullness, mood, drift, bait, pull, press, flex, watch }));
+  $effect.pre(() => { now = { fullness, mood, drift, bait, pull, press, flex, watch }; });
   let cued = 0;
   $effect.pre(() => {
     if (!cue || cue.n === cued) return;
@@ -89,20 +86,20 @@
     Object.assign(mouse, { x: (dx / d) * far, y: (dy / d) * far, near: part(1.6 - d / (PAGE.w * unit)), at: time });
   }
 
-  // Small habits: where he looks when nobody is around, and when he blinks.
+  // Idle behavior: gaze direction without a pointer nearby, and blinking.
   let glance = { x: 0, y: 0, until: 0 };
   let blink = { at: 1.5, twice: false };
   const between = (a: number, b: number) => a + Math.random() * (b - a);
-  /** Pushes work like muscles: the force arrives over a few frames, never all at once. */
+  /** Pending impulses. They are applied over a few frames instead of all at once. */
   const push = Object.fromEntries(parts.map((p) => [p, 0])) as Record<Part, number>;
   const kick = (p: Part, by: number) => (push[p] += by * 1.25);
 
-  // What he is up to. The scene of his mood carries on after a reaction.
+  /** Current scene. The scene of the mood resumes after a reaction. */
   let doing: { mood: Mood; scene: Scene | null; c: number; poked: boolean } = { mood: 'scanning', scene: null, c: 0, poked: false };
   let waiting: Scene | null = null;
-  /** Size of the block above his head, 0 when it is at its place. */
+  /** Scale of the block carried above the head, 0 when it is at its usual place. */
   let carried = 0;
-  /** How far the hat has slid down, and how far it is let go. */
+  /** How far the hat has slid down, and the target, 0 to 1. */
   let slid = 0;
   let slips = 0;
   const nextScene = shuffled();
@@ -110,11 +107,11 @@
   let side = 1;
   function react(count: number, wish?: Scene) {
     side = time - mouse.at < 5 && mouse.x < 0 ? -1 : 1;
-    // Every touch is a push on whatever he is doing right now...
+    // Every poke adds an impulse to the current motion.
     kick('tall', -1.5);
     kick('lean', -38 * side);
     kick('jelly', 320);
-    // ...but he only answers it once the answer to the last one has been seen.
+    // The reaction scene waits until the previous one has played long enough to be seen.
     waiting = wish ?? nextReaction(reactionsFor(count, doing.mood));
     answer();
   }
@@ -124,14 +121,14 @@
     waiting = null;
   }
   const within = (v: number, most: number) => Math.max(-most, Math.min(most, v));
-  /** He stops, his fat and his hat don't. */
+  /** Collision, in widths per second. Body and hat keep their momentum. */
   function bump(x: number, y: number) {
     kick('tall', y ? -within(Math.abs(y) * 0.45, 4.2) : within(Math.abs(x) * 0.25, 2.4));
     kick('lean', within(x * 14, 110));
     kick('jelly', within(Math.hypot(x, y) * 130, 1200));
     if (!loose) return;
     const hat = { ...loose, vx: loose.vx + within(x * 260, 1100), vy: loose.vy + within(y * 200, 1200) };
-    // A bump against a wall lifts it over the brim; against the ceiling it just carries on.
+    // A wall hit lifts the hat off the head. After a ceiling hit it keeps moving up.
     if (Math.abs(x) > 3) hat.vy -= within(Math.abs(x) * 170, 1100);
     if (hat.vy < -400) hat.on = false;
     loose = hat;
@@ -139,12 +136,12 @@
   let phase = 0;
   let depth = 0.012;
   let told = false;
-  /** How far the block is being drawn in, 0 to 1. */
+  /** How far the block is pulled towards the bite, 0 to 1. */
   let lured = 0;
-  /** How far he has stood up. He takes his time, or the hat would stay behind. */
+  /** Current rise of the body. Rate-limited, otherwise the hat would be left behind. */
   let stood = 0;
 
-  /** The hat was shot into the sky: on its way up, or waiting there. */
+  /** State of the hat after being launched off screen: rising, or waiting above. */
   let gone: '' | 'rises' | 'waits' = '';
   function doff() {
     if (!loose) return;
@@ -159,13 +156,13 @@
 
   function act(n: Values, dt: number): Values {
     const { fullness, mood } = now;
-    // "Poked" is no mood of its own here: the reaction plays on top of the real one.
+    // 'poked' does not replace the current mood: the reaction plays on top of it.
     if (mood !== 'poked' && mood !== doing.mood) {
       doing = { mood, scene: null, c: 0, poked: false };
       kick('tall', -1.4);
     }
     answer();
-    // A story is told once. What is left is a very full Belly.
+    // The swallowing scene plays once, then 'stuffed' takes over.
     const tells = doing.mood === 'swallowing' && told ? 'stuffed' : doing.mood;
     if (doing.mood !== 'swallowing') told = false;
     const scenes = SCENES[tells as keyof typeof SCENES] as Scene[] | undefined;
@@ -201,7 +198,7 @@
     let look = idle;
     if (scene) {
       look = scene.play(stage);
-      // Follows whatever he looks at with a bit of his whole body.
+      // The body leans slightly in the direction of the gaze.
       to.lean += look.x * 2.5;
     } else if (doing.mood === 'scanning') {
       look = c % 0.9 < 0.6 ? BLOCK : { x: 0.7, y: -0.1 };
@@ -217,30 +214,30 @@
       look = { x: -0.5, y: 0.7 };
       to.lidL = to.lidR = 1.15;
     }
-    // A small Belly has to stretch further to look over the same edge.
+    // A smaller body has to rise further to look over the same edge.
     if (doing.mood === 'peeking') to.hop += Math.max(0, 1 - shape(n).size) * 600;
     stood += Math.max(-1600 * dt, Math.min(750 * dt, to.hop - stood));
     to.hop = stood;
-    // Nobody ignores their own hat in the air.
+    // Look at the hat while it is in the air.
     if (loose && !loose.on && up > 45 && doing.mood !== 'newyear') {
       const f = shape(n).put(643, 518);
       const [dx, dy] = [loose.x - f.x, loose.y - f.y];
       const d = Math.hypot(dx, dy) || 1;
       look = { x: (dx / d) * 1.2, y: (dy / d) * 1.2 };
       to.lidL = to.lidR = 1.12;
-      // Gets his head under it.
+      // Move the head under the hat.
       to.lean += Math.max(-9, Math.min(9, (loose.x - seat(shape(n)).x) * 0.09));
     }
     if (doing.mood === 'held') {
       const p = now.pull;
       if (p && (p.x || p.y)) {
-        // Feet on the floor, head in your hand.
+        // The feet stay on the floor while the head follows the pointer.
         to.lean = within(Math.atan2(p.x, 0.62) * DEG * 1.1, 40);
         to.slime = Math.max(-0.3, Math.min(0.6, -p.y * 1.4 + Math.abs(p.x) * 0.35));
       }
     }
     if (now.press !== undefined) to.slime = now.press;
-    // Sliding along: the top of him comes later than the bottom, and he watches where he is going.
+    // While sliding, the top lags behind the bottom and the eyes look ahead.
     if (now.drift && (now.drift.x || now.drift.y)) {
       const { x, y } = now.drift;
       const going = Math.min(1, Math.hypot(x, y) * 1.6);
@@ -250,7 +247,7 @@
     }
     to.eyeX = look.x * 40;
     to.eyeY = look.y * 30;
-    // A change of pace must not skip a part of the breath.
+    // Accumulated, so that a change of pace does not make the breathing jump.
     phase += breath.pace * dt;
     depth += (breath.depth - depth) * Math.min(1, dt * 4);
     to.tall += depth * Math.sin(phase);
@@ -259,8 +256,9 @@
       blink = { at: time + (blink.twice ? 0.12 : between(1.6, 5)), twice: !blink.twice && Math.random() < 0.25 };
     }
     if (time > blink.at) to.lidL = to.lidR = 0.1;
-    // The fat doesn't know yet that the body has moved.
+    // Soft tissue lags behind the body.
     to.jelly = -speed.tall * 14 - speed.hop * 0.05 + speed.full * 90;
+    if (now.flex) to.jelly += (now.flex.tip - now.flex.mid) * 420;
     return to;
   }
 
@@ -287,19 +285,19 @@
           speed[p] += ((to[p] - next[p]) * SPRINGS[p].k - speed[p] * SPRINGS[p].c) * dt;
           next[p] += speed[p] * dt;
         }
-        // The floor does not wait for his springs, but they feel what it did.
+        // External pressure acts faster than the spring, but the spring keeps the resulting speed.
         if (now.press !== undefined) {
           const by = within((now.press - next.slime) * Math.min(1, dt * 45), 4 * dt);
           next.slime += by;
           speed.slime = Math.max(-5, Math.min(5, by / dt));
         }
-        // Feet stay on the floor.
+        // The feet never go below the floor.
         if (next.hop < 0) {
           next.hop = 0;
           if (speed.hop < -60) kick('tall', speed.hop / 260);
           speed.hop = 0;
         }
-        // Many quick pokes add up, but only to what a body like his could do.
+        // Limits the speed that many quick pokes can add up to.
         for (const [p, most] of [['tall', 3.5], ['hop', 1900], ['lean', 150]] as const) speed[p] = Math.min(most, Math.max(-most, speed[p]));
         next.jelly = Math.min(110, Math.max(-45, next.jelly));
         wearHat(next, dt);
@@ -313,63 +311,78 @@
     return () => cancelAnimationFrame(frame);
   });
   $effect(() => {
-    // Without motion he still gets fatter, just not gradually.
+    // With reduced motion the size still follows the disk usage, without animation.
     if (prefersReducedMotion.current) v = rest(fullness);
   });
 
   type Values = Record<Part, number>;
+  /**
+   * Bends the soft body sideways: x of a drawing point after bending. The shift is
+   * zero at the pivot and grows towards both ends; the tip lags behind the middle.
+   */
+  function bent(x: number, y: number) {
+    const f = flex;
+    if (!f) return x;
+    // 695 is the middle of the body, as in `MIDDLE` of fling.ts.
+    const s = Math.min(1.15, Math.abs(y - 695 - f.pivot * PAGE.w) / 700);
+    return x + PAGE.w * (f.mid * s ** 2 + (f.tip - f.mid) * s ** 3);
+  }
+  /** Bends every point of a path. Works for absolute commands that take x y pairs. */
+  const bend = (path: string) => path.replace(/(-?[\d.]+)\s+(-?[\d.]+)/g, (_, x: string, y: string) => `${n(bent(+x, +y))} ${n(+y)}`);
   /** Shape of the soft body for a set of values, and where the solid things sit on it. */
   function shape(n: Values) {
-    /** How hungry (empty disk) and how overfed (full disk), 0 to 1. Played for laughs. */
+    /** Exaggeration for an empty (`thin`) and a full (`fat`) disk, 0 to 1. */
     const thin = part((0.5 - n.full) / 0.5);
     const fat = 0.7 * part((n.full - 0.78) / 0.22);
     const g = 155 * (Math.max(0.42, Math.min(n.full, 0.8)) - 0.8) + 215 * fat ** 1.2;
     const size = 1 - 0.3 * thin + 0.12 * fat;
-    // The further he is squashed or stretched, the harder it gets; there is no wall to hit.
+    // Soft limit: resistance grows with the amount of squash or stretch.
     const bend = n.tall < 1 ? 0.23 : 0.19;
     const tall = 1 + bend * Math.tanh((n.tall - 1) / bend) + n.slime;
     const slant = Math.tan((n.lean * Math.PI) / 180);
-    /** Where a point of the soft body ends up. */
+    /** Maps a drawing point to its position on the deformed body. */
     const put = (x: number, y: number) => ({
-      x: 620 + ((x - 620) * size) / Math.sqrt(tall) - (y - 1125) * size * tall * slant,
+      x: 620 + ((bent(x, y) - 620) * size) / Math.sqrt(tall) - (y - 1125) * size * tall * slant,
       y: 1125 - n.hop + (y - 1125) * size * tall,
     });
     return { fat, g, size, tall, put };
   }
-  /** The hat rests on two points of the head: that gives its place and its tilt. */
+  /** Seat of the hat. Two points on the head define its position and tilt. `low` slides it down, 0 to 1. */
   function seat({ size, put }: ReturnType<typeof shape>, low = 0): Head {
-    // Tipped forward it ends just below his eyes.
+    // At `low` = 1 the brim ends just below the eyes.
     const [a, b] = [put(150 + 185 * low, 598 + 62 * low), put(680 + 268 * low, 288 + 334 * low)];
     const turn = (Math.atan2(b.y - a.y, b.x - a.x) - Math.atan2(-310, 530)) * DEG;
-    // Half way to the exact width: covers the head, but never visibly grows.
+    // Halfway to the exact width: covers the head without visibly growing.
     const wide = Math.hypot(b.x - a.x, b.y - a.y) / 614;
     const scale = size + (wide - size) * 0.5;
-    // From the brim to the middle of the hat, its centre of weight.
+    // Offset from the brim to the center of mass of the hat.
     const [cos, sin] = [Math.cos(turn / DEG) * scale, Math.sin(turn / DEG) * scale];
     return { a, b, x: (a.x + b.x) / 2 - 15 * cos + 93 * sin, y: (a.y + b.y) / 2 - 15 * sin - 93 * cos, turn, scale };
   }
   const DEG = 180 / Math.PI;
   const GRAVITY = 3100;
 
-  /** The part of the drawing that takes up room on the page. */
+  /** The part of the drawing that takes up space in the layout. */
   const PAGE = { x: 0, y: -10, w: 1260, h: 1180 };
   /**
-   * The drawing itself is much larger, for flying hats and crumbs. Safari's engine
-   * only repaints inside an SVG's own box while it moves, whatever `overflow` says.
+   * The SVG itself is much larger, to leave room for the hat and crumbs in flight. WebKit
+   * only repaints inside the box of a moving SVG, regardless of `overflow`.
    */
   const SKY = 3300;
   const AIR = $derived({ left: 450, top: mood === 'newyear' ? SKY + 300 : 900, right: 650, bottom: 140 });
   const SHEET = $derived({ x: PAGE.x - AIR.left, y: PAGE.y - AIR.top, w: PAGE.w + AIR.left + AIR.right, h: PAGE.h + AIR.top + AIR.bottom });
   const wide = (v: number) => `${(v / PAGE.w) * 100}%`;
-  // Takes the extra room back, so the page only notices PAGE.
+  // Negative margins cancel the extra size, so the layout only sees PAGE.
   const fit = $derived(`width:${wide(SHEET.w)};margin:${[AIR.top, AIR.right, AIR.bottom, AIR.left].map((v) => wide(-v)).join(' ')}`);
 
   let loose = $state.raw<Hat | null>(null);
   let head: Head | null = null;
+  /** The hat holds on more firmly while the body is carried or thrown. */
+  const HELD_GRIP = 6;
   /** Height of the hat above its place. */
   let up = 0;
   function wearHat(n: Values, dt: number) {
-    // Whatever ended the show, he gets it back.
+    // The hat returns whenever the show ends, even if interrupted.
     if (gone && now.mood !== 'newyear') don(n);
     if (gone && loose) {
       head = seat(shape(n));
@@ -380,16 +393,15 @@
       if (y < -SKY) gone = 'waits';
       return;
     }
-    // It rests lower down his face now; getting there is up to the hat.
+    // Only the seat moves down. The hat follows through its own physics.
     slid += within(slips - slid, (slips > slid ? 1.8 : 5) * dt);
     const to = seat(shape(n), slid);
     const next = { ...(loose ?? seated(to)) };
-    const hit = moveHat(next, head ?? to, to, dt);
-    // Wool catches the air: however hard he is thrown about, it never gets far from him.
-    const fast = Math.hypot(next.vx, next.vy);
-    if (!(fast < 1450)) Object.assign(next, fast ? { vx: (next.vx / fast) * 1450, vy: (next.vy / fast) * 1450 } : seated(to));
-    next.va = within(next.va, 420);
-    // He feels it land.
+    const hit = moveHat(next, head ?? to, to, dt, now.press === undefined ? 1 : HELD_GRIP);
+    // Recovers from a numerical failure instead of losing the hat.
+    if (Number.isFinite(next.x + next.y + next.a + next.vx + next.vy + next.va)) limitHat(next, head ?? to, to, dt);
+    else Object.assign(next, seated(to));
+    // The landing hat pushes the body.
     if (hit) {
       kick('tall', -hit / 3200);
       kick('jelly', hit * 0.08);
@@ -399,12 +411,12 @@
     loose = next;
   }
 
-  /** The block, measured from its place next to the bite. */
+  /** The block, relative to its place next to the bite. */
   let block = $state.raw({ x: 0, y: 0, a: 0, scale: 1, vx: 0, vy: 0, vs: 0 });
   function moveBlock(n: Values, dt: number) {
     const b = { ...block };
     if (carried) {
-      // On top of the hat, whatever the head below is doing.
+      // Follows the top of the hat.
       const s = shape(n);
       const [on, home] = [seat(s), s.put(980, 304)];
       const to = { x: (on.x + 60 * on.scale - home.x) / s.size, y: (on.y - 150 * on.scale - home.y) / s.size - 42 * b.scale };
@@ -422,7 +434,7 @@
     const goes = scanning && c > 0.28;
     const drawn = scanning ? 0 : lured;
     const eaten = scanning && c > 0.6;
-    // Swallowed: the next one grows at the usual place.
+    // After being swallowed, a new block grows at the usual place.
     if (b.scale < 0.05 && !eaten) Object.assign(b, { x: 30, y: -26, vx: 0, vy: 0 });
     const k = goes ? 260 : 70;
     b.vx += (((goes ? -58 : -58 * drawn) - b.x) * k - b.vx * (goes ? 22 : 11)) * dt;
@@ -434,7 +446,7 @@
     block = b;
   }
 
-  /** What he spits out: leaves the bite, falls, fades. */
+  /** A block that leaves the bite, falls and fades. */
   type Crumb = { id: number; x: number; y: number; a: number; vx: number; vy: number; va: number; age: number };
   let crumbs = $state.raw<Crumb[]>([]);
   let crumbId = 0;
@@ -442,7 +454,7 @@
     const from = shape(n).put(925, 400);
     crumbs = [...crumbs, { id: crumbId++, ...from, a: 0, vx: between(150, 620), vy: between(-1350, -950), va: between(-260, 420), age: 0 }];
   }
-  /** The way back: thrown from the side so that it lands in the bite. */
+  /** A block thrown from the side so that it lands in the bite. */
   type Bite = { id: number; x: number; y: number; a: number; vx: number; vy: number; va: number; left: number };
   let bites = $state.raw<Bite[]>([]);
   function feed(n: Values) {
@@ -461,46 +473,53 @@
   }
 
   const form = $derived(shape(v));
-  /** Where things from outside can be put on him: two points of his bare head, and where he blows. */
+  /** Anchor points for accessories: two points on the bare head, and the origin of blown air. */
   const spots = $derived({ left: form.put(395, 372), right: form.put(565, 326), lips: form.put(700 + v.eyeX * 0.35, 672 + v.eyeY * 0.35) });
   const { fat, g, size, tall } = $derived(form);
   const soft = $derived(0.35 + 0.9 * fat);
-  // Both sides wobble, but not in step.
+  // The sides wobble by different amounts.
   const r = $derived(g + v.jelly * soft);
   const l = $derived(g + v.jelly * soft * 0.7);
   const hat = $derived.by(() => {
     const h = seat(form);
     const now = loose ?? seated(h);
-    // From down here you look into a hat that is above you: the higher, the deeper.
+    // The higher the hat, the more of its inside is visible.
     const high = part(lift(now, h) / 260);
     return { ...now, scale: h.scale, open: high * (2 - high) };
   });
   /**
-   * The far half of the brim. It hangs behind the head, the rest of the hat sits
-   * in front of it, so the head really comes out of the hat. Drawn along the
-   * brim: x runs from one end to the other, y is how far you can look inside.
+   * Path of the far half of the brim. It is drawn behind the head and the rest of the
+   * hat in front, so that the head appears inside the hat. x runs along the brim, y is
+   * the visible depth.
    */
   const mouth = (inset: number, deep: number) => {
     const w = 322 - inset;
     const d = Math.max(0, deep * hat.open - inset * 0.9);
     return `M${-w} -30 C${-w} ${d * 0.72} ${-w * 0.56} ${d} 0 ${d} C${w * 0.56} ${d} ${w} ${d * 0.72} ${w} -30Z`;
   };
-  // The knit inside runs up into the dark, towards the crown.
+  // Ribs of the lining, converging towards the crown.
   const liningRibs = $derived(hat.open < 0.01 ? '' : Array.from({ length: 19 }, (_, i) => {
     const a = ((i + 0.5) / 19) * Math.PI;
     const [x, y] = [-Math.cos(a) * 300, Math.sin(a) * 118 * hat.open];
     return `M${n(x)} ${n(y)}Q${n(x * 0.86)} ${n(y * 0.5 - 14)} ${n(x * 0.7)} -40`;
   }).join(''));
   const face = $derived(form.put(643, 518));
-  // The block's place is a fixed step away from the bite, so it moves along with it.
+  // A fixed point relative to the bite, so the block moves with the body.
   const home = $derived(form.put(980, 304));
-  const body = $derived(`M185 560 C222 473 325 372 480 330 C600 297 770 262 862 318 C886 332 892 346 893 366 L895 382 Q896 395 909 396
+  const outline = $derived(`M185 560 C222 473 325 372 480 330 C600 297 770 262 862 318 C886 332 892 346 893 366 L895 382 Q896 395 909 396
     L955 399 Q977 402 979 422 L981 452 Q982 466 996 467 L1016 470 Q1032 473 1043 487
     C${1110 + r * 0.3 + 150 * fat} ${575 - 90 * fat} ${1185 + r} ${690 - 60 * fat} ${1185 + r} ${835 - 20 * fat} C${1185 + r} ${1000 + 30 * fat} ${1100 + r * 0.8} ${1085 + 41 * fat} 920 ${1112 + 14 * fat}
     C760 ${1138 - 12 * fat} 420 1138 250 1117 C${150 - l * 0.5} 1104 ${80 - l * 0.6} 1050 ${78 - l * 0.6} 962
     C${78 - l * 0.6} ${870 - 90 * fat} ${190 - 90 * fat} ${800 - 25 * fat} 188 757 C186 720 138 700 139 650 C140 610 168 600 185 560Z`);
+  const body = $derived(!flex ? outline : bend(outline));
 
+  const BITE = [
+    'M860 344 Q862 330 876 334 Q892 344 893 366 L896 396 L866 414 Q860 414 860 404Z M949 430 Q950 416 962 408 L979 404 L982 466 L956 494 Q950 496 950 484Z',
+    'M868 415 L897 396 L972 400 Q966 414 950 424 L880 424 Q864 424 868 415Z M958 495 L983 467 L1030 474 L1050 494 Q1020 508 975 506 Q954 504 958 495Z',
+  ] as const;
+  const bite = $derived(!flex ? BITE : BITE.map(bend));
   const CUFF = 'M136 398 C230 335 380 240 560 170 C625 148 690 215 693 262 C694 282 680 284 655 290 C500 350 330 490 160 605 C140 622 120 600 108 575 C90 520 96 440 136 398Z';
+  const cuffShade = $derived(!flex ? CUFF : bend(CUFF));
   type P = [number, number];
   const at = (t: number, a: P, b: P, c: P, d: P): P =>
     [0, 1].map((i) => (1 - t) ** 3 * a[i]! + 3 * (1 - t) ** 2 * t * b[i]! + 3 * (1 - t) * t * t * c[i]! + t ** 3 * d[i]!) as P;
@@ -515,7 +534,7 @@
   const domeRibs = Array.from({ length: 11 }, (_, i) => {
     const t = (i + 0.7) / 11.4;
     const e = upper(t);
-    // Ribs leave the crown fanned out, like the slices of an orange.
+    // The ribs fan out from the crown.
     return `M277 154Q${n(277 + (e[0] - 277) * 0.62 - 26 + 40 * t)} ${n(154 + (e[1] - 154) * 0.28 - 14 * t)} ${n(e[0])} ${n(e[1])}`;
   }).join('');
 
@@ -562,14 +581,14 @@
   <g transform="translate(620 {1125 - v.hop}) skewX({-v.lean}) scale({size / Math.sqrt(tall)} {size * tall}) translate(-620 -1125)">
     <path d={body} fill={url('skin')} />
     <g clip-path={url('in')}>
-      <ellipse cx="720" cy="400" rx="330" ry="190" fill={url('shine')} />
-      <ellipse cx="190" cy="752" rx="230" ry="120" fill={url('dent')} />
+      <ellipse cx={flex ? bent(720, 400) : 720} cy="400" rx="330" ry="190" fill={url('shine')} />
+      <ellipse cx={flex ? bent(190, 752) : 190} cy="752" rx="230" ry="120" fill={url('dent')} />
       <path d={body} fill={url('rim')} />
-      <!-- The bite: shaded walls, lit ledges. -->
-      <path d="M860 344 Q862 330 876 334 Q892 344 893 366 L896 396 L866 414 Q860 414 860 404Z M949 430 Q950 416 962 408 L979 404 L982 466 L956 494 Q950 496 950 484Z" fill={url('step')} />
-      <path d="M868 415 L897 396 L972 400 Q966 414 950 424 L880 424 Q864 424 868 415Z M958 495 L983 467 L1030 474 L1050 494 Q1020 508 975 506 Q954 504 958 495Z" fill={tone('#ffae86')} />
-      <!-- Shadow of the hat, softened with many thin steps. -->
-      <g opacity={hat.on ? 1 : hat.y < -400 ? 0 : 0.35} class="shade">{#each [108, 96, 84, 72, 60, 48, 36, 24, 12] as w (w)}<path d={CUFF} fill="none" stroke={tone('#8f2a08')} stroke-opacity="0.05" stroke-width={w} />{/each}</g>
+      <!-- Bite: shaded walls and lit ledges. -->
+      <path d={bite[0]} fill={url('step')} />
+      <path d={bite[1]} fill={tone('#ffae86')} />
+      <!-- Shadow of the hat, softened by stacking thin strokes. -->
+      <g opacity={hat.on ? 1 : hat.y < -400 ? 0 : 0.35} class="shade">{#each [108, 96, 84, 72, 60, 48, 36, 24, 12] as w (w)}<path d={cuffShade} fill="none" stroke={tone('#8f2a08')} stroke-opacity="0.05" stroke-width={w} />{/each}</g>
     </g>
 
   </g>
@@ -606,7 +625,7 @@
 </svg>
 
 <style>
-  /* The button around him has the right size; the empty air must not catch clicks. */
+  /* The surrounding button has the right size. The oversized SVG must not catch clicks. */
   svg { display: block; height: auto; max-width: none; pointer-events: none; }
   [data-ground] { transition: opacity 0.12s; }
   .shade { transition: opacity 0.2s; }

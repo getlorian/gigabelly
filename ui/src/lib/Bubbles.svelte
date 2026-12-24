@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** One folder, one level. Only the biggest item gets colour: that is the answer to the question. */
+  /** Bubble chart of one folder level. Only the largest item is colored, to highlight it. */
   import type { Item } from './api';
   import { bytes, count } from './format';
   import { t } from './i18n';

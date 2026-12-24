@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
-   * New Year. Night falls over the window, Belly comes on stage (Mascot.svelte
-   * moves him, moves.ts plays him) and this brings the rest: paper hat, horn,
-   * fireworks, confetti. Holding the button down until its outline is full ends it.
+   * New Year show. Darkens the window and adds the paper hat, horn, fireworks and
+   * confetti. Mascot.svelte moves Belly on stage and moves.ts animates it. Holding
+   * the button until its outline is full ends the show.
    */
   import { onMount } from 'svelte';
   import { cubicInOut } from 'svelte/easing';
@@ -20,12 +20,12 @@
   let back: HTMLCanvasElement;
   let front: HTMLCanvasElement;
   let line = $state('');
-  /** Seconds into the new year's first minute; stands still until midnight. */
+  /** Seconds since midnight. Stays at 0 until then. */
   let c = 0;
   let over = false;
 
   let sound: AudioContext | null = null;
-  /** Browsers may keep it silent until something was clicked. Then it is a silent party. */
+  /** Browsers may block audio until a click. The show is then silent. */
   function play(f: (s: AudioContext) => void) {
     if (sound?.state === 'running') f(sound);
   }
@@ -35,7 +35,7 @@
   let air = 0;
 
   interface Spot { x: number; y: number }
-  /** Where his head and lips are right now, in the window. */
+  /** Returns the current head and lip positions in window coordinates. */
   function look() {
     const star = document.querySelector('[data-star]');
     const at = (name: string): Spot | null => {
@@ -46,7 +46,7 @@
     if (!l || !r || !lips) return null;
     return { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2, turn: Math.atan2(r.y - l.y, r.x - l.x), wide: Math.hypot(r.x - l.x, r.y - l.y), lips };
   }
-  /** Pixels for one unit of his drawing. Follows slowly: paper does not stretch when he does. */
+  /** Pixels per unit of the mascot drawing. Follows slowly so the paper does not stretch with the body. */
   let unit = 0;
   const cap = { is: 'none' as 'none' | 'on' | 'off', x: 0, y: 0, a: 0, vx: 0, vy: 0, va: 0, size: 0, vs: 0 };
   const roll = { is: 'none' as 'none' | 'comes' | 'on' | 'off', x: 0, y: 0, a: 0, vx: 0, vy: 0, va: 0, left: 0 };
@@ -66,7 +66,7 @@
     if (cap.is === 'on') {
       cap.vs += ((1 - cap.size) * 260 - cap.vs * 15) * dt;
       cap.size += cap.vs * dt;
-      // Sits on the head, held by a rubber band: thrown up it comes off a little and is pulled back.
+      // Sits on the head on a rubber band: it lifts off a little when tossed and is pulled back.
       const was = lastHead ?? head;
       const vy = Math.max(-1500, Math.min(1500, (head.y - was.y) / Math.max(dt, 0.004)));
       cap.vy += (FALL + Math.max(0, head.y - cap.y) * 260) * dt;
@@ -86,14 +86,14 @@
 
     const rest = head.turn + 0.2;
     if (roll.is === 'none' && c >= SHOW.horn + 0.2 && !over) {
-      // Thrown to him from the wings, in one arc that ends at his lips.
+      // Thrown in from off stage in one arc that ends at the lips.
       const from = { x: head.lips.x + innerWidth * 0.42, y: head.lips.y - 40 };
       Object.assign(roll, { is: 'comes', ...from, a: rest + 7.2, va: -7.2 / COMES, vx: (head.lips.x - from.x) / COMES, vy: (head.lips.y - from.y) / COMES - (FALL * COMES) / 2, left: COMES });
     }
     if (roll.is === 'comes') {
       fall(roll, dt);
       roll.left -= dt;
-      // He moves a bit himself, so the last piece of the way leads to where he is now.
+      // The mascot moves, so the end of the arc tracks the current lip position.
       const close = Math.max(0, 1 - roll.left / 0.25) * Math.min(1, dt * 22);
       roll.x += (head.lips.x - roll.x) * close;
       roll.y += (head.lips.y - roll.y) * close;
@@ -116,7 +116,7 @@
     o.a += o.va * dt;
   }
 
-  /** Points along the figures of the year. */
+  /** Returns screen points that spell out `text`. */
   function figures(text: string) {
     const w = Math.min(640, innerWidth * 0.62);
     const s = document.createElement('canvas');
@@ -141,7 +141,7 @@
       shot();
       if (long > 1) for (const way of [1, -1]) paper.throw(way > 0 ? -10 : innerWidth + 10, innerHeight * 0.86, way, 45);
     }
-    // A volley with room to breathe, and silence before the last one.
+    // Random rockets, with a silent gap before the year appears.
     if (c > SHOW.blows[2][0] + 0.4 && c < SHOW.year - 1.2 && (volley -= dt) < 0) {
       shot();
       volley = 0.35 + Math.random() * 0.5;
@@ -155,7 +155,7 @@
     if (c >= SHOW.end) endParty();
   }
   function shot() {
-    // Not two in a row at the same side.
+    // Alternates sides.
     side = -side;
     sky.launch(innerWidth * (0.5 + side * (0.1 + Math.random() * 0.33)), innerHeight * (0.1 + Math.random() * 0.3), innerHeight);
   }
@@ -167,7 +167,7 @@
     const n = Math.ceil(left);
     if (whim.mood !== 'countdown' || n > 10 || n < 1) return;
     const t = n - left;
-    // Comes a little too big, settles, and makes room for the next.
+    // Each digit starts oversized, settles, then fades.
     const size = 1 + 0.22 * Math.exp(-t * 9) - 0.05 * t;
     g.save();
     g.translate(innerWidth / 2, innerHeight * 0.26);
@@ -195,7 +195,7 @@
     try {
       sound = new AudioContext();
       sound.resume().catch(() => {});
-    } catch { /* No sound here. */ }
+    } catch { /* Audio is not available. */ }
     let before = performance.now();
     let frame = requestAnimationFrame(function run(ms) {
       frame = requestAnimationFrame(run);
@@ -234,9 +234,9 @@
       }
       paper.draw(f, 1);
     });
-    // Whatever you were typing: it must not reach the page nobody can see.
+    // Blocks keyboard input from reaching the hidden page.
     const key = (e: KeyboardEvent) => {
-      // Closing or leaving the app is always allowed.
+      // Modifier shortcuts pass through so the app can always be closed or left.
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -249,10 +249,10 @@
       sound?.close().catch(() => {});
     };
   });
-  /** How much of the outline is full. Let go too early and it runs back. */
+  /** Fill of the skip outline, 0 to 1. Drains if released early. */
   let full = $state(0);
   let held = $state(false);
-  /** A short tap: says what to do instead. */
+  /** Shows the hold instruction after a short tap. */
   let hint = $state(false);
   let forget: ReturnType<typeof setTimeout>;
   const HOLD = 1.1;
@@ -277,7 +277,7 @@
   <canvas bind:this={front} aria-hidden="true"></canvas>
   <div class="line" aria-live="polite">{#key line}{#if line}<p class="voice" transition:pop>{line}</p>{/if}{/key}</div>
   <button class={['skip', { held }]} aria-label="{t('show_skip')}: {t('show_hold')}" onpointerdown={() => press(true)} in:fade={{ delay: 900, duration: 400 }}>
-    <!-- Starts at the top and goes all the way round. -->
+    <!-- The path starts at the top and goes all the way around. -->
     <svg viewBox="0 0 112 36" aria-hidden="true"><path class="track" d={RIM} /><path d={RIM} pathLength="1" stroke-dasharray="1 1" stroke-dashoffset={1 - full} opacity={full ? 1 : 0} /></svg>
     {#key hint}<span transition:fade={{ duration: 160 }}>{t(hint ? 'show_hold' : 'show_skip')}</span>{/key}
   </button>

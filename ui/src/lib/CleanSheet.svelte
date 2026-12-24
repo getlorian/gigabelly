@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Cleaning, one sheet: choose (suggestions, or the parts of an app), confirm, done. */
+  /** The cleanup sheet: choose (suggestions or app parts), confirm, done. */
   import { untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { SvelteSet } from 'svelte/reactivity';
@@ -18,10 +18,10 @@
   import { app, closePlan, executePlan, go, openPlan, undo } from './state.svelte';
 
   const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? 'app' : 'review');
-  /** What would vanish from other devices as well, and whose service does that. */
+  /** Items whose removal also removes them from other devices through a sync service. */
   const synced = $derived(app.plan?.items.filter((i) => i.cloud) ?? []);
   const services = $derived([...new Set(synced.map((i) => i.cloud!))].join(', '));
-  // The ones to look at twice come first.
+  // Synced items sort first, then changed items.
   const rank = (i: { cloud: string | null; changed: boolean }) => (i.cloud ? 0 : i.changed ? 1 : 2);
   const order = { review: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
   let last = 0;
@@ -31,7 +31,7 @@
     last = order[step];
   });
 
-  // What the user unticked. Survives going back from the confirmation.
+  // Items the user unticked. Preserved when going back from the confirmation.
   const keep = new SvelteSet<number>();
   $effect(() => {
     if (!app.review) untrack(() => keep.clear());
@@ -48,7 +48,7 @@
     undoing = false;
   }
 
-  /** For a moment he thinks he got rid of it all. */
+  /** After an undo, Belly briefly shows a relieved line. */
   let relieved = $state(false);
   $effect.pre(() => {
     if (!app.restored || prefersReducedMotion.current) return;
@@ -57,7 +57,7 @@
     return () => clearTimeout(timer);
   });
   let leaving = $state(false);
-  /** Let the icons go first; the real move is often over before the eye catches it. */
+  /** Plays the icon exit first. The actual move is often too fast to see. */
   async function yes() {
     if (leaving) return;
     leaving = true;

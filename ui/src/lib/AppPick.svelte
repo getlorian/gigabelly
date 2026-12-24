@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** First step of removing an app: what goes and what stays. */
+  /** First step of removing an app: choosing which parts to remove. */
   import AppIcon from './AppIcon.svelte';
   import CountUp from './CountUp.svelte';
   import { api, type Part, type What } from './api';
@@ -11,7 +11,7 @@
   let { it }: { it: Leaving } = $props();
   const WHAT: Record<What, Key> = { app: 'a_app', data: 'a_dataset', cache: 'a_cache', logs: 'a_logs', state: 'a_state', agent: 'a_agent' };
   const sum = (p: Part[]) => p.reduce((s, x) => s + x.size, 0);
-  /** One line per sort of thing. What is only a guess keeps a line of its own. */
+  /** One line per part type. Guessed (risky) parts get their own line. */
   const lines = $derived.by(() => {
     const by = new Map<string, Part[]>();
     for (const p of it.parts) {

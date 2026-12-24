@@ -44,7 +44,7 @@ fn clones_are_found_by_content_only() {
     let mut data: Vec<u8> = (0..3_000_000u32).map(|i| (i % 251) as u8).collect();
     fs::write(d.path().join("a.mov"), &data).unwrap();
     fs::write(d.path().join("b.mov"), &data).unwrap();
-    // Same size, same edges, one byte different in the middle.
+    // Same size and edges, one different byte in the middle.
     data[1_500_000] ^= 1;
     fs::write(d.path().join("fake.mov"), &data).unwrap();
     let t = scan_dir(d.path());
@@ -52,7 +52,7 @@ fn clones_are_found_by_content_only() {
     assert_eq!(g.len(), 1);
     assert_eq!((g[0].files.len(), g[0].waste), (2, 3_000_000));
 
-    // Selecting every copy must leave one alive.
+    // Selecting every copy must still keep one.
     let p = diet::plan(&t, &Guard::new(), &g[0].files, Some(&g), None);
     assert_eq!(p.items.len(), 1);
     assert_eq!(p.blocked[0].reason, Refusal::LastCopy);
@@ -85,7 +85,7 @@ fn diet_only_takes_what_was_planned_and_unchanged() {
     assert_eq!(plan.items.len(), 3, "child of a picked folder is not listed twice");
     assert_eq!(plan.blocked.len(), 0, "root was an ancestor of everything? {:?}", plan.blocked);
 
-    // Between plan and execution: one file is edited, one parent becomes a symlink.
+    // Between plan and execution, edit one file and replace one parent with a symlink.
     let f = fs::File::options().write(true).open(root.join("edited.bin")).unwrap();
     f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(50)).unwrap();
     fs::rename(root.join("real"), root.join("moved")).unwrap();
@@ -136,7 +136,7 @@ fn a_saved_scan_comes_back_the_same_or_not_at_all() {
         assert_eq!(format!("{n:?}"), format!("{:?}", u.node(id)));
     }
     assert!(u.is_gone(gone));
-    // Cut short or with one bit flipped anywhere, it must be refused, not half read.
+    // A truncated file or a flipped bit must be rejected, not partially read.
     for cut in [0, 7, 39, 40, file.len() / 2, file.len() - 1] {
         assert!(cache::decode(&file[..cut]).is_none());
     }
@@ -164,7 +164,7 @@ fn skipped_folders_are_not_counted_and_not_carried_off() {
 
     let a = history::Snapshot::take(&t, 1, 0);
     assert!(!a.comparable(&history::Snapshot::take(&scan_dir(&root), 2, 0)));
-    // Picked by hand, the same folder is scanned.
+    // A skipped folder chosen as the root is still scanned.
     o.root = root.join("dev/Thesis");
     assert_eq!(scan(&o, &Progress::default()).unwrap().node(0).files, 1);
 }
@@ -185,7 +185,7 @@ fn an_old_scan_admits_what_it_missed() {
     assert_eq!(p.total, by("work").size + by("same").size);
 }
 
-/// A pretend trash next to the files.
+/// Fake trash folder next to the files.
 fn bin(root: &Path) -> impl Fn(&Path) -> std::io::Result<Option<std::path::PathBuf>> + '_ {
     move |p| {
         let to = root.join("bin").join(p.file_name().unwrap());
@@ -215,7 +215,7 @@ fn undo_brings_back_only_the_same_file_and_overwrites_nothing() {
     fs::rename(root.join("bin/new"), root.join("bin/swapped.bin")).unwrap();
     fs::remove_dir(root.join("lone")).unwrap();
 
-    // It has to survive a restart in between.
+    // Undo data must survive serialization, as across a restart.
     let batch = undo::Batch { ts: 1, scan: t.scanned_at, items: out.trail };
     let mut batch: undo::Batch = serde_json::from_slice(&serde_json::to_vec(&batch).unwrap()).unwrap();
     let r = undo::restore(&mut batch, &[]);
@@ -253,7 +253,7 @@ fn several_cleanups_come_back_in_any_sensible_order() {
         r.ids.iter().for_each(|&n| t.restore(n));
         ((r.count, r.failed.first().map(|f| f.error.clone())), (t.node(0).size, t.node(0).files))
     };
-    // The folder it was in went later, so that one has to come first.
+    // Its folder was removed by a later cleanup, which must be undone first.
     let early = back(&mut all, 0).0;
     assert!(early.0 == 0 && early.1.unwrap().starts_with("undo_order") && !root.join("a").exists());
     assert_eq!(back(&mut all, 1).0, (1, None));
@@ -261,7 +261,7 @@ fn several_cleanups_come_back_in_any_sensible_order() {
     assert_eq!(back(&mut all, 0), ((1, None), whole));
     assert!(["a/one.bin", "a/two.bin", "b.bin"].iter().all(|f| root.join(f).exists()));
 
-    // The single cleanup that older versions saved is still understood.
+    // The single-cleanup format of older versions is still accepted.
     let old = undo::Batch { ts: 3, scan: 1, items: vec![] };
     assert_eq!(undo::read(&serde_json::to_vec(&old).unwrap()).len(), 1);
     assert!(undo::read(b"{oops").is_empty());
@@ -278,7 +278,7 @@ fn only_so_many_cleanups_are_kept() {
         undo::push(&mut all, undo::Batch { ts: i + 1, scan: 0, items: vec![m] });
     }
     assert_eq!((all.len(), all[0].ts), (undo::KEEP, 5));
-    // What is no longer in the trash makes room for the rest.
+    // Batches no longer in the trash are dropped first.
     fs::remove_file(d.path().join("9")).unwrap();
     undo::push(&mut all, undo::Batch { ts: 99, scan: 0, items: vec![] });
     assert!(all.len() == undo::KEEP && all.iter().all(|b| b.ts != 10));
@@ -297,7 +297,7 @@ fn an_app_that_stays_keeps_its_data() {
     let p = diet::plan_loose(None, &g, &parts);
     let out = diet::execute(None, &g, &p, |p| if p.ends_with("Thing.app") { Err(std::io::ErrorKind::PermissionDenied.into()) } else { bin(&root)(p) }, |_, _| {});
     assert_eq!((out.failed.len(), root.join("data/y").exists()), (2, true));
-    // Data alone, with the app left out on purpose, is the user's choice.
+    // Removing only the data is allowed when the app was not selected.
     let p = diet::plan_loose(None, &g, &parts[1..]);
     assert_eq!(diet::execute(None, &g, &p, bin(&root), |_, _| {}).files, 1);
 }
@@ -315,7 +315,7 @@ fn running_programs_stay() {
     let d = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(d.path()).unwrap();
     fs::create_dir_all(root.join("tool")).unwrap();
-    // System programs may not run from elsewhere, so this test runs itself.
+    // System binaries may not run when copied elsewhere, so copy the test binary.
     fs::copy(std::env::current_exe().unwrap(), root.join("tool/nap")).unwrap();
     let t = scan_dir(&root);
     let id = [t.find(&root.join("tool")).unwrap()];
@@ -328,7 +328,7 @@ fn running_programs_stay() {
     assert_eq!(diet::plan(&t, &Guard::new(), &id, None, None).items.len(), 1);
 }
 
-/// A picture made of soft blobs; `seed` decides which one.
+/// Generates a smooth synthetic picture that depends on `seed`.
 fn picture(w: usize, h: usize, seed: f32, light: f32) -> Vec<u8> {
     let mut px = Vec::with_capacity(w * h * 4);
     for y in 0..h {
@@ -374,7 +374,7 @@ fn alike_is_not_the_same_as_any() {
     assert_eq!(&similar::thumb(&d.path().join("sea.bmp"), 90).unwrap()[..2], b"BM");
 }
 
-/// Uses the real trash, so it only runs when asked for:
+/// Uses the real trash, so it only runs on request:
 /// `cargo test -p belly-core -- --ignored`
 #[cfg(target_os = "macos")]
 #[test]
@@ -383,7 +383,7 @@ fn really_moves_to_the_trash() {
     let d = tempfile::tempdir().unwrap();
     let f = d.path().join("gigabelly-self-test.txt");
     fs::write(&f, "You can delete this.").unwrap();
-    // Through the real thing and back again.
+    // Move to the real trash and restore.
     let mut t = scan_dir(d.path());
     let id = [t.find(&t.root_path.join("gigabelly-self-test.txt")).unwrap()];
     let p = diet::plan(&t, &Guard::new(), &id, None, None);

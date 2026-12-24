@@ -36,8 +36,8 @@ impl Volume {
         let mut devs = vec![std::fs::metadata(root)?.dev() as i32];
         let whole_disk = root == Path::new("/");
         if whole_disk {
-            // "/" is a sealed system volume; user data lives on a sibling that is
-            // stitched in through firmlinks. Both belong to the same disk.
+            // "/" is a sealed system volume. User data is on a sibling volume joined
+            // through firmlinks. Both belong to the same disk.
             if let Ok(m) = std::fs::metadata("/System/Volumes/Data") {
                 devs.push(m.dev() as i32);
             }
@@ -49,7 +49,7 @@ impl Volume {
         if !self.devs.contains(&dev) {
             return true;
         }
-        // These show the same data a second time, or other disks.
+        // These contain the same data a second time, or other disks.
         self.whole_disk
             && ((parent == Path::new("/") && matches!(name, "Volumes" | "dev" | ".vol"))
                 || (parent == Path::new("/System") && name == "Volumes"))
@@ -70,7 +70,7 @@ pub fn prepare_process() {
 pub fn prepare_thread() {}
 
 thread_local! {
-    // u64 so the kernel gets an aligned buffer.
+    // `u64` elements keep the buffer aligned for the kernel.
     static BUF: RefCell<Vec<u64>> = RefCell::new(vec![0; 256 * 1024 / 8]);
 }
 
@@ -151,7 +151,7 @@ fn rd_u64(b: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_ne_bytes(b.get(at..at + 8)?.try_into().ok()?))
 }
 
-/// Attributes are packed in bit order, and only those flagged as returned exist.
+/// Attributes are packed in bit order; only those flagged as returned are present.
 fn parse(r: &[u8], parent: &Path, vol: &Volume) -> Option<RawEntry> {
     let common = rd_u32(r, 4)?;
     let file = rd_u32(r, 16)?;

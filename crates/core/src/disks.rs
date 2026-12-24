@@ -17,11 +17,12 @@ pub fn list() -> Vec<Disk> {
     for d in disks.iter() {
         let mount = d.mount_point().to_string_lossy().into_owned();
         let total = d.total_space();
-        // macOS mounts a handful of helper volumes that share the main disk.
+        // macOS mounts several helper volumes that share the main disk.
         if total == 0 || mount.starts_with("/System/Volumes") || mount.starts_with("/private/var/") {
             continue;
         }
-        // Mounted installers are not disks to clean. NTFS is read-only on a Mac too, but worth a look.
+        // Skip read-only volumes such as mounted installers. NTFS is kept, although
+        // macOS mounts it read-only.
         let fs = d.file_system().to_string_lossy().into_owned();
         if d.is_read_only() && mount != "/" && !fs.to_lowercase().contains("ntfs") {
             continue;

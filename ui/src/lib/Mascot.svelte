@@ -11,11 +11,11 @@
   let { mood, line, full = fullness(), bubble = true, drift, toss, watch, cue }: {
     mood?: Mood; line?: string; full?: number; drift?: { x: number; y: number };
     watch?: { x: number; y: number } | null; cue?: Cue;
-    /** 'above' floats over him without taking up room. */
+    /** 'above' places it over the mascot without taking up layout space. */
     bubble?: boolean | 'above';
     /**
-     * He can be picked up and thrown. 'page': he sits in a page that would cut him
-     * off at its edge, so he leaves it while he flies. 'free': nothing is in his way.
+     * Allows picking up and throwing. 'page': the page would clip the mascot, so it
+     * is positioned relative to the window while in the air. 'free': nothing clips it.
      */
     toss?: 'page' | 'free';
   } = $props();
@@ -28,7 +28,7 @@
   function onpoke() {
     if (carried || starring) return;
     poked = poke();
-    // Quick taps don't make him swallow his own words.
+    // Quick pokes do not replace a line before it can be read.
     if (Date.now() - spoke > 900 || poked === 10) {
       answer = pokeLine(poked);
       spoke = Date.now();
@@ -38,12 +38,12 @@
   }
 
   const body = new Fling();
-  const still = { phase: 'rest' as Phase, style: '', pull: { x: 0, y: 0 }, jolt: { x: 0, y: 0, n: 0 }, press: undefined as number | undefined };
+  const still = { phase: 'rest' as Phase, style: '', pull: { x: 0, y: 0 }, jolt: { x: 0, y: 0, n: 0 }, press: undefined as number | undefined, flex: undefined as { mid: number; tip: number; pivot: number } | undefined };
   let air = $state.raw(still);
   let seat: HTMLElement;
   let hand = -1;
   let down = { x: 0, y: 0 };
-  /** The press that is going on is a drag, so the click at its end is no poke. */
+  /** The current press is a drag, so the click that ends it is not a poke. */
   let carried = false;
   let frame = 0;
   let before = 0;
@@ -62,7 +62,7 @@
     down = { x: e.clientX, y: e.clientY };
     carried = body.phase !== 'rest';
     (e.currentTarget as Element).setPointerCapture(hand);
-    // Caught in the air.
+    // Caught in mid-air.
     if (carried) body.grab(down, home());
   }
   function onpointermove(e: PointerEvent) {
@@ -98,12 +98,13 @@
       frame = 0;
       return;
     }
-    // Inside the corner everything is drawn at another scale.
+    // The corner draws its content at a different scale.
     const zoom = h.w / (seat.offsetWidth || 1);
     const by = `translate(${(spot.x - from.x) / zoom}px,${(spot.y - from.y) / zoom}px) rotate(${tilt}rad)`;
     air = {
       phase, pull: body.pull, jolt: body.jolt,
       press: phase === 'stuck' ? undefined : body.stretch,
+      flex: phase === 'stuck' ? undefined : { ...body.flex },
       style: phase === 'stuck' ? '' : toss === 'page' ? `position:fixed;z-index:4;left:${h.x}px;top:${h.y}px;width:${h.w}px;transform:${by}` : `transform:${by}`,
     };
     frame = requestAnimationFrame(run);
@@ -115,7 +116,7 @@
   });
   onMount(() => () => cancelAnimationFrame(frame));
 
-  // New Year: he walks on stage, and home again afterwards. One spring all the way.
+  // New Year show: moves to the stage and back home, driven by a single spring.
   $effect(() => {
     if (!toss || mood) return;
     const me = Symbol();
@@ -170,7 +171,7 @@
   let walking = 0;
   onMount(() => () => cancelAnimationFrame(walking));
 
-  // Left alone for a while he finds something to do: the hat, or your pointer.
+  // Idle scenes after a while without interaction: play with the hat or chase the pointer.
   let idea = $state<Mood | null>(null);
   let prey = { x: 0, y: 0, at: -1e9 };
   const spot = (e: PointerEvent) => { prey = { x: e.clientX, y: e.clientY, at: performance.now() }; };
@@ -193,7 +194,7 @@
       }
       idea = 'hunting';
       wait(1.7, () => {
-        // Gone already: that one got away.
+        // Pounces only if the pointer is still in range.
         if (near() && body.phase === 'rest') {
           body.pounce(prey, home());
           wake();
@@ -215,10 +216,10 @@
 
   const HANDLED: Partial<Record<Phase, Mood>> = { stuck: 'held', held: 'held', flying: 'flying', dazed: 'dazed', home: 'leaping' };
   const handled = $derived(air.phase === 'dazed' && idea === 'aloof' ? 'aloof' : HANDLED[air.phase]);
-  /** While he has a job to do, only a delete button can distract him, and only from asking. */
+  /** A given `mood` takes precedence over idle scenes, except 'eager' while asking. */
   const urge = $derived(!mood || (mood === 'asking' && whim.mood === 'eager') ? (whim.mood ?? (mood ? null : idea)) : null);
   const does = $derived(handled ?? (poked ? 'poked' : (urge ?? mood ?? moodFor(full))));
-  // The question before the final step stays on screen, whatever he feels.
+  // A line that belongs to a given `mood`, such as the final confirmation, is not replaced by idle lines.
   const says = $derived(poked ? answer : ((mood ? undefined : whimLine(urge)) ?? line ?? moodLine(full)));
 </script>
 
@@ -226,17 +227,17 @@
 
 <div class="wrap">
   {#if bubble && jokes()}
-    <!-- Both lines share one cell, so changing words never moves the page. -->
+    <!-- Both lines share one grid cell, so a text change does not shift the layout. -->
     <div class={['says', { above: bubble === 'above', mute: air.style || walk }]} aria-live="polite" transition:pop>{#key says}<p class="voice" transition:pop>{says}</p>{/key}</div>
   {/if}
-  <!-- Keeps his place while he is in the air. -->
+  <!-- Reserves the space while the mascot is in the air. -->
   <div class="seat" bind:this={seat}>
     <button
       class={{ toss, held: air.phase === 'held' || air.phase === 'stuck' }} style={air.style || walk?.style} data-star={walk ? '' : undefined} aria-label="Belly" tabindex="-1"
       style:transform-origin="{MIDDLE.x * 100}% {(MIDDLE.y * 126000) / 1180}%"
       onclick={onpoke} {onpointerdown} {onpointermove} onpointerup={release} onpointercancel={release} onlostpointercapture={release}
     >
-      <Shape fullness={full} mood={does} pokes={poked} drift={walk?.drift ?? drift} {watch} {cue} bait={whim.bait} pull={air.pull} press={air.press} jolt={air.jolt} />
+      <Shape fullness={full} mood={does} pokes={poked} drift={walk?.drift ?? drift} {watch} {cue} bait={whim.bait} pull={air.pull} press={air.press} flex={air.flex} jolt={air.jolt} />
     </button>
   </div>
 </div>

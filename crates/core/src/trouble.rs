@@ -1,15 +1,15 @@
-//! Turns what the system says when something fails into a short, stable word.
-//! The UI has a sentence for every word; nobody should ever read "-1743".
+//! Maps system errors to short, stable codes. The UI has a message for each code,
+//! so users do not see raw error numbers.
 
 use std::io::{self, ErrorKind};
 
-/// The word for an error, followed by the original text for whoever debugs it.
+/// Returns the error code followed by the original text, for debugging.
 pub fn describe(e: &io::Error) -> String {
     format!("{}: {e}", word(e))
 }
 
 pub fn word(e: &io::Error) -> &'static str {
-    // Errors made by `named` already carry their word.
+    // Errors made by `named` already carry their code.
     if let Some(n) = e.get_ref().and_then(|r| r.downcast_ref::<Named>()) {
         return n.word;
     }
@@ -44,14 +44,14 @@ pub fn named(word: &'static str, text: impl Into<String>) -> io::Error {
     io::Error::other(Named { word, text: text.into() })
 }
 
-/// What went wrong when Finder was asked to empty the trash. The text is in the
-/// user's language, but the number at the end is always the same.
+/// Maps a failed Finder request to empty the trash. The text is localized, but
+/// the error number at the end is stable.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn from_finder(stderr: &str) -> io::Error {
     let text = stderr.trim();
     let number = text.rsplit_once('(').and_then(|(_, n)| n.trim_end_matches(')').parse::<i32>().ok());
     let word = match number {
-        // Not allowed to control Finder; macOS asks only once.
+        // Not allowed to control Finder. macOS asks for permission only once.
         Some(-1743 | -1744) => "finder_denied",
         Some(-128) => "finder_declined",
         Some(-1712) => "finder_slow",
