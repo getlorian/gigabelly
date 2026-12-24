@@ -1,6 +1,6 @@
-//! Restores a cleanup from the trash. Works only where the system reports where it
-//! put items (macOS). It never overwrites, and only restores the exact file that
-//! was trashed.
+//! Restores a cleanup from the trash. Items whose location in the trash is unknown
+//! are never recorded. It never overwrites, and only restores the exact file that was
+//! trashed.
 
 use crate::diet::Failure;
 use crate::guard::{real_parent, Stamp};
@@ -112,7 +112,11 @@ fn put_back(m: &Moved) -> io::Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     real_parent(&m.from).map_err(|_| named("undo_taken", "the folder is now a link"))?;
-    rename_new(&m.to, &m.from)
+    rename_new(&m.to, &m.from)?;
+    // Explorer would keep listing the item otherwise.
+    #[cfg(windows)]
+    crate::recycle::forget(&m.to, &m.from);
+    Ok(())
 }
 
 /// Renames atomically, failing if the target exists.
@@ -134,7 +138,25 @@ fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
         _ => Err(e),
     }
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, ERROR_FILE_EXISTS};
+    let wide = |p: &Path| -> Vec<u16> { p.as_os_str().encode_wide().chain([0]).collect() };
+    let (a, b) = (wide(from), wide(to));
+    // `std::fs::rename` replaces an existing file. Without flags this call neither
+    // replaces nor copies to another volume.
+    // SAFETY: two valid NUL-terminated strings.
+    if unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileExW(a.as_ptr(), b.as_ptr(), 0) } != 0 {
+        return Ok(());
+    }
+    let e = io::Error::last_os_error();
+    match e.raw_os_error().map(|c| c as u32) {
+        Some(ERROR_ALREADY_EXISTS | ERROR_FILE_EXISTS) => Err(named("undo_taken", "something new is in its place")),
+        _ => Err(e),
+    }
+}
+#[cfg(not(any(windows, target_os = "macos")))]
 fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     std::fs::rename(from, to)
 }

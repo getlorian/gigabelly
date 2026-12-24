@@ -7,7 +7,7 @@ import { api } from './api';
 import { lang, jokes, type View } from './state.svelte';
 
 type Pair = readonly [en: string, tr: string];
-export type Fix = 'finder' | 'disk' | 'trash' | 'rescan' | 'keep';
+export type Fix = 'finder' | 'disk' | 'trash' | 'rescan' | 'keep' | 'apps';
 interface Trouble {
   /** Belly's wording. Shown when jokes are on. */
   say: Pair;
@@ -110,6 +110,18 @@ const TROUBLES = {
     say: ['The app is staying, so its things stay.', 'Uygulama kaldıysa eşyası da kalır.'], plain: ['Left alone because the app could not be removed', 'Uygulama kaldırılamadığı için dokunulmadı'],
     help: ['Its data was not touched.', 'Verilerine dokunulmadı.'],
   },
+  app_running: {
+    say: ['It is still chewing. Let it swallow first.', 'Ağzı hâlâ dolu. Önce bir yutsun.'], plain: ['The program is still running', 'Program hâlâ çalışıyor'], fix: 'apps',
+    help: ['Close it, also next to the clock, then try again.', 'Kapatıp yeniden dene. Saatin yanındaki simgelere de bak.'],
+  },
+  app_kept: {
+    say: ['You told me: hands off.', 'Dokunma demiştin.'], plain: ['On your “Hands off” list', '“Dokunulmayacaklar” listende'], fix: 'keep',
+    help: ['Its folder is on the “Hands off” list. Nothing was removed.', 'Klasörü “Dokunulmayacaklar” listende. Hiçbir şey kaldırılmadı.'],
+  },
+  no_uninstaller: {
+    say: ['It came in, but there is no way out.', 'Girmiş ama çıkış kapısı yok.'], plain: ['Its uninstaller could not be opened', 'Kaldırıcısı açılamadı'], fix: 'apps',
+    help: ['It may be missing or damaged. Nothing was removed. Try it in Windows Settings.', 'Eksik ya da bozuk olabilir. Hiçbir şey kaldırılmadı. Windows Ayarları’ndan dene.'],
+  },
   move_first: {
     say: ['I need a home first.', 'Önce bana bir ev lazım.'], plain: ['Move GigaBelly to Applications first', 'Önce GigaBelly’yi Uygulamalar’a taşı'],
     help: ['Drag it into the Applications folder, open it from there and switch this on again.', 'Uygulamalar klasörüne sürükle, oradan aç, sonra bunu yeniden aç.'],
@@ -126,6 +138,10 @@ const TROUBLES = {
     say: ['I lost count of the clones.', 'Klonları sayarken şaşırdım.'], plain: ['The search stopped early', 'Arama yarıda kaldı'],
     help: ['Your files are untouched. Try again.', 'Dosyalarına bir şey olmadı. Yeniden dene.'],
   },
+  update_failed: {
+    say: ['Nobody is picking up at GitHub.', 'GitHub telefonu açmıyor.'], plain: ['Could not check for a new version', 'Yeni sürüme bakılamadı'],
+    help: ['Check your internet connection and try again.', 'İnternet bağlantına bak, sonra yeniden dene.'],
+  },
   unknown: {
     say: ['Hiccup. That one wasn’t planned.', 'Hık. Bu hesapta yoktu.'], plain: ['Something went wrong', 'Bir şey ters gitti'],
     help: ['Try again. If it keeps happening, restart GigaBelly.', 'Yeniden dene. Sürerse GigaBelly’yi kapatıp aç.'],
@@ -136,6 +152,7 @@ const SAME: Record<string, keyof typeof TROUBLES> = { no_node: 'gone' };
 const FIXES: Record<Fix, Pair> = {
   finder: ['Open Settings', 'Ayarları aç'], disk: ['Give permission', 'İzin ver'],
   trash: ['Open the trash', 'Çöpü aç'], rescan: ['New scan', 'Yeni tarama'], keep: ['See the list', 'Listeyi gör'],
+  apps: ['Open Windows Settings', 'Windows Ayarları’nı aç'],
 };
 const pick = (p: Pair) => p[lang() === 'tr' ? 1 : 0];
 
@@ -156,5 +173,6 @@ export const fixName = (f: Fix) => pick(FIXES[f]);
 export function repair(f: Fix, go: (v: View) => void): Promise<void> | void {
   if (f === 'rescan') return go('check');
   if (f === 'keep') return go('prefs');
+  if (f === 'apps') return api.openAppSettings();
   return f === 'trash' ? api.toiletOpen() : api.openPrivacySettings(f);
 }

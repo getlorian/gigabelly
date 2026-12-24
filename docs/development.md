@@ -66,17 +66,17 @@ The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svel
 3. System folders, keys (such as `.ssh`), home folders and the inside of app packages are off limits (`guard.rs`).
 4. Every item is checked again right before it is moved. A file that changed since the scan is not touched. If the scan is older than 10 minutes, folders are measured again and changes are shown in the confirmation.
 5. At least one copy always remains when duplicates or similar photos are removed.
-6. There is no network access and no telemetry.
+6. There is no telemetry. The only network access is the update check: at most once a day the app asks the GitHub release page for the latest version number. It downloads and installs nothing, and it can be turned off.
 7. A place on the "Hands off" list, its contents and the folders around it cannot be removed.
 8. A folder with a running program inside is not moved (macOS).
-9. The last ten cleanups can be undone (macOS). Undo verifies that the file in the trash is the same one and never overwrites anything.
-10. If an app cannot be removed, its data is not touched either.
+9. The last ten cleanups can be undone. Undo verifies that the file in the trash is the same one and never overwrites anything.
+10. If an app cannot be removed, its data is not touched either. On Windows only the program's own registered uninstaller removes it. Its folder never goes to the trash, and what it left in `AppData` is offered only after its registry entry is gone, never preselected (`programs.rs`).
 11. Items in iCloud, Dropbox, OneDrive and Google Drive are pointed out in the confirmation, because they disappear from other devices too.
 12. If the "Hands off" list cannot be read, it is restored from its backup. If that fails too, nothing is removed until the user has reviewed the list.
 
 ## Data stored on this computer
 
-On macOS in `~/Library/Application Support/app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scan.bin` (last scan, including file names) and `undo.json` (last ten cleanups). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
+On macOS in `~/Library/Application Support/app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json` and `undo.json` (last ten cleanups). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
 
 ## For IT
 
@@ -90,9 +90,9 @@ belly disks --fail-above 90               # exit code 2 if any disk is more than
 ## Known limits
 
 - Packages are not signed. Distribution needs an Apple Developer and a Windows code signing certificate.
-- A complete result on macOS needs Full Disk Access. The app shows how many folders it could not read.
-- Undo, preview and app removal exist only on macOS. On Windows, removed files are restored by hand from the Recycle Bin.
+- A complete result on macOS needs Full Disk Access. The app shows how many folders it could not read. Users who don't want to grant it can choose single folders; the others are then left out of the scan.
+- Preview exists only on macOS.
+- On Windows, items that did not go through a Recycle Bin (bin switched off, item too large) cannot be undone. Microsoft Store apps are not listed, and leftovers are found only for programs removed while GigaBelly is open.
 - Apps from the App Store need administrator rights and have to be removed in Finder. Small settings files of apps in `Library/Preferences` stay.
-- There is no update check, because it needs an address where releases are published.
 - Hard links on Windows (mostly in `C:\Windows\WinSxS`) are counted more than once, so the total can look larger than it is.
 - APFS clones are counted separately in a scan, but not as waste in the duplicate search.

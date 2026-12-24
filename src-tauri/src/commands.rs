@@ -1,18 +1,20 @@
 //! Commands exposed to the window. Files are referred to by node id, part key or
 //! plan token. Only `unkeep` and `app_icon` take a path, and neither removes files.
 
+use crate::places::Places;
 use crate::store::{Keep, Saved, Settings, Store};
+use crate::update;
 use crate::watch::{self, Texts};
 use belly_core::{
-    apps::{self, Apps, Orphan},
-    cache, cloud,
+    apps::{self, Apps},
+    cloud,
     diet::{self, Outcome, Plan},
     disks::{self, Disk},
     dupes::{self, CloneGroup, DupeProgress},
     guard::{self, Guard},
     history::{self, Change, Snapshot},
     kind::Kind,
-    now_secs,
+    now_secs, programs,
     report::Report,
     rules::{self, Finding},
     similar,
@@ -20,7 +22,7 @@ use belly_core::{
     trash, trouble, undo, Appetite, NodeId, Progress, ScanOptions, Tree,
 };
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
@@ -41,6 +43,8 @@ pub struct Belly {
     clones: Mutex<Vec<CloneGroup>>,
     looks: Mutex<Vec<CloneGroup>>,
     apps: Mutex<Option<Apps>>,
+    /// The last Windows uninstaller that was started.
+    removing: Mutex<Option<programs::Removing>>,
     plan: Mutex<Option<Plan>>,
     /// Cleanups that can be undone, oldest first.
     undo: Mutex<Vec<undo::Batch>>,
@@ -48,8 +52,12 @@ pub struct Belly {
     scanning: Mutex<Option<(Arc<Progress>, bool)>>,
     hunting: Mutex<Option<Arc<DupeProgress>>>,
     cleaning: AtomicBool,
-    /// Serializes writes of the saved scan.
-    saving: Mutex<()>,
+    /// Saved scans. Held while one is written, which serializes the writes.
+    places: Mutex<Places>,
+    /// The current scan has changes that are not saved yet.
+    unsaved: AtomicBool,
+    /// Newer version, once found.
+    pub update: Mutex<Option<String>>,
     /// Folder last dropped on the window, held here so the window does not send paths.
     pub dropped: Mutex<Option<PathBuf>>,
     pub texts: Mutex<Texts>,
@@ -66,18 +74,21 @@ impl Belly {
             guard: Mutex::new(guard_for(&store.data.keep)),
             store: Mutex::new(store),
             undo: Mutex::new(std::fs::read(dir.join("undo.json")).map(|b| undo::read(&b)).unwrap_or_default()),
-            dir,
             tree: RwLock::default(),
             clones: Mutex::default(),
             looks: Mutex::default(),
             apps: Mutex::default(),
+            removing: Mutex::default(),
             cleaning: AtomicBool::new(false),
-            saving: Mutex::default(),
+            places: Mutex::new(Places::open(&dir)),
+            unsaved: AtomicBool::new(false),
+            update: Mutex::default(),
             dropped: Mutex::default(),
             texts: Mutex::default(),
             plan: Mutex::default(),
             scanning: Mutex::default(),
             hunting: Mutex::default(),
+            dir,
         }
     }
     fn history_file(&self) -> PathBuf {
@@ -86,8 +97,14 @@ impl Belly {
     fn guard(&self) -> Arc<Guard> {
         self.guard.lock().unwrap().clone()
     }
-    fn skips(&self) -> Vec<PathBuf> {
-        self.store.lock().unwrap().data.keep.iter().filter(|k| k.skip).map(|k| PathBuf::from(&k.path)).collect()
+    /// Folders to leave out when scanning `root`.
+    fn skips(&self, root: &Path) -> Vec<PathBuf> {
+        let s = self.store.lock().unwrap();
+        let mut out: Vec<PathBuf> = s.data.keep.iter().filter(|k| k.skip).map(|k| PathBuf::from(&k.path)).collect();
+        if let Some(chosen) = s.data.only.as_ref().filter(|_| guard::home().is_some_and(|h| h == root)) {
+            out.extend(not_chosen(root, chosen));
+        }
+        out
     }
     pub fn scanned(&self) -> Option<(PathBuf, u64)> {
         self.tree.read().unwrap().as_ref().map(|t| (t.root_path.clone(), t.scanned_at))
@@ -102,19 +119,25 @@ impl Belly {
         if self.tree.read().unwrap().is_some() {
             return true;
         }
-        // If the disk is unplugged, keep the file; the disk may return.
-        let Some(t) = cache::load(&self.dir.join("scan.bin")).filter(|t| t.root_path.is_dir()) else { return false };
+        let Some(t) = self.places.lock().unwrap().last(&disks::list()) else { return false };
+        // Not listed yet if it comes from the file of an older version.
+        if !self.places.lock().unwrap().list().iter().any(|p| p.id == t.scanned_at) {
+            self.unsaved.store(true, Relaxed);
+        }
         self.tree.write().unwrap().get_or_insert(t);
         true
     }
     /// Saves the current scan on a background thread.
     fn remember(self: &Arc<Self>) {
+        self.unsaved.store(true, Relaxed);
         let b = self.clone();
-        std::thread::spawn(move || {
-            let _one = b.saving.lock().unwrap();
-            let Some(Ok(data)) = b.tree.read().unwrap().as_ref().map(cache::encode) else { return };
-            let _ = history::write_atomic(&b.dir.join("scan.bin"), &data);
-        });
+        std::thread::spawn(move || b.save_scan());
+    }
+    fn save_scan(&self) {
+        let mut places = self.places.lock().unwrap();
+        let tree = self.tree.read().unwrap();
+        let Some(t) = tree.as_ref().filter(|_| self.unsaved.swap(false, Relaxed)) else { return };
+        let _ = places.save(t, &disks::list());
     }
     fn save_undo(&self, all: &mut Vec<undo::Batch>) {
         let file = self.dir.join("undo.json");
@@ -147,7 +170,7 @@ impl Belly {
             std::thread::sleep(Duration::from_millis(50));
         }
         let appetite = if auto { Appetite::Nibble } else { self.store.lock().unwrap().data.settings.appetite };
-        let opts = ScanOptions { root, appetite, skip: self.skips() };
+        let opts = ScanOptions { appetite, skip: self.skips(&root), root };
         let result = std::thread::scope(|s| {
             let job = s.spawn(|| belly_core::scan(&opts, &progress));
             while !job.is_finished() {
@@ -173,19 +196,22 @@ impl Belly {
         if let Some(h) = &*self.hunting.lock().unwrap() {
             h.cancel.store(true, Relaxed);
         }
+        // A change to the old scan may still be waiting to be saved.
+        self.save_scan();
+        // The window sends this number back to show which scan its ids come from.
+        tree.scanned_at = tree.scanned_at.max(self.places.lock().unwrap().next_id());
+        let at = tree.scanned_at;
+        self.put_in_place(tree);
+        self.remember();
+        at
+    }
+    /// Replaces the current scan and discards everything that refers to it.
+    fn put_in_place(&self, tree: Tree) {
         let mut slot = self.tree.write().unwrap();
         self.clones.lock().unwrap().clear();
         self.looks.lock().unwrap().clear();
         *self.plan.lock().unwrap() = None;
-        // The window sends this number back to show which scan its ids come from.
-        if let Some(old) = &*slot {
-            tree.scanned_at = tree.scanned_at.max(old.scanned_at + 1);
-        }
-        let at = tree.scanned_at;
         *slot = Some(tree);
-        drop(slot);
-        self.remember();
-        at
     }
     /// Bytes gained since the previous comparable scan.
     pub fn growth(&self) -> u64 {
@@ -224,6 +250,7 @@ pub struct Boot {
     now: u64,
     /// The settings file was damaged and has been recovered.
     rescued: bool,
+    update: Option<String>,
 }
 
 #[tauri::command]
@@ -236,7 +263,7 @@ pub async fn bootstrap(app: App<'_>) -> Res<Boot> {
         let _ = store.save();
         // Reported only once.
         let rescued = std::mem::take(&mut store.rescued);
-        Ok(Boot { rescued, saved, disks: disks::list(), os: std::env::consts::OS, version: env!("CARGO_PKG_VERSION"), now: now_secs() })
+        Ok(Boot { update: b.update.lock().unwrap().clone(), rescued, saved, disks: disks::list(), os: std::env::consts::OS, version: env!("CARGO_PKG_VERSION"), now: now_secs() })
     })
     .await
 }
@@ -329,6 +356,139 @@ pub async fn scan(handle: AppHandle, app: App<'_>, target: Target, on_tick: Chan
 #[tauri::command]
 pub async fn recall(app: App<'_>) -> Res<bool> {
     work(&app, |b| Ok(b.recall())).await
+}
+
+#[derive(Serialize)]
+pub struct PlaceInfo {
+    /// Scan number, also the time of the scan.
+    id: u64,
+    root: String,
+    size: u64,
+    /// The disk is connected.
+    online: bool,
+}
+
+/// Saved scans, oldest use first.
+#[tauri::command]
+pub async fn places(app: App<'_>) -> Res<Vec<PlaceInfo>> {
+    work(&app, |b| {
+        // A scan that has just finished may still be waiting to be saved.
+        b.save_scan();
+        let disks = disks::list();
+        let info = |p: &crate::places::Place| PlaceInfo { id: p.id, root: p.root.to_string_lossy().into_owned(), size: p.size, online: p.online(&disks) };
+        Ok(b.places.lock().unwrap().list().iter().map(info).collect())
+    })
+    .await
+}
+
+/// Shows another saved scan.
+#[tauri::command]
+pub async fn open_place(app: App<'_>, id: u64) -> Res<()> {
+    work(&app, move |b| {
+        if !b.idle() {
+            return Err("busy".into());
+        }
+        b.save_scan();
+        let tree = {
+            let mut places = b.places.lock().unwrap();
+            let place = places.list().iter().find(|p| p.id == id).ok_or("no_scan")?;
+            if !place.online(&disks::list()) {
+                return Err("no_disk".into());
+            }
+            let tree = places.load(id).ok_or("no_scan")?;
+            places.touch(id);
+            tree
+        };
+        b.put_in_place(tree);
+        Ok(())
+    })
+    .await
+}
+
+/// Folders of the home folder that can be chosen one by one. `*` stands for all others.
+const PIECES: [&str; 9] = ["Desktop", "Documents", "Downloads", "Pictures", "Movies", "Videos", "Music", "Library", "*"];
+
+/// Every folder in the home folder that belongs to no chosen piece.
+fn not_chosen(home: &Path, chosen: &[String]) -> Vec<PathBuf> {
+    std::fs::read_dir(home)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter(|e| {
+            let name = e.file_name();
+            let piece = PIECES.iter().find(|p| name == **p).unwrap_or(&"*");
+            !chosen.iter().any(|c| c == piece)
+        })
+        .map(|e| e.path())
+        .collect()
+}
+
+#[derive(Serialize)]
+pub struct Access {
+    /// macOS lets the app read everything. Always true on other systems.
+    full: bool,
+    /// The user has already decided how much may be read.
+    asked: bool,
+    pieces: Vec<&'static str>,
+    /// Pieces chosen last time, or `None` for the whole home folder.
+    only: Option<Vec<String>>,
+}
+
+#[tauri::command]
+pub async fn access(app: App<'_>) -> Res<Access> {
+    work(&app, |b| {
+        let home = guard::home().ok_or("no_home")?;
+        // Only readable with Full Disk Access. Opening it does not show a prompt.
+        let probe = std::fs::File::open(home.join("Library/Application Support/com.apple.TCC/TCC.db"));
+        let full = !cfg!(target_os = "macos") || !probe.is_err_and(|e| e.kind() == std::io::ErrorKind::PermissionDenied);
+        let s = b.store.lock().unwrap();
+        // Checking the folders themselves could show a prompt, their names do not.
+        let pieces = PIECES.into_iter().filter(|p| *p == "*" || home.join(p).symlink_metadata().is_ok()).collect();
+        Ok(Access { full, asked: s.data.asked, pieces, only: s.data.only.clone() })
+    })
+    .await
+}
+
+/// Stores which pieces of the home folder may be scanned. `None` means all.
+#[tauri::command]
+pub async fn set_pieces(app: App<'_>, only: Option<Vec<String>>) -> Res<()> {
+    if only.as_ref().is_some_and(|o| o.is_empty() || o.iter().any(|p| !PIECES.contains(&p.as_str()))) {
+        return Err("bad id".into());
+    }
+    work(&app, move |b| {
+        let mut s = b.store.lock().unwrap();
+        s.data.asked = true;
+        s.data.only = only;
+        s.save()
+    })
+    .await
+}
+
+/// Looks for a newer version now. Returns its number.
+#[tauri::command]
+pub async fn check_update(app: App<'_>) -> Res<Option<String>> {
+    work(&app, |b| {
+        let found = update::check()?;
+        b.update.lock().unwrap().clone_from(&found);
+        Ok(found)
+    })
+    .await
+}
+
+/// Opens the release page in the browser.
+#[tauri::command]
+pub async fn open_releases(app: App<'_>) -> Res<()> {
+    work(&app, |_| {
+        #[cfg(target_os = "macos")]
+        let r = std::process::Command::new("/usr/bin/open").arg(update::PAGE).spawn();
+        #[cfg(windows)]
+        let r = std::process::Command::new("explorer.exe").arg(update::PAGE).spawn();
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let r = std::process::Command::new("xdg-open").arg(update::PAGE).spawn();
+        r.map(drop).map_err(err)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -655,7 +815,8 @@ pub async fn make_plan(app: App<'_>, ids: Vec<NodeId>, groups: Groups, scan: u64
                 Groups::Clones => Some(b.clones.lock().unwrap()),
                 Groups::Looks => Some(b.looks.lock().unwrap()),
             };
-            let skip = b.skips();
+            // The same folders are left out as in the scan, or sizes would differ.
+            let skip: Vec<PathBuf> = t.skipped.iter().map(PathBuf::from).collect();
             let look = |p: &std::path::Path| {
                 let o = ScanOptions { root: p.into(), appetite: Appetite::Normal, skip: skip.clone() };
                 belly_core::scan(&o, &Progress::default()).ok().map(|t| (t.node(ROOT).size, t.node(ROOT).files, t.node(ROOT).mtime))
@@ -743,12 +904,24 @@ pub async fn undo_batch(app: App<'_>, ts: u64) -> Res<undo::Restored> {
         let (batch, newer) = all[at..].split_first_mut().ok_or("undo_lost")?;
         let done = undo::restore(batch, newer);
         // Ids from another scan would restore the wrong nodes.
-        if let Some(t) = slot.as_mut().filter(|t| t.scanned_at == batch.scan) {
+        let scan = batch.scan;
+        let shown = slot.as_mut().filter(|t| t.scanned_at == scan);
+        let other = shown.is_none();
+        if let Some(t) = shown {
             done.ids.iter().for_each(|&i| t.restore(i));
         }
         drop(slot);
         b.save_undo(&mut all);
+        // Released first: `places` is locked before the tree elsewhere.
         drop(all);
+        // The cleanup may belong to a saved scan that is not the current one.
+        if other && !done.ids.is_empty() {
+            let places = b.places.lock().unwrap();
+            if let Some(mut t) = places.load(scan) {
+                done.ids.iter().for_each(|&i| t.restore(i));
+                let _ = places.rewrite(&t);
+            }
+        }
         if done.count > 0 {
             b.remember();
             let mut s = b.store.lock().unwrap();
@@ -765,32 +938,119 @@ pub async fn undo_batch(app: App<'_>, ts: u64) -> Res<undo::Restored> {
 #[tauri::command]
 pub async fn list_apps(app: App<'_>, fresh: bool, on_tick: Channel<HuntTick>) -> Res<Apps> {
     work(&app, move |b| {
-        let old = b.apps.lock().unwrap().clone().filter(|_| !fresh);
-        let list = match old {
-            Some(mut l) => {
-                let there = |p: &apps::Part| std::fs::symlink_metadata(&p.path).is_ok();
-                l.orphans.iter_mut().for_each(|o| o.parts.retain(there));
-                l.apps.retain_mut(|a| {
-                    a.parts.retain(there);
-                    if a.parts.first().is_some_and(|p| p.what == apps::What::App) {
-                        return true;
-                    }
-                    // The app was removed but some of its data was deliberately kept.
-                    l.orphans.push(Orphan { id: a.name.clone(), parts: std::mem::take(&mut a.parts) });
-                    false
-                });
-                l.orphans.retain(|o| !o.parts.is_empty());
-                l
-            }
-            None => {
-                let appetite = b.store.lock().unwrap().data.settings.appetite;
-                apps::list(&b.guard(), appetite, &|done, total| {
-                    let _ = on_tick.send(HuntTick { stage: 0, done, total });
-                })
-            }
-        };
-        *b.apps.lock().unwrap() = Some(list.clone());
+        let appetite = b.store.lock().unwrap().data.settings.appetite;
+        // Held while refreshing. Otherwise two calls could list the same leftovers under
+        // different keys.
+        let mut slot = b.apps.lock().unwrap();
+        if let Some(l) = slot.as_mut().filter(|_| !fresh) {
+            l.refresh(&b.guard(), appetite);
+            return Ok(l.clone());
+        }
+        drop(slot);
+        let mut list = apps::list(&b.guard(), appetite, &|done, total| {
+            let _ = on_tick.send(HuntTick { stage: 0, done, total });
+        });
+        let mut slot = b.apps.lock().unwrap();
+        if let Some(mut old) = slot.take() {
+            old.refresh(&b.guard(), appetite);
+            list.inherit(old);
+        }
+        *slot = Some(list.clone());
         Ok(list)
+    })
+    .await
+}
+
+/// Starts the uninstaller of a Windows program from the last list. Returns false if the
+/// elevation prompt was declined.
+#[tauri::command]
+pub async fn uninstall_app(handle: AppHandle, app: App<'_>, key: u32) -> Res<bool> {
+    #[cfg(windows)]
+    let window = tauri::Manager::get_webview_window(&handle, "main").and_then(|w| w.hwnd().ok()).map_or(0, |h| h.0 as isize);
+    #[cfg(not(windows))]
+    let window = {
+        let _ = handle;
+        0
+    };
+    work(&app, move |b| {
+        b.list_known()?;
+        let entry = {
+            let list = b.apps.lock().unwrap();
+            let found = list.as_ref().and_then(|l| l.apps.iter().find(|a| a.parts.first().is_some_and(|p| p.key == key)));
+            found.and_then(|a| a.entry.clone()).ok_or("stale_plan")?
+        };
+        let mut slot = b.removing.lock().unwrap();
+        // Its window is still open. A second one would get in its way.
+        if slot.as_ref().is_some_and(|r| r.entry == entry && r.open()) {
+            return Ok(true);
+        }
+        let started = programs::uninstall(&entry, &b.guard(), window).map_err(err)?;
+        let yes = started.is_some();
+        if yes {
+            *slot = started;
+        }
+        Ok(yes)
+    })
+    .await
+}
+
+#[derive(Serialize)]
+pub struct Removal {
+    /// The program is no longer registered.
+    gone: bool,
+    /// The uninstaller still runs. It may also continue in a process of its own.
+    open: bool,
+}
+
+/// State of the last started uninstaller. Cheap enough to be polled.
+#[tauri::command]
+pub async fn uninstall_state(app: App<'_>) -> Res<Removal> {
+    work(&app, |b| {
+        let slot = b.removing.lock().unwrap();
+        let r = slot.as_ref().ok_or("stale_plan")?;
+        Ok(Removal { gone: programs::gone(&r.entry), open: r.open() })
+    })
+    .await
+}
+
+/// What the program removed last has left behind. Fails while it is still installed.
+#[tauri::command]
+pub async fn uninstall_rest(app: App<'_>) -> Res<Vec<apps::Part>> {
+    work_arc(&app, |b| {
+        let entry = b.removing.lock().unwrap().as_ref().map(|r| r.entry.clone()).ok_or("stale_plan")?;
+        if !programs::gone(&entry) {
+            return Err("app_stayed".into());
+        }
+        let appetite = b.store.lock().unwrap().data.settings.appetite;
+        let (folder, left) = {
+            let mut slot = b.apps.lock().unwrap();
+            let list = slot.as_mut().ok_or("stale_plan")?;
+            let folder = list.apps.iter().find(|a| a.entry.as_ref() == Some(&entry)).and_then(|a| a.parts.first()).map(|p| p.path.clone());
+            list.refresh(&b.guard(), appetite);
+            (folder, list.orphans.iter().filter(|o| o.of.as_ref() == Some(&entry)).flat_map(|o| o.parts.clone()).collect())
+        };
+        // The scan still counts the folder of the program.
+        if let Some(dir) = folder.filter(|d| d.is_absolute() && std::fs::symlink_metadata(d).is_err()) {
+            let mut slot = b.tree.write().unwrap();
+            if let Some((t, id)) = slot.as_mut().and_then(|t| t.find(&dir).filter(|&i| i != ROOT).map(|i| (t, i))) {
+                t.remove(id);
+                drop(slot);
+                b.remember();
+            }
+        }
+        Ok(left)
+    })
+    .await
+}
+
+/// The list of apps in Windows Settings, for Store apps and for programs whose
+/// uninstaller cannot be started from here.
+#[tauri::command]
+pub async fn open_app_settings(app: App<'_>) -> Res<()> {
+    work(&app, |_| {
+        #[cfg(windows)]
+        std::process::Command::new("explorer.exe").arg("ms-settings:appsfeatures").spawn().map_err(err)?;
+        Ok(())
     })
     .await
 }
@@ -801,13 +1061,18 @@ pub async fn glance_apps(app: App<'_>) -> Res<Vec<apps::Glance>> {
     work(&app, |_| Ok(apps::glance())).await
 }
 
-/// The path is only used to return an icon, and only for an installed app.
+/// The path is only used to return an icon, and only for an installed app. On Windows it
+/// is the `id` of the program.
 #[tauri::command]
 pub async fn app_icon(app: App<'_>, path: PathBuf) -> Res<tauri::ipc::Response> {
     work(&app, move |_| {
         #[cfg(target_os = "macos")]
         if apps::glance().iter().any(|a| a.path == path) {
             return crate::icon::png(&path, 160.0).map(tauri::ipc::Response::new).ok_or("no_picture".into());
+        }
+        #[cfg(windows)]
+        if let Some(png) = path.to_str().and_then(programs::icon) {
+            return Ok(tauri::ipc::Response::new(png));
         }
         let _ = path;
         Err("no_picture".into())
@@ -820,11 +1085,7 @@ pub async fn plan_apps(app: App<'_>, keys: Vec<u32>) -> Res<Plan> {
     work(&app, move |b| {
         b.list_known()?;
         let list = b.apps.lock().unwrap().clone().ok_or("stale_plan")?;
-        let parts: Vec<_> = list
-            .parts()
-            .filter(|p| keys.contains(&p.key))
-            .map(|p| diet::Loose { path: p.path.clone(), size: p.size, files: p.files, stamp: p.stamp.clone(), app: p.app.clone() })
-            .collect();
+        let parts = list.pick(&keys);
         let tree = b.tree.read().unwrap();
         let mut plan = diet::plan_loose(tree.as_ref(), &b.guard(), &parts);
         cloud::Places::now().mark(&mut plan);
@@ -838,7 +1099,7 @@ pub async fn plan_apps(app: App<'_>, keys: Vec<u32>) -> Res<Plan> {
 pub async fn reveal_part(app: App<'_>, key: u32) -> Res<()> {
     work(&app, move |b| {
         let path = b.apps.lock().unwrap().as_ref().and_then(|l| l.parts().find(|p| p.key == key).map(|p| p.path.clone()));
-        show_in_folder(path.ok_or("gone")?)
+        show_in_folder(path.filter(|p| std::fs::symlink_metadata(p).is_ok()).ok_or("gone")?)
     })
     .await
 }
@@ -1014,7 +1275,12 @@ pub struct Point {
 pub async fn weight_history(app: App<'_>) -> Res<Weigh> {
     work(&app, |b| {
         let all = history::load(&b.history_file());
-        let Some(last) = all.last() else {
+        // The history of the place on screen, or of the last scan if none is open.
+        let shown = b.tree.read().unwrap().as_ref().and_then(|t| {
+            let root = t.root_path.to_string_lossy();
+            all.iter().rev().find(|s| s.root == root && s.skipped == t.skipped)
+        });
+        let Some(last) = shown.or(all.last()) else {
             return Ok(Weigh { points: vec![], changes: vec![], root: None });
         };
         let same: Vec<&Snapshot> = all.iter().filter(|s| s.comparable(last)).collect();

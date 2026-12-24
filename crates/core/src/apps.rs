@@ -1,17 +1,29 @@
 //! Installed apps, their files around the home folder, and leftovers of removed
-//! apps. macOS only: Windows programs have their own uninstallers, and deleting
-//! their folders would break uninstallation.
+//! apps. Windows programs have their own uninstallers, and deleting their folders would
+//! break uninstallation. They are listed by [`crate::programs`].
 //!
 //! Ownership is decided by bundle id. A name match is a guess and is marked as one.
 
+use crate::diet::Loose;
 use crate::guard::{Guard, Refusal, Stamp};
+use crate::programs::{self, Entry};
+use crate::Appetite;
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+static KEY: AtomicU32 = AtomicU32::new(1);
+pub(crate) fn next_key() -> u32 {
+    KEY.fetch_add(1, Relaxed)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum What {
     App,
+    /// A Windows program. Only its own uninstaller may remove it, so it can never be
+    /// part of a plan. Its path may be empty.
+    Program,
     Cache,
     Logs,
     /// Window positions and similar UI state.
@@ -45,14 +57,23 @@ pub struct App {
     /// Last opened, Unix seconds. `None` means unknown, not never.
     pub used: Option<u64>,
     pub locked: Option<Refusal>,
+    /// Windows only.
+    pub maker: Option<String>,
+    pub version: Option<String>,
     /// The app itself is first.
     pub parts: Vec<Part>,
+    /// Registry entry of a Windows program.
+    #[serde(skip)]
+    pub entry: Option<Entry>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Orphan {
     pub id: String,
     pub parts: Vec<Part>,
+    /// The Windows program that left this.
+    #[serde(skip)]
+    pub of: Option<Entry>,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -64,23 +85,77 @@ impl Apps {
     pub fn parts(&self) -> impl Iterator<Item = &Part> {
         self.apps.iter().flat_map(|a| &a.parts).chain(self.orphans.iter().flat_map(|o| &o.parts))
     }
+
+    /// The chosen parts, as far as they may be moved to the trash.
+    pub fn pick(&self, keys: &[u32]) -> Vec<Loose> {
+        // A program may have been installed again since its leftovers were listed.
+        let installed = if self.orphans.iter().any(|o| o.of.is_some()) { programs::read() } else { None };
+        let kept = self.orphans.iter().filter(|o| o.of.is_some()).flat_map(|o| &o.parts);
+        let claimed: Vec<u32> = kept.filter(|p| installed.as_ref().is_none_or(|i| !programs::unclaimed(&p.path.to_string_lossy(), i))).map(|p| p.key).collect();
+        self.parts()
+            .filter(|p| keys.contains(&p.key) && p.what != What::Program && !claimed.contains(&p.key))
+            .map(|p| Loose { path: p.path.clone(), size: p.size, files: p.files, stamp: p.stamp.clone(), app: p.app.clone() })
+            .collect()
+    }
+
+    /// Drops what is gone since the list was made. Data of a removed app that is still
+    /// there moves to `orphans`.
+    pub fn refresh(&mut self, guard: &Guard, appetite: Appetite) {
+        let there = |p: &Part| std::fs::symlink_metadata(&p.path).is_ok();
+        self.orphans.iter_mut().for_each(|o| o.parts.retain(there));
+        let orphans = &mut self.orphans;
+        self.apps.retain_mut(|a| {
+            if let Some(e) = &a.entry {
+                if !programs::gone(e) {
+                    return true;
+                }
+                orphans.push(Orphan { id: a.name.clone(), parts: programs::leftovers(e, guard, appetite), of: a.entry.take() });
+                return false;
+            }
+            a.parts.retain(there);
+            if a.parts.first().is_some_and(|p| p.what == What::App) {
+                return true;
+            }
+            // The app was removed but some of its data was deliberately kept.
+            orphans.push(Orphan { id: a.name.clone(), parts: std::mem::take(&mut a.parts), of: None });
+            false
+        });
+        self.orphans.retain(|o| !o.parts.is_empty());
+        if self.orphans.iter().any(|o| o.of.is_some()) {
+            let installed = programs::read();
+            self.orphans.retain(|o| {
+                let free = |p: &Part| installed.as_ref().is_some_and(|i| programs::unclaimed(&p.path.to_string_lossy(), i));
+                o.of.is_none() || o.parts.iter().all(free)
+            });
+        }
+    }
+
+    /// Takes over leftovers of removed programs from an older list. They can only be
+    /// found while the entry of the program is known.
+    pub fn inherit(&mut self, old: Apps) {
+        self.orphans.extend(old.orphans.into_iter().filter(|o| o.of.is_some()));
+    }
 }
 
 /// An installed app before its size is measured.
 #[derive(Clone, Debug, Serialize)]
 pub struct Glance {
+    /// The `id` of the entry for a Windows program.
     pub path: PathBuf,
     pub name: String,
 }
 
-#[cfg(not(target_os = "macos"))]
-pub fn list(_: &Guard, _: crate::Appetite, _: &dyn Fn(u64, u64)) -> Apps {
+#[cfg(not(any(windows, target_os = "macos")))]
+pub fn list(_: &Guard, _: Appetite, _: &dyn Fn(u64, u64)) -> Apps {
     Apps::default()
 }
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn glance() -> Vec<Glance> {
     vec![]
 }
+
+#[cfg(windows)]
+pub use crate::programs::{glance, list};
 
 #[cfg(target_os = "macos")]
 pub use mac::{glance, list};
@@ -89,15 +164,12 @@ pub use mac::{glance, list};
 mod mac {
     use super::*;
     use crate::guard::home;
-    use crate::{scan, Appetite, Progress, ScanOptions};
+    use crate::{scan, Progress, ScanOptions};
     use std::collections::{BTreeMap, HashSet};
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
     use std::process::Command;
-    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
-
-    static KEY: AtomicU32 = AtomicU32::new(1);
 
     /// Per-app folders in `~/Library`: folder, kind, risky flag, name suffix to strip.
     const PLACES: &[(&str, What, bool, &str)] = &[
@@ -164,7 +236,10 @@ mod mac {
                     name: title(&f.path),
                     used,
                     locked: guard.check_location(&f.path).err().or_else(|| (!writable(&f.path)).then_some(Refusal::Admin)),
+                    maker: None,
+                    version: None,
                     parts,
+                    entry: None,
                 })
             })
             .collect();
@@ -262,7 +337,7 @@ mod mac {
         } else {
             (std::fs::symlink_metadata(path).ok()?.blocks() * 512, 1)
         };
-        Some(Part { key: KEY.fetch_add(1, Relaxed), path: path.into(), what, size, files, risky, stamp, app: app.map(Into::into) })
+        Some(Part { key: next_key(), path: path.into(), what, size, files, risky, stamp, app: app.map(Into::into) })
     }
 
     /// Reads the last-opened date of each app from Spotlight.
@@ -346,7 +421,7 @@ mod mac {
         let mut out: Vec<Orphan> = by_id
             .into_iter()
             .filter(|(id, _)| vendor(id).is_some_and(|v| !alive.contains(v)))
-            .map(|(id, parts)| Orphan { id, parts })
+            .map(|(id, parts)| Orphan { id, parts, of: None })
             .filter(|o| o.parts.iter().map(|p| p.size).sum::<u64>() >= 100_000)
             .collect();
         out.sort_by_key(|o| std::cmp::Reverse(o.parts.iter().map(|p| p.size).sum::<u64>()));
@@ -387,5 +462,25 @@ mod mac {
                 assert_eq!(vendor(no), None, "{no}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn programs_never_enter_a_plan() {
+        let d = tempfile::tempdir().unwrap();
+        let part = |what| Part { key: next_key(), path: d.path().into(), what, size: 1, files: 1, risky: false, stamp: Stamp::of(d.path()).unwrap(), app: None };
+        let app = |what, entry| App { id: "x".into(), name: "x".into(), used: None, locked: None, maker: None, version: None, parts: vec![part(what), part(What::Data)], entry };
+        let mut list = Apps { apps: vec![app(What::Program, Some(Entry::default())), app(What::App, None)], orphans: vec![] };
+        let keys: Vec<u32> = list.parts().map(|p| p.key).collect();
+        assert_eq!((list.pick(&keys).len(), list.pick(&keys[..1]).len(), list.pick(&[]).len()), (3, 0, 0));
+
+        // Leftovers are only offered while the program list can be read, so only on Windows.
+        list.orphans.push(Orphan { id: "y".into(), parts: vec![part(What::Data)], of: Some(Entry { id: "u\\gigabelly-none".into(), ..Entry::default() }) });
+        let key = list.orphans[0].parts[0].key;
+        assert_eq!(list.pick(&[key]).len(), usize::from(cfg!(windows)));
     }
 }

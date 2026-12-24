@@ -8,11 +8,11 @@
   import { toggleSnow, watchSeason, winter } from './lib/season.svelte';
   import Toasts from './lib/Toasts.svelte';
   import { bytes } from './lib/format';
-  import { dim, pop, rise } from './lib/motion';
+  import { dim, expand, pop, rise } from './lib/motion';
   import { raw, t, tj, viewName, viewPlain } from './lib/i18n';
   import { press } from './lib/keys';
   import { api } from './lib/api';
-  import { app, boot, go, isDark, jokes, lang, mainDisk, onMac, type View } from './lib/state.svelte';
+  import { app, attempt, boot, go, isDark, jokes, lang, mainDisk, type View } from './lib/state.svelte';
   import { explain } from './lib/trouble';
   import { partying, watchBack, watchClock } from './lib/whims.svelte';
   import Apps from './views/Apps.svelte';
@@ -30,8 +30,7 @@
 
   const NAV: View[][] = $derived([
     ['check', 'map', 'boys'],
-    // Windows programs ship their own uninstaller.
-    ['diet', 'dev', 'clones', 'fossils', ...(onMac() ? ['apps' as const] : []), 'toilet'],
+    ['diet', 'dev', 'clones', 'fossils', 'apps', 'toilet'],
     ['weight', 'report', 'awards', 'prefs'],
   ]);
   let failed = $state('');
@@ -55,6 +54,7 @@
       open: raw('w_open'), quit: raw('w_quit'), free: raw('free'), percent: raw('w_percent'),
       full_title: raw('w_full'), full_body: raw(j ? 'w_full_body' : 'w_full_plain'),
       grew_title: raw(j ? 'w_grew' : 'w_grew_plain'), grew_body: raw('w_grew_body'),
+      update_title: raw('w_update'), update_body: raw('w_update_body'),
     }).catch(console.warn);
   });
   /** Suppresses the browser context menu, whose "Reload" entry has no use here. Text fields and paths keep it. */
@@ -91,6 +91,9 @@
           {/each}
         </ul>
       {/each}
+      {#if app.boot.update && !app.toasts.some((x) => x.update)}
+        <div transition:expand><button class="news" onclick={() => attempt(api.openReleases())}>{t('up_new', { v: app.boot.update })}</button></div>
+      {/if}
       {#if app.view !== 'check'}
         <div class="mini" transition:dim>
           <div class="corner" bind:this={corner}></div>
@@ -145,6 +148,8 @@
   li small { display: block; font-size: var(--small); font-weight: 400; color: var(--muted); opacity: 0.8; }
   li button:hover { color: var(--text); }
   li button.on { color: var(--text); background: var(--fill); }
+  .news { width: 100%; border: 0; border-radius: 10px; padding: 7px 10px; text-align: left; font-size: var(--note); background: var(--pickle); color: #1d2a05; transition: filter 0.18s; }
+  .news:hover { filter: brightness(1.05); }
   .mini { margin: auto auto 0; width: 92px; text-align: center; font-size: var(--small); }
   .corner { aspect-ratio: 1260 / 1180; }
   .mini span { transition: opacity 0.25s; }

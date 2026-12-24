@@ -5,11 +5,12 @@ const q = new URLSearchParams(location.hash.slice(1));
 const G = 1e9;
 const settings: Settings = {
   lang: (q.get('lang') as Settings['lang']) ?? 'auto', theme: (q.get('theme') as Settings['theme']) ?? 'system',
-  names: (q.get('names') as Settings['names']) ?? 'belly', jokes: q.get('jokes') !== '0', appetite: 'normal', mascot: 'belly', watch: q.has('watch'), every: 'week', alert: 90,
+  names: (q.get('names') as Settings['names']) ?? 'belly', jokes: q.get('jokes') !== '0', appetite: 'normal', mascot: 'belly', watch: q.has('watch'), every: 'week', alert: 90, updates: true,
 };
 const total = 994 * G;
 const used = total * (Number(q.get('full') ?? 81) / 100);
 const disk = { name: 'Macintosh HD', mount: '/', fs: 'apfs', total, used, free: total - used, removable: false };
+const disks = q.has('places') ? [disk, { name: 'Backup', mount: '/Volumes/Backup', fs: 'apfs', total: 2000 * G, used: 1310 * G, free: 690 * G, removable: true }] : [disk];
 const now = Date.now() / 1000;
 const day = 86400;
 let id = 1;
@@ -84,10 +85,10 @@ const part = (what: What, path: string, gb: number, risky = false): Part => ({ k
 const L = `${H}/Library`;
 const apps: Apps = {
   apps: [
-    { id: 'com.valve.steam', name: 'Steam', used: now - 12 * day, locked: null, parts: [part('app', '/Applications/Steam.app', 0.9), part('data', `${L}/Application Support/Steam`, 88, true), part('cache', `${L}/Caches/Steam`, 0.2)] },
-    { id: 'com.spotify.client', name: 'Spotify', used: now - day, locked: null, parts: [part('app', '/Applications/Spotify.app', 0.45), part('cache', `${L}/Caches/com.spotify.client`, 5.9), part('data', `${L}/Application Support/Spotify`, 0.9, true), part('state', `${L}/Saved Application State/com.spotify.client.savedState`, 0.0001)] },
-    { id: 'com.apple.imovieapp', name: 'iMovie', used: now - 700 * day, locked: 'admin', parts: [part('app', '/Applications/iMovie.app', 3.9)] },
-    { id: 'org.old.thing', name: 'Old Thing', used: null, locked: null, parts: [part('app', '/Applications/Old Thing.app', 0.3)] },
+    { id: 'com.valve.steam', name: 'Steam', maker: null, version: null, used: now - 12 * day, locked: null, parts: [part('app', '/Applications/Steam.app', 0.9), part('data', `${L}/Application Support/Steam`, 88, true), part('cache', `${L}/Caches/Steam`, 0.2)] },
+    { id: 'com.spotify.client', name: 'Spotify', maker: null, version: null, used: now - day, locked: null, parts: [part('app', '/Applications/Spotify.app', 0.45), part('cache', `${L}/Caches/com.spotify.client`, 5.9), part('data', `${L}/Application Support/Spotify`, 0.9, true), part('state', `${L}/Saved Application State/com.spotify.client.savedState`, 0.0001)] },
+    { id: 'com.apple.imovieapp', name: 'iMovie', maker: null, version: null, used: now - 700 * day, locked: 'admin', parts: [part('app', '/Applications/iMovie.app', 3.9)] },
+    { id: 'org.old.thing', name: 'Old Thing', maker: null, version: null, used: null, locked: null, parts: [part('app', '/Applications/Old Thing.app', 0.3)] },
   ],
   orphans: [{ id: 'com.forgotten.editor', parts: [part('data', `${L}/Application Support/com.forgotten.editor`, 1.4, true), part('cache', `${L}/Caches/com.forgotten.editor`, 0.6, true)] }],
 };
@@ -108,9 +109,18 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     await new Promise((r) => setTimeout(r, Number(q.get('slow') ?? 0)));
     throw word.join(':');
   }
+  if (q.get('os') === 'windows') {
+    const { windows } = await import('./mock-windows');
+    const r = await windows(cmd, a, tick, q.get('uninstall'));
+    if (r !== undefined) return r;
+  }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks: [disk], os: 'macos', version: '0.10.9', now, rescued: q.has('rescued') } satisfies Boot;
-    case 'list_disks': return [disk];
+    case 'bootstrap': return { saved: { settings, achievements: { first_bite: now - 9 * day, nice: now - 2 * day }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.11.0', now, rescued: q.has('rescued'), update: q.has('update') ? '0.11.1' : null } satisfies Boot;
+    case 'list_disks': return disks;
+    case 'places': return Array.from({ length: q.has('places') ? 3 : 1 }, (_, i) => ({ id: overview.scan - i * 7000, root: ['/', '/Volumes/Backup', '/Users/ada'][i]!, size: [735, 1310, 402][i]! * G, online: i !== 1 })).reverse();
+    // `#ask=1` shows the question about permissions, `#update=1` a newer version.
+    case 'access': return { full: !q.has('ask'), asked: !q.has('ask'), pieces: ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Library', '*'], only: null };
+    case 'check_update': await wait(500); return null;
     case 'unlock': return true;
     case 'cancel': stop = true; return;
     case 'scan': {

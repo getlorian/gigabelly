@@ -9,7 +9,7 @@
 
 Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>GigaBelly shows you what takes up the space on your Mac or PC and helps you get it back.
 
-**Free** · **No account** · **Never goes online** · **English and Turkish**
+**Free** · **No account** · **No tracking** · **English and Turkish**
 
 [Türkçe](README.tr.md)
 
@@ -28,7 +28,7 @@ Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>G
   <tr>
     <td valign="top"><b>1. Find it</b><br>Scan your disk and see what is big, old, or there twice.</td>
     <td valign="top"><b>2. You choose</b><br>Pick what goes. Nothing moves until you confirm.</td>
-    <td valign="top"><b>3. Changed your mind?</b><br>Everything waits in the trash. On a Mac, GigaBelly can put it back.</td>
+    <td valign="top"><b>3. Changed your mind?</b><br>Everything waits in the trash. GigaBelly can put it back.</td>
   </tr>
 </table>
 
@@ -41,7 +41,7 @@ Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>G
 | **Belly Diet** | Caches, logs and old installers you can throw away |
 | **Clone Army** | Identical files, and photos that look alike |
 | **Fossil Museum** | Big files you haven't changed in years |
-| **App Buffet** | Removes an app together with what it left behind (Mac) |
+| **App Buffet** | Removes an app together with what it left behind |
 | **Dev Calories** | For developers: `node_modules`, build output, package caches |
 | **Weight History** | What grew since last time |
 
@@ -55,7 +55,7 @@ He eats everything, but he has manners.
 - **System files are off limits.** So are your keys and everything on your own "Hands off" list.
 - **One copy always stays** when you clean up duplicates.
 - **He warns you about the cloud.** Removing something from iCloud, Dropbox, OneDrive or Google Drive also removes it from your other devices. You are told before you confirm.
-- **What's on your disk stays between you two.** No internet connection, no tracking.
+- **What's on your disk stays between you two.** No tracking. The app goes online for one thing only: asking GitHub once a day whether there is a newer version. You can turn that off.
 
 ## Get GigaBelly
 

@@ -13,6 +13,8 @@ pub mod guard;
 pub mod history;
 pub mod kind;
 pub mod power;
+pub mod programs;
+pub mod recycle;
 pub mod report;
 pub mod rules;
 pub mod scan;

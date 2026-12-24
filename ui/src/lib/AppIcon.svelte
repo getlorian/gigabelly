@@ -16,6 +16,7 @@
 <script lang="ts">
   /** An app icon as shown in the Dock. Without a path, a placeholder for a removed app. */
   import { api } from './api';
+  import { onWindows } from './state.svelte';
   let { path, name = '' }: { path?: string; name?: string } = $props();
   let url = $state('');
   let ready = $state(false);
@@ -27,7 +28,7 @@
   });
 </script>
 
-<span class={{ gone: !path, ready }} aria-hidden="true">
+<span class={{ gone: !path, ready, bare: onWindows() }} aria-hidden="true">
   {#if url}<img src={url} alt="" draggable="false" onload={() => (ready = true)} />{:else}{name.slice(0, 1).toUpperCase()}{/if}
 </span>
 
@@ -38,5 +39,7 @@
   .gone::before { background: none; border: 1.5px dashed var(--muted); opacity: 0.55; }
   .ready::before { opacity: 0; }
   img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.25s; }
+  /* Windows icons fill their square. */
+  .bare img { inset: 11%; width: 78%; height: 78%; }
   .ready img { opacity: 1; }
 </style>

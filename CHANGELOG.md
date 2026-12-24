@@ -2,6 +2,29 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.11.0 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.11.0_aarch64.dmg` (Apple Silicon, imzasız)
+
+**Eklendi**
+- **Windows'ta geri alma.** Son on temizlik, Mac'teki gibi Geri Dönüşüm Kutusu'ndan eski yerine dönüyor. Kutudaki dosyanın aynı dosya olduğu doğrulanıyor, hiçbir şeyin üstüne yazılmıyor
+- **Windows'ta uygulama kaldırma.** App Buffet programın kendi kaldırıcısını açıyor, klasörünü kendisi silmiyor. Program gerçekten kalktıktan sonra `AppData` içinde bıraktıklarını gösteriyor, hiçbirini önceden işaretlemiyor
+- **Mac'te neyin taranacağını sorma.** İlk taramadan önce "her yere" (Tam Disk Erişimi) ya da "yalnızca seçtiklerime" (tek tek klasör) seçiliyor. Seçilmeyen klasörler taranmıyor
+- **Birden çok disk.** Son beş yerin taraması ayrı saklanıyor ve tek tıkla aralarında geçiliyor. Takılı olmayan disk soluk görünüyor
+- **Yeni sürüm haberi.** Günde bir kez GitHub'daki son sürüm numarasına bakılıyor. Hiçbir şey kendiliğinden inmiyor ya da kurulmuyor, ayarlardan kapatılabiliyor
+
+**Değişti**
+- Uygulama artık internete çıkıyor, ama yalnızca sürüm numarasına bakmak için
+- GitHub, Google Cloud, Azure, Docker, rclone ve 1Password komut satırı araçlarının giriş bilgileri de silinemiyor
+- Mac'te çöp boyutuna diğer disklerin çöpü de giriyor
+- Weight History ekrandaki diskin geçmişini gösteriyor
+
+**Henüz denenmedi**
+- Windows'a eklenenlerin hiçbiri gerçek bir Windows bilgisayarda denenmedi. Otomatik testleri GitHub'da çalışıyor
+- Mac'te izin sorusu örnek verilerle denendi, gerçek izin penceresiyle değil
+- Yeni sürüm haberi, depo herkese açılıp ilk sürüm yayınlanınca çalışır
+- 0.10.9'daki liste hâlâ geçerli
+
 ## 0.10.9 (24 Aralık 2026)
 
 Paket: `GigaBelly_0.10.9_aarch64.dmg` (Apple Silicon, imzasız)
