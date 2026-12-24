@@ -4,8 +4,8 @@
   import { prefersReducedMotion, Tween } from 'svelte/motion';
   import Page from '../lib/Page.svelte';
   import ToiletBowl from '../lib/ToiletBowl.svelte';
-  import { api } from '../lib/api';
-  import { bytes } from '../lib/format';
+  import { api, type Undoable } from '../lib/api';
+  import { bytes, count, dateTime } from '../lib/format';
   import { t, tj } from '../lib/i18n';
   import { expand } from '../lib/motion';
   import { bait } from '../lib/whims.svelte';
@@ -18,9 +18,11 @@
   /** Gone, but still on its way down. */
   let going = $state(false);
   const counter = new Tween(0, { easing: cubicInOut });
-  let last = $state<{ count: number; bytes: number } | null>(null);
+  let past = $state.raw<Undoable[]>([]);
+  const last = $derived(past[0]);
+  let older = $state(false);
   const load = async () => {
-    [size, last] = await Promise.all([attempt(api.toiletSize()), attempt(api.undoInfo()).then((u) => u ?? null)]);
+    [size, past] = await Promise.all([attempt(api.toiletSize()), attempt(api.undoList()).then((u) => u ?? [])]);
   };
   $effect(() => {
     void app.rev;
@@ -122,7 +124,19 @@
           <button class="btn main" onclick={() => (asking = true)} disabled={size === 0 || going}>{tj('flush', 'flush_plain')}</button>
           <button class="btn" onclick={() => attempt(api.toiletOpen())}>{t('toilet_look')}</button>
         </div>
-        {#if last && !going}<button class="btn quiet back num" transition:expand onclick={undo}>{t('undo_last', { a: bytes(last.bytes) })}</button>{/if}
+        {#if last && !going}<button class="btn quiet back num" transition:expand onclick={() => undo(last.ts)}>{t('undo_last', { a: bytes(last.bytes) })}</button>{/if}
+        {#if past.length > 1 && !going}
+          <div class="past" transition:expand>
+            <button class="btn quiet back num" aria-expanded={older} onclick={() => (older = !older)}>{t('undo_more', { n: count(past.length - 1) })}</button>
+            {#if older}
+              <ul transition:expand>
+                {#each past.slice(1) as u (u.ts)}
+                  <li transition:expand><span class="grow num">{dateTime(u.ts)}</span><span class="num muted">{bytes(u.bytes)}</span><button class="btn" onclick={() => undo(u.ts)}>{t('undo')}</button></li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
       {/if}
       {#if app.boot!.saved.cleaned}<p class="muted num">{t('spat_total', { a: bytes(app.boot!.saved.cleaned) })}</p>{/if}
     </div>
@@ -136,6 +150,11 @@
   .place { position: absolute; left: 57%; bottom: -8%; width: 43%; aspect-ratio: 1260 / 1180; pointer-events: none; }
   .text { flex: 0 1 360px; min-width: 0; display: grid; gap: 12px; justify-items: start; }
   .back { margin-left: -16px; }
+  .past { width: 100%; }
+  .past ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 190px; overflow: auto; }
+  .past li { display: flex; align-items: center; gap: 14px; padding: 6px 0; font-size: var(--note); }
+  .past li + li { border-top: 1px solid var(--line); }
+  .past li .btn { font-size: var(--note); padding: 4px 13px; }
   .ask { margin-bottom: 14px; }
   .figure:empty { display: none; }
 </style>

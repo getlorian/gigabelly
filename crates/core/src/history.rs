@@ -1,7 +1,7 @@
 use crate::tree::{NodeId, Tree, ROOT};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::io;
+use std::io::{self, Write};
 use std::path::Path;
 
 const KEEP: usize = 200;
@@ -97,7 +97,15 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> io::Result<()> {
     }
     let tmp = file.with_extension("tmp");
     // On a full disk half a file would stay behind and make things worse.
-    std::fs::write(&tmp, data).and_then(|_| std::fs::rename(&tmp, file)).inspect_err(|_| {
+    let write = || {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(data)?;
+        // Otherwise the new name may survive a power cut and its contents not.
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, file)
+    };
+    write().inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
 }

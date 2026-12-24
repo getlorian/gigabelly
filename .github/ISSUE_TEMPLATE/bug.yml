@@ -1,0 +1,21 @@
+name: Something went wrong
+description: A wrong size, a file that should not have been offered, a crash. Türkçe de yazabilirsin.
+body:
+  - type: textarea
+    attributes:
+      label: What happened, and what did you expect?
+      description: Please leave out private file names. A screenshot helps.
+    validations: { required: true }
+  - type: textarea
+    attributes:
+      label: How can we see it ourselves?
+  - type: input
+    attributes:
+      label: GigaBelly version
+      description: At the bottom of Settings.
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: System
+      placeholder: macOS 26.4, Apple silicon
+    validations: { required: true }

@@ -21,6 +21,8 @@ pub struct PlanItem {
     pub kind: Kind,
     /// The folder is not what the scan saw. `size` and `files` are the new ones.
     pub changed: bool,
+    /// The service that would remove it from other devices, too.
+    pub cloud: Option<String>,
     /// Set for things found without a scan.
     #[serde(skip)]
     stamp: Option<Stamp>,
@@ -106,7 +108,7 @@ pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGr
                 plan.total += size;
                 plan.files += files as u64;
                 plan.items.push(PlanItem {
-                    id: Some(id), path: path.to_string_lossy().into_owned(), size, files, dir: n.is_dir(), kind: n.kind, changed,
+                    id: Some(id), path: path.to_string_lossy().into_owned(), size, files, dir: n.is_dir(), kind: n.kind, changed, cloud: None,
                     stamp: None, after: None,
                 });
             }
@@ -141,7 +143,7 @@ pub fn plan_loose(tree: Option<&Tree>, guard: &Guard, parts: &[Loose]) -> Plan {
                 plan.files += p.files as u64;
                 plan.items.push(PlanItem {
                     id: tree.and_then(|t| t.find(&p.path)).filter(|&i| i != ROOT),
-                    size: p.size, files: p.files, dir: p.stamp.dir, kind: if p.stamp.dir { Kind::Folder } else { Kind::of_file(&path) }, path, changed: false,
+                    size: p.size, files: p.files, dir: p.stamp.dir, kind: if p.stamp.dir { Kind::Folder } else { Kind::of_file(&path) }, path, changed: false, cloud: None,
                     stamp: Some(p.stamp.clone()), after: after.map(|a| a.to_string_lossy().into_owned()),
                 });
             }

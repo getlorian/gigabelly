@@ -7,7 +7,7 @@ import { api } from './api';
 import { lang, jokes, type View } from './state.svelte';
 
 type Pair = readonly [en: string, tr: string];
-export type Fix = 'finder' | 'disk' | 'trash' | 'rescan';
+export type Fix = 'finder' | 'disk' | 'trash' | 'rescan' | 'keep';
 interface Trouble {
   /** Belly's version. Shown when his comments are on. */
   say: Pair;
@@ -93,6 +93,19 @@ const TROUBLES = {
     say: ['Someone is sitting in its place.', 'Yerine başkası oturmuş.'], plain: ['Something new is in its place', 'Yerinde yeni bir şey var'], fix: 'trash',
     help: ['Nothing was overwritten. The old one is still in the trash.', 'Hiçbir şeyin üstüne yazılmadı. Eskisi hâlâ çöpte.'],
   },
+  undo_order: {
+    say: ['One at a time, last in, first out.', 'Sırayla. Son yutulan önce çıkar.'], plain: ['A later cleanup has to come back first', 'Önce daha yeni bir temizlik geri alınmalı'],
+    help: ['A later cleanup took the folder this was in. Put that one back first. Nothing is lost.', 'Bunun durduğu klasör daha sonraki bir temizlikte çöpe gitti. Önce onu geri al. Kaybolan bir şey yok.'],
+  },
+  keep_lost: {
+    // No joke here: something the user relied on is gone.
+    say: ['Your “Hands off” list is lost', '“Dokunulmayacaklar” listen kayboldu'], plain: ['Your “Hands off” list is lost', '“Dokunulmayacaklar” listen kayboldu'], fix: 'keep',
+    help: ['The settings file was damaged. Nothing can be removed until you have checked the list. Your files are untouched.', 'Ayar dosyası bozulmuş. Listeyi gözden geçirene kadar hiçbir şey silinemez. Dosyalarına bir şey olmadı.'],
+  },
+  rescued: {
+    say: ['Found it. Behind the couch.', 'Buldum. Koltuğun arkasındaymış.'], plain: ['Your settings were repaired', 'Ayarların onarıldı'], fix: 'keep',
+    help: ['The settings file was damaged and has been repaired. Take a look at the “Hands off” list to be sure.', 'Ayar dosyası bozulmuştu, onarıldı. İçin rahat etsin diye “Dokunulmayacaklar” listesine bir bak.'],
+  },
   app_stayed: {
     say: ['The app is staying, so its things stay.', 'Uygulama kaldıysa eşyası da kalır.'], plain: ['Left alone because the app could not be removed', 'Uygulama kaldırılamadığı için dokunulmadı'],
     help: ['Its data was not touched.', 'Verilerine dokunulmadı.'],
@@ -122,7 +135,7 @@ const TROUBLES = {
 const SAME: Record<string, keyof typeof TROUBLES> = { no_node: 'gone' };
 const FIXES: Record<Fix, Pair> = {
   finder: ['Open Settings', 'Ayarları aç'], disk: ['Give permission', 'İzin ver'],
-  trash: ['Open the trash', 'Çöpü aç'], rescan: ['New scan', 'Yeni tarama'],
+  trash: ['Open the trash', 'Çöpü aç'], rescan: ['New scan', 'Yeni tarama'], keep: ['See the list', 'Listeyi gör'],
 };
 const pick = (p: Pair) => p[lang() === 'tr' ? 1 : 0];
 
@@ -142,5 +155,6 @@ export const brief = (e: unknown) => pick(find(e).plain);
 export const fixName = (f: Fix) => pick(FIXES[f]);
 export function repair(f: Fix, go: (v: View) => void): Promise<void> | void {
   if (f === 'rescan') return go('check');
+  if (f === 'keep') return go('prefs');
   return f === 'trash' ? api.toiletOpen() : api.openPrivacySettings(f);
 }

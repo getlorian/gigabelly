@@ -3,8 +3,10 @@ resolver = "2"
 members = ["crates/core", "crates/cli", "src-tauri"]
 
 [workspace.package]
-version = "0.10.7"
+version = "0.10.8"
 edition = "2021"
+license = "GPL-3.0-only"
+repository = "https://github.com/getlorian/gigabelly"
 
 [workspace.dependencies]
 belly-core = { path = "crates/core" }

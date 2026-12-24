@@ -6,6 +6,7 @@
 
 pub mod apps;
 pub mod cache;
+pub mod cloud;
 pub mod diet;
 pub mod disks;
 pub mod dupes;

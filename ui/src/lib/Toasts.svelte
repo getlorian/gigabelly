@@ -24,7 +24,7 @@
     if (app.perch === card) app.perch = null;
   }
   /** Only a Mac has these settings pages. */
-  const canFix = (f?: Fix) => !!f && (app.boot?.os === 'macos' || f === 'rescan' || f === 'trash');
+  const canFix = (f?: Fix) => !!f && (app.boot?.os === 'macos' || f === 'rescan' || f === 'trash' || f === 'keep');
   function mend(f: Fix, key: number) {
     dismiss(key);
     held = false;

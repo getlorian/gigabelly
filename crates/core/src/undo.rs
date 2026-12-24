@@ -1,4 +1,4 @@
-//! Takes the last cleanup back out of the trash. Works only where the system
+//! Takes a cleanup back out of the trash. Works only where the system
 //! says where it put things (macOS). It never overwrites and never guesses:
 //! what comes back must be the very same file that went in.
 
@@ -45,10 +45,44 @@ pub fn in_trash(m: &Moved) -> bool {
     }
 }
 
-/// What could not be restored but might be later stays in the batch.
-pub fn restore(batch: &mut Batch) -> Restored {
+/// How many cleanups can be taken back.
+pub const KEEP: usize = 10;
+
+/// Oldest first. Before 0.10.8 the file held a single cleanup.
+pub fn read(json: &[u8]) -> Vec<Batch> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum File {
+        Many(Vec<Batch>),
+        One(Batch),
+    }
+    match serde_json::from_slice(json) {
+        Ok(File::Many(v)) => v,
+        Ok(File::One(b)) => vec![b],
+        Err(_) => vec![],
+    }
+}
+
+/// Adds a cleanup and returns its number, which is also its time.
+pub fn push(all: &mut Vec<Batch>, mut new: Batch) -> u64 {
+    // Two within one second must not share a number.
+    new.ts = all.last().map_or(new.ts, |b| new.ts.max(b.ts + 1));
+    all.retain(|b| b.items.iter().any(in_trash));
+    let ts = new.ts;
+    all.push(new);
+    let extra = all.len().saturating_sub(KEEP);
+    all.drain(..extra);
+    ts
+}
+
+/// What could not be restored but might be later stays in the batch. `newer` are
+/// the cleanups after it: if one of them took the folder this was in, that folder
+/// has to come back first, or a new one would sit in its place.
+pub fn restore(batch: &mut Batch, newer: &[Batch]) -> Restored {
     let mut out = Restored::default();
-    batch.items.retain(|m| match put_back(m) {
+    let around = |m: &Moved| newer.iter().flat_map(|b| &b.items).any(|n| m.from != n.from && m.from.starts_with(&n.from) && in_trash(n));
+    let back = |m: &Moved| if around(m) { Err(named("undo_order", "a later cleanup took its folder")) } else { put_back(m) };
+    batch.items.retain(|m| match back(m) {
         Ok(()) => {
             out.count += 1;
             out.bytes += m.size;
