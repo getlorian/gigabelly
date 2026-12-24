@@ -88,7 +88,7 @@ fn list(root: &Path) -> io::Result<Listing> {
         if what == What::Dir {
             // Sorted, so that two listings can be compared.
             let mut names = std::fs::read_dir(&path)?.map(|e| e.map(|e| e.file_name())).collect::<io::Result<Vec<_>>>()?;
-            // The Finder rewrites its view settings at any time. They are not worth a failure.
+            // Finder can rewrite its view settings at any time, so a change in them is ignored.
             names.retain(|n| n != ".DS_Store");
             names.sort_unstable_by(|a, b| b.cmp(a));
             todo.extend(names.into_iter().map(|n| rel.join(n)));
@@ -211,7 +211,7 @@ impl Progress {
     }
 }
 
-/// Copies one item and proves that the copy is complete. The caller moves the original
+/// Copies one item and verifies the copy. The caller moves the original
 /// to the trash afterwards. `from` is the mount point of the disk the item is on.
 pub fn copy(item: &Item, from: &str, disk: &Disk, p: &Progress) -> io::Result<Copy> {
     let source = Path::new(&item.path);
@@ -228,7 +228,7 @@ pub fn copy(item: &Item, from: &str, disk: &Disk, p: &Progress) -> io::Result<Co
         }
         settle(&part.join("copy"), &base, &inner(source, from))
     });
-    // Holds nothing but an unfinished copy.
+    // Contains only an unfinished copy.
     let _ = std::fs::remove_dir_all(&part);
     let path = result?;
     Ok(Copy { path, disk: disk.id(), name: disk.name.clone(), bytes: item.listing.bytes, files: item.listing.files })
@@ -327,7 +327,7 @@ fn write(from: &Path, to: &Path, p: &Progress) -> io::Result<blake3::Hash> {
 
 fn read_back(path: &Path, p: &Progress) -> io::Result<blake3::Hash> {
     let mut f = open(path)?;
-    // From the disk, not from memory.
+    // Bypasses the file cache, so that the data on the disk is verified.
     #[cfg(target_os = "macos")]
     {
         use std::os::fd::AsRawFd;

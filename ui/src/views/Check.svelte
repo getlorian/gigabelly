@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing';
   import { Tween } from 'svelte/motion';
+  import Dangle from '../lib/Dangle.svelte';
   import FileIcon from '../lib/FileIcon.svelte';
   import ItemRow from '../lib/ItemRow.svelte';
   import Mascot from '../lib/Mascot.svelte';
@@ -15,6 +16,14 @@
   import { ALL, app, attempt, fullness, go, jokes, mainDisk, onMac, openInMap, openPlace, openRoom, scan } from '../lib/state.svelte';
 
   const o = $derived(app.overview);
+  /** The mascot's place is out of view / the mascot is shown by `Dangle` instead. */
+  let unseen = $state(false);
+  let away = $state(false);
+  function watchPlace(el: HTMLElement) {
+    const eye = new IntersectionObserver(([e]) => (unseen = !e!.isIntersecting));
+    eye.observe(el);
+    return () => eye.disconnect();
+  }
   let picking = $state(false);
   let spots = $state.raw<Place[]>([]);
   /** Set while the user decides how much may be read. */
@@ -37,7 +46,6 @@
   const old = $derived(!!o && Date.now() / 1000 - o.scan > 600);
   const stage = $derived(app.scanning ? 'scan' : app.recalling ? 'recall' : scope ? 'scope' : !o || picking ? 'pick' : 'result');
   let seconds = $state(0);
-  /** What the cleanup list will offer. */
   let winSize = $state(0);
   let past = $state.raw<Weigh['points']>([]);
   /** What grew most since the previous scan. */
@@ -90,7 +98,7 @@
   {#if stage === 'result'}
     <button class="btn again" transition:rise onclick={() => (picking = true)}>{t('rescan')}</button>
   {/if}
-  <div class={['belly', stage]}>
+  <div class={['belly', stage, { away }]} {@attach watchPlace}>
     <Mascot
       toss="page"
       mood={app.scanning ? 'scanning' : undefined}
@@ -182,12 +190,14 @@
     </div>
   {/key}
 </div>
+<Dangle unseen={unseen && stage === 'result'} bind:away />
 
 <style>
   .page { height: 100%; overflow: auto; padding: 44px 32px 48px; display: flex; flex-direction: column; align-items: center; position: relative; }
   .again { position: absolute; top: 30px; right: 32px; }
   /* The mascot stays mounted across stages. Only its size changes. */
   .belly { width: 250px; flex: none; margin-top: 40px; transition: width 0.5s cubic-bezier(0.25, 0.8, 0.3, 1), margin 0.5s cubic-bezier(0.25, 0.8, 0.3, 1); }
+  .belly.away { opacity: 0; }
   .belly.result, .belly.scope { width: 176px; margin-top: 0; }
   .body { width: min(600px, 100%); display: flex; flex-direction: column; align-items: center; margin-top: 22px; }
   h1 { font-size: var(--question); font-weight: 400; letter-spacing: -0.025em; text-align: center; }

@@ -64,6 +64,7 @@ impl Default for Texts {
 }
 
 pub fn show(app: &AppHandle) {
+    app.state::<Arc<Belly>>().set_open(true);
     #[cfg(target_os = "macos")]
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
     if let Some(w) = app.get_webview_window("main") {
@@ -74,6 +75,7 @@ pub fn show(app: &AppHandle) {
 }
 /// Hides the window and the Dock icon. The menu bar icon remains.
 pub fn hide(app: &AppHandle) {
+    app.state::<Arc<Belly>>().set_open(false);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.hide();
     }
@@ -152,6 +154,11 @@ pub fn start(app: &AppHandle) {
     }
     let app = app.clone();
     let other = app.clone();
+    let belly = app.state::<Arc<Belly>>().inner().clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(60));
+        belly.rest();
+    });
     std::thread::spawn(move || {
         // Let the window open first.
         std::thread::sleep(Duration::from_secs(8));
@@ -342,7 +349,7 @@ fn scan_if_due(app: &AppHandle) {
 fn scan_latest(app: &AppHandle, wanted: impl Fn(&std::path::Path, u64) -> bool) -> bool {
     let b = app.state::<Arc<Belly>>().inner().clone();
     // Only while the window is hidden.
-    if !hidden(app) || !b.recall() {
+    if !hidden(app) || !(b.is_resting() || b.recall()) {
         return false;
     }
     b.save_scan();

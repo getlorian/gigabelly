@@ -32,7 +32,7 @@ pub fn erase(items: Vec<Moved>, guard: &Guard, mut tell: impl FnMut(usize)) -> (
             }
             Err((e, whole)) => {
                 let gone = crate::trouble::word(&e) == "undo_lost";
-                // Already erased by the user, which is what was asked for.
+                // No longer in the trash, so there is nothing left to erase.
                 if !gone {
                     out.failed.push(Failure { path: m.from.to_string_lossy().into_owned(), error: describe(&e) });
                 }
@@ -60,7 +60,7 @@ fn allowed(m: &Moved, guard: &Guard) -> io::Result<()> {
         _ => return Err(named("undo_lost", "replaced or gone")),
     }
     real_parent(&m.to).map_err(|_| named("erase_place", "the trash folder is a link"))?;
-    // Put on the list after it was removed: the user wants it back.
+    // Protected after it was removed.
     if guard.check_location(&m.from) == Err(Refusal::Kept) {
         return Err(named("erase_kept", "on the hands-off list"));
     }

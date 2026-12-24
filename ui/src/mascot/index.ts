@@ -44,6 +44,8 @@ export type Mood =
   | 'countdown' | 'newyear'
   /** Performing with the clone. Every move arrives as a `cue`. */
   | 'duet'
+  /** Stages of the upside-down scene: hanging, after losing the hat, before getting it back. */
+  | 'hanging' | 'startled' | 'sly'
   /** Eats everything that was restored. */
   | 'swallowing'
   | 'poked';
@@ -65,6 +67,10 @@ export interface MascotProps {
   press?: number;
   /** Sideways bending while carried, in widths of the box. `pivot` is the height of the fixed point, from the middle of the body. */
   flex?: { mid: number; tip: number; pivot: number };
+  /** Rotation of the whole drawing on screen, in radians. The eyes compensate for it. */
+  tilt?: number;
+  /** Draws the head without the hat. */
+  bare?: boolean;
   /** Screen position the eyes stay fixed on. */
   watch?: { x: number; y: number } | null;
   /** Move to perform now. Counts as new when `n` changes. */

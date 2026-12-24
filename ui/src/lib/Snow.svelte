@@ -5,6 +5,7 @@
    */
   import { untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
+  import { animate } from '../frames';
   import { wish } from './clock';
   import { ledges } from './season.svelte';
   import { Ball, burst, Drift, moveCrumbs, powder, STEP, type Crumb, type Edge } from './snow';
@@ -48,17 +49,38 @@
     : { flake: '142,158,184', top: '#fffefb', low: '#dfe5ec', line: 'rgba(118,132,156,0.6)', shade: 'rgba(134,148,172,0.32)', under: '112,130,160', ball: { lit: [255, 255, 254], dim: [158, 174, 200] } as Tint });
 
   function fit() {
-    const k = Math.min(2, devicePixelRatio || 1);
-    for (const c of [back, front]) {
-      const [w, h] = [Math.round(innerWidth * k), Math.round(innerHeight * k)];
-      if (c.width !== w) c.width = w;
-      if (c.height !== h) c.height = h;
-      c.getContext('2d')!.setTransform(k, 0, 0, k, 0, 0);
-    }
+    // The flakes are soft dots, so one pixel per point is enough and saves memory.
+    size(back, { x: 0, y: 0, w: innerWidth, h: innerHeight }, 1);
+    drawn = '';
     const n = Math.min(130, Math.round((innerWidth * innerHeight) / 11000));
     while (flakes.length < n) flakes.push(flake(still ? Math.random() * innerHeight : -6 - Math.random() * innerHeight * 0.55));
     flakes.length = n;
   }
+  interface Area { x: number; y: number; w: number; h: number }
+  /** Makes the canvas cover an area of the window. Drawing still uses window coordinates. */
+  function size(c: HTMLCanvasElement, a: Area, k: number) {
+    const [w, h] = [Math.round(a.w * k), Math.round(a.h * k)];
+    if (c.width !== w) c.width = w;
+    if (c.height !== h) c.height = h;
+    Object.assign(c.style, { width: `${a.w}px`, height: `${a.h}px`, transform: `translate(${a.x}px,${a.y}px)` });
+    c.getContext('2d')!.setTransform(k, 0, 0, k, -a.x * k, -a.y * k);
+  }
+  /** The part of the window that needs the front canvas: a strip along the box, or everything while snow flies. */
+  function covered(): Area {
+    const all = { x: 0, y: 0, w: innerWidth, h: innerHeight };
+    if (!edge) return balls.length || crumbs.length ? all : { x: 0, y: 0, w: 1, h: 1 };
+    const [ABOVE, BELOW, SIDE] = [110, 40, 30];
+    const a = { x: Math.floor(edge.x) - SIDE, y: Math.floor(edge.y) - ABOVE, w: Math.ceil(edge.w) + 2 * SIDE, h: ABOVE + BELOW };
+    const fits = (o: { x: number; y: number }, r: number) => o.x - r > a.x && o.x + r < a.x + a.w && o.y - r > a.y && o.y + r < a.y + a.h;
+    return balls.every((b) => fits(b, b.size * 1.5 + 4)) && crumbs.every((c) => fits(c, c.r + 2)) ? a : all;
+  }
+  /** State of the front canvas when it was last drawn, and when that was. */
+  let drawn = '';
+  let drawnAt = 0;
+  let scrolled = -1e9;
+  const calm = () => !crumbs.length && balls.every((b) => b.state === 'lying' && Math.abs(b.vx) < 2)
+    && Math.hypot(mouse.vx, mouse.vy) < 15 && performance.now() - scrolled > 200;
+
   let lies: HTMLElement | null = null;
   const hosts = new WeakMap<HTMLElement, HTMLElement>();
   /** Returns the scroll container of the box. */
@@ -116,6 +138,7 @@
   function drawFlakes() {
     const g = back.getContext('2d')!;
     g.clearRect(0, 0, innerWidth, innerHeight);
+    if (!amount) return;
     for (const [i, f] of flakes.entries()) {
       const alpha = f.alpha * amount * (i % 10 < 3 ? 1 : thick);
       if (alpha < 0.01) continue;
@@ -135,7 +158,13 @@
     }
   }
   function drawSnow() {
+    // Settled snow only grows, which is too slow to need every frame.
+    const now = `${edge?.x} ${edge?.y} ${edge?.w} ${shown.toFixed(2)} ${veil} ${paint.top} ${balls.length}`;
+    if (now === drawn && calm() && performance.now() - drawnAt < 250) return;
+    drawn = now;
+    drawnAt = performance.now();
     const g = front.getContext('2d')!;
+    size(front, covered(), Math.min(2, devicePixelRatio || 1));
     g.clearRect(0, 0, innerWidth, innerHeight);
     const seen = shown * veil;
     if (seen < 0.01) return;
@@ -474,8 +503,7 @@
     // When switched back on, flakes start above the window.
     if (wants && !amount) for (const f of flakes) f.y = -6 - Math.random() * innerHeight * 0.55;
     let before = 0;
-    let frame = requestAnimationFrame(function run(ms) {
-      frame = requestAnimationFrame(run);
+    const stop = animate((ms) => {
       let left = Math.min(0.05, (ms - (before || ms)) / 1000);
       before = ms;
       findEdge();
@@ -488,15 +516,21 @@
       drawSnow();
       if (wants || amount || shown > 0.02) return;
       // Stops the loop until snow is switched on again.
-      cancelAnimationFrame(frame);
+      stop();
       balls = [];
       crumbs = [];
       drift.h.fill(0);
       drifts.clear();
       shown = 0;
+      drawn = '';
       drawSnow();
-    });
-    return () => cancelAnimationFrame(frame);
+    }, calm);
+    const scroll = () => (scrolled = performance.now());
+    window.addEventListener('scroll', scroll, { capture: true, passive: true });
+    return () => {
+      stop();
+      window.removeEventListener('scroll', scroll, { capture: true });
+    };
   });
 </script>
 
@@ -508,7 +542,7 @@
 <canvas class="front" bind:this={front} aria-hidden="true"></canvas>
 
 <style>
-  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  canvas { position: fixed; top: 0; left: 0; pointer-events: none; }
   .back { z-index: -1; }
   .front { z-index: 2; }
 </style>

@@ -56,13 +56,17 @@ pub struct Belly {
     scanning: Mutex<Option<(Arc<Progress>, bool)>>,
     hunting: Mutex<Option<Arc<DupeProgress>>>,
     cleaning: AtomicBool,
-    /// The move the user is looking at, and the one that runs.
+    /// The prepared move, and the progress of the running one.
     job: Mutex<Option<relocate::Job>>,
     moving: Mutex<Option<Arc<relocate::Progress>>>,
     /// Saved scans. Held while one is written, which serializes the writes.
     pub places: Mutex<Places>,
     /// The current scan has changes that are not saved yet.
     unsaved: AtomicBool,
+    /// The window is on screen.
+    open: AtomicBool,
+    /// Scan that was released while the window is hidden. Changed only while `tree` is locked.
+    resting: Mutex<Option<u64>>,
     /// Newer version, once found.
     pub update: Mutex<Option<String>>,
     /// Folder last dropped on the window, held here so the window does not send paths.
@@ -91,6 +95,8 @@ impl Belly {
             moving: Mutex::default(),
             places: Mutex::new(Places::open(&dir)),
             unsaved: AtomicBool::new(false),
+            open: AtomicBool::new(false),
+            resting: Mutex::default(),
             update: Mutex::default(),
             dropped: Mutex::default(),
             texts: Mutex::default(),
@@ -123,8 +129,47 @@ impl Belly {
         self.scanning.lock().unwrap().is_none() && self.hunting.lock().unwrap().is_none() && !self.cleaning.load(Relaxed)
     }
 
+    /// Releases the scan while the window is hidden. It is the largest part of the memory in
+    /// use, and loading it again takes a fraction of a second.
+    pub fn rest(&self) {
+        if self.open.load(Relaxed) || !self.idle() || self.moving.lock().unwrap().is_some() {
+            return;
+        }
+        self.save_scan();
+        let places = self.places.lock().unwrap();
+        let mut slot = self.tree.write().unwrap();
+        let Some(id) = slot.as_ref().map(|t| t.scanned_at) else { return };
+        // Only a scan that is safely on disk. The window may also have been opened in the meantime.
+        if self.open.load(Relaxed) || self.unsaved.load(Relaxed) || !places.has(id) {
+            return;
+        }
+        *slot = None;
+        *self.resting.lock().unwrap() = Some(id);
+    }
+    pub fn is_resting(&self) -> bool {
+        self.resting.lock().unwrap().is_some()
+    }
+    /// Loads the released scan again. Node ids in the window stay valid, because the
+    /// file keeps the order of the nodes.
+    pub fn wake(&self) {
+        let places = self.places.lock().unwrap();
+        let mut slot = self.tree.write().unwrap();
+        let Some(id) = self.resting.lock().unwrap().take() else { return };
+        if slot.is_none() {
+            *slot = places.load(id);
+        }
+    }
+    /// Called before the window appears or after it is hidden.
+    pub fn set_open(&self, open: bool) {
+        self.open.store(open, Relaxed);
+        if open {
+            self.wake();
+        }
+    }
+
     /// Loads the last scan. Never replaces a scan made in the meantime.
     pub fn recall(&self) -> bool {
+        self.wake();
         if self.tree.read().unwrap().is_some() {
             return true;
         }
@@ -146,7 +191,9 @@ impl Belly {
         let mut places = self.places.lock().unwrap();
         let tree = self.tree.read().unwrap();
         let Some(t) = tree.as_ref().filter(|_| self.unsaved.swap(false, Relaxed)) else { return };
-        let _ = places.save(t, &disks::list());
+        if places.save(t, &disks::list()).is_err() {
+            self.unsaved.store(true, Relaxed);
+        }
     }
     fn save_undo(&self, all: &mut Vec<undo::Batch>) {
         let file = self.dir.join("undo.json");
@@ -204,6 +251,7 @@ impl Belly {
         snap.disk = disk.map(|d| d.id()).unwrap_or_default();
         let _ = history::append(&self.history_file(), snap);
         // An automatic scan of another place must not change what is on screen.
+        self.wake();
         let shown = self.scanned();
         if let Some((_, id)) = shown.filter(|(root, _)| auto && *root != tree.root_path) {
             self.save_scan();
@@ -1077,7 +1125,7 @@ impl Belly {
         std::fs::read(self.moves_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
-    /// Each original goes to the trash as soon as its copy is proven, so that stopping
+    /// Each original goes to the trash as soon as its copy is verified, so that stopping
     /// halfway leaves nothing in between.
     fn move_all(self: &Arc<Self>, job: &relocate::Job, progress: &relocate::Progress, at: &std::sync::atomic::AtomicUsize) -> MoveDone {
         let mut out = MoveDone::default();
@@ -1669,4 +1717,47 @@ pub async fn open_privacy_settings(app: App<'_>, page: Privacy) -> Res<()> {
         Ok(())
     })
     .await
+}
+
+#[cfg(test)]
+mod rest_tests {
+    use super::*;
+
+    #[test]
+    fn a_released_scan_comes_back_with_the_same_ids() {
+        let (data, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for name in ["a", "b", "c"] {
+            std::fs::write(d.path().join(name), vec![1; 9000]).unwrap();
+        }
+        let b = Arc::new(Belly::new(data.path().into()));
+        b.run_scan(d.path().into(), false, |_| {}).unwrap().unwrap();
+        let before = b.scanned().unwrap();
+        // A removal that has not been saved yet must survive.
+        let gone = {
+            let mut slot = b.tree.write().unwrap();
+            let t = slot.as_mut().unwrap();
+            let id = t.child_named(belly_core::tree::ROOT, "b").unwrap();
+            t.remove(id);
+            id
+        };
+        b.unsaved.store(true, Relaxed);
+
+        b.set_open(true);
+        b.rest();
+        assert!(b.scanned().is_some(), "kept while the window is open");
+
+        b.set_open(false);
+        b.rest();
+        assert!(b.is_resting() && b.scanned().is_none());
+        b.set_open(true);
+        assert!(!b.is_resting());
+        assert_eq!(b.scanned().unwrap(), before);
+        assert!(b.tree.read().unwrap().as_ref().unwrap().is_gone(gone));
+
+        // Without its file the scan has to stay in memory.
+        b.set_open(false);
+        std::fs::remove_dir_all(data.path().join("scans")).unwrap();
+        b.rest();
+        assert!(b.scanned().is_some());
+    }
 }

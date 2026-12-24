@@ -18,16 +18,16 @@
   let basin = $state<ReturnType<typeof ToiletBowl>>();
   /** True while the flush animation is running. */
   let going = $state(false);
-  /** The blocks have gone down, but something is left in the trash. */
+  /** The flush has finished, but the trash is not empty. */
   let drained = $state(false);
   const counter = new Tween(0, { easing: cubicInOut });
   let past = $state.raw<Undoable[]>([]);
   let open = $state(false);
-  /** Things that are on another disk now. */
+  /** Items moved to another disk. */
   let away = $state.raw<Away[]>([]);
 
   const ours = $derived(past.reduce((s, u) => s + u.bytes, 0));
-  /** The trash also holds things that were not put there by this app. */
+  /** The trash also holds items that this app did not put there. */
   let mixed = $state(false);
   let scope = $state<'all' | 'ours'>('all');
   let erased = $state.raw<Erased | null>(null);
@@ -37,7 +37,7 @@
     erased = null;
     asking = true;
   }
-  /** Everything that can be looked up or put back, newest first. */
+  /** Cleanups that can be undone and moved items, newest first. */
   const log = $derived([...past.map((u) => ({ ts: u.ts, u, a: null, i: 0 })), ...away.map((a, i) => ({ ts: a.ts, u: null, a, i }))].sort((x, y) => y.ts - x.ts));
   async function recount() {
     const d = await attempt(api.disks());
