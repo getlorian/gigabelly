@@ -457,6 +457,9 @@ fn only_our_own_trash_is_erased() {
         fs::rename(root.join("home").join(name), &to).unwrap();
         undo::Moved { from: root.join("home").join(name), stamp: guard::Stamp::of(&to).unwrap(), to, size: 5000, files: 1, id: None, copy: None }
     };
+    // Linux can give a new file the number of a removed one, so only the time tells them apart.
+    let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    fs::File::options().write(true).open(root.join("home/b")).unwrap().set_modified(earlier).unwrap();
     let trash = |n: &str| root.join(".Trash").join(n);
     let (a, b, kept) = (moved("a", trash("a")), moved("b", trash("b")), moved("kept", trash("kept")));
     // Read-only folders, as in the Go module cache.
