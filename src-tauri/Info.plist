@@ -8,5 +8,15 @@
   <key>NSRemovableVolumesUsageDescription</key><string>GigaBelly measures how much space this disk uses.</string>
   <key>NSNetworkVolumesUsageDescription</key><string>GigaBelly measures how much space this disk uses.</string>
   <key>NSAppleEventsUsageDescription</key><string>GigaBelly asks Finder to empty the Trash, only when you press Flush.</string>
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Scan with GigaBelly</string></dict>
+      <key>NSMessage</key><string>scanFolder</string>
+      <key>NSPortName</key><string>GigaBelly</string>
+      <key>NSRequiredContext</key><dict/>
+      <key>NSSendFileTypes</key><array><string>public.folder</string><string>public.volume</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>

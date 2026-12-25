@@ -23,6 +23,25 @@ impl Disk {
     }
 }
 
+impl Disk {
+    /// Bytes in use including what macOS counts as free, because it clears it when space
+    /// runs low.
+    pub fn occupied(&self) -> u64 {
+        #[cfg(target_os = "macos")]
+        if let Ok(path) = std::ffi::CString::new(self.mount.as_str()) {
+            // SAFETY: statfs is plain old data. The path and the out-pointer are valid.
+            let (rc, s) = unsafe {
+                let mut s: libc::statfs = std::mem::zeroed();
+                (libc::statfs(path.as_ptr(), &mut s), s)
+            };
+            if rc == 0 {
+                return (s.f_blocks.saturating_sub(s.f_bavail) * u64::from(s.f_bsize)).max(self.used);
+            }
+        }
+        self.used
+    }
+}
+
 pub fn list() -> Vec<Disk> {
     let mut out: Vec<Disk> = Vec::new();
     let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return out };

@@ -1,5 +1,6 @@
 //! Picks what to remove to gain a given amount of space, least costly first.
 
+use crate::arrived;
 use crate::guard::Guard;
 use crate::rules::{Finding, Menu, Risk};
 use crate::running::Running;
@@ -68,7 +69,7 @@ pub fn make(tree: &Tree, guard: &Guard, found: Vec<Finding>, target: u64, runnin
     let taken: Vec<NodeId> = yours.iter().chain(&picked).flat_map(|f| f.items.iter().copied()).collect();
     let old = tree.biggest(20, |i, n| {
         n.size >= BIG && n.mtime > 86_400 && now.saturating_sub(n.mtime.into()) > OLD
-            && !tree.ancestry(i).iter().any(|a| taken.contains(a)) && guard.check_location(&tree.path(i)).is_ok()
+            && !tree.ancestry(i).iter().any(|a| taken.contains(a)) && guard.check_location(&tree.path(i)).is_ok() && arrived::settled(&tree.path(i), now)
     });
     if !old.is_empty() {
         yours.push(Finding { rule: "old_files", menu: Menu::Junk, risk: Risk::Careful, size: old.iter().map(|&i| tree.node(i).size).sum(), items: old });

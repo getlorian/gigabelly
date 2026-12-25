@@ -11,6 +11,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::Mutex;
 
 const ATTR_CMN_NAME: u32 = 0x0000_0001;
@@ -22,6 +23,10 @@ const ATTR_CMN_ERROR: u32 = 0x2000_0000;
 const ATTR_CMN_RETURNED_ATTRS: u32 = 0x8000_0000;
 const ATTR_FILE_LINKCOUNT: u32 = 0x0000_0001;
 const ATTR_FILE_ALLOCSIZE: u32 = 0x0000_0004;
+/// Extended attributes, requested in place of the fork attributes.
+const ATTR_CMNEXT_CLONEID: u32 = 0x0000_0100;
+const ATTR_CMNEXT_CLONE_REFCNT: u32 = 0x0000_1000;
+const FSOPT_ATTR_CMN_EXTENDED: u64 = 0x20;
 const VREG: u32 = 1;
 const VDIR: u32 = 2;
 
@@ -29,6 +34,10 @@ pub struct Volume {
     devs: Vec<i32>,
     whole_disk: bool,
     seen_links: Mutex<HashSet<(i32, u64)>>,
+    /// The file system tells which files are clones. Cleared when it refuses to.
+    clones: AtomicBool,
+    seen_clones: Mutex<HashSet<(i32, u64)>>,
+    shared: AtomicU64,
 }
 
 impl Volume {
@@ -42,7 +51,12 @@ impl Volume {
                 devs.push(m.dev() as i32);
             }
         }
-        Ok(Volume { devs, whole_disk, seen_links: Mutex::default() })
+        Ok(Volume { devs, whole_disk, seen_links: Mutex::default(), clones: AtomicBool::new(true), seen_clones: Mutex::default(), shared: AtomicU64::new(0) })
+    }
+
+    /// Bytes of clones whose data was already counted with another file.
+    pub fn shared(&self) -> u64 {
+        self.shared.load(Relaxed)
     }
 
     fn skip(&self, parent: &Path, name: &str, dev: i32) -> bool {
@@ -95,10 +109,12 @@ pub fn list(path: &Path, vol: &Volume, out: &mut Vec<RawEntry>) -> io::Result<()
         | ATTR_CMN_MODTIME
         | ATTR_CMN_FILEID;
     al.fileattr = ATTR_FILE_LINKCOUNT | ATTR_FILE_ALLOCSIZE;
+    let mut clones = vol.clones.load(Relaxed);
 
     BUF.with_borrow_mut(|buf| {
         let cap = buf.len() * 8;
         loop {
+            al.forkattr = if clones { ATTR_CMNEXT_CLONEID | ATTR_CMNEXT_CLONE_REFCNT } else { 0 };
             // SAFETY: buffer and attrlist outlive the call and `cap` is its true size.
             let n = unsafe {
                 libc::getattrlistbulk(
@@ -106,7 +122,7 @@ pub fn list(path: &Path, vol: &Volume, out: &mut Vec<RawEntry>) -> io::Result<()
                     (&raw mut al).cast(),
                     buf.as_mut_ptr().cast(),
                     cap,
-                    0,
+                    if clones { FSOPT_ATTR_CMN_EXTENDED } else { 0 },
                 )
             };
             match n {
@@ -115,6 +131,10 @@ pub fn list(path: &Path, vol: &Volume, out: &mut Vec<RawEntry>) -> io::Result<()
                     let err = io::Error::last_os_error();
                     match err.raw_os_error() {
                         Some(libc::EINTR) => continue,
+                        Some(libc::ENOTSUP | libc::EINVAL) if out.is_empty() && clones => {
+                            clones = false;
+                            vol.clones.store(false, Relaxed);
+                        }
                         // Some network and FUSE volumes don't implement it.
                         Some(libc::ENOTSUP | libc::EINVAL) if out.is_empty() => {
                             return list_slow(path, vol, out)
@@ -199,8 +219,23 @@ fn parse(r: &[u8], parent: &Path, vol: &Volume) -> Option<RawEntry> {
     let mut size = 0;
     if file & ATTR_FILE_ALLOCSIZE != 0 {
         size = rd_u64(r, at)?;
+        at += 8;
     }
-    Some(entry(name, dev, ino, links, size, mtime, objtype, parent, vol))
+    let extended = rd_u32(r, 20)?;
+    let mut clone = 0;
+    if extended & ATTR_CMNEXT_CLONEID != 0 {
+        clone = rd_u64(r, at)?;
+        at += 8;
+    }
+    let mut clones = 1;
+    if extended & ATTR_CMNEXT_CLONE_REFCNT != 0 {
+        clones = rd_u32(r, at)?;
+    }
+    let e = entry(name, dev, ino, links, size, mtime, objtype, parent, vol);
+    if clones > 1 && clone != 0 && e.size > 0 && !vol.seen_clones.lock().unwrap().insert((dev, clone)) {
+        vol.shared.fetch_add(e.size, Relaxed);
+    }
+    Some(e)
 }
 
 #[allow(clippy::too_many_arguments)]

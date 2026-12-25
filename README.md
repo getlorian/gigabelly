@@ -57,16 +57,16 @@ He eats everything, but he has manners.
 - **System files are off limits.** So are your keys and everything on your own "Hands off" list.
 - **One copy always stays** when you clean up duplicates.
 - **He warns you about the cloud.** Removing something from iCloud, Dropbox, OneDrive or Google Drive also removes it from your other devices. You are told before you confirm.
-- **What's on your disk stays between you two.** No tracking. The app goes online for one thing only: asking GitHub once a day whether there is a newer version. You can turn that off.
+- **What's on your disk stays between you two.** No tracking. The app goes online for one thing only: its own updates. It asks GitHub once a day whether there is a newer version, which you can turn off, and downloads it only when you click Update.
 
 ## Get GigaBelly
 
 Download it from [Releases](https://github.com/getlorian/gigabelly/releases/latest):
 
 - **Mac** (macOS 12 or later, Apple silicon and Intel): the `.dmg` file. Drag GigaBelly to Applications.
-- **Windows**: the `.exe` file. Run it to install.
+- **Windows** (beta): the `.exe` file. Run it to install.
 
-The packages are not signed with a paid certificate yet, so your computer warns you the first time. On a Mac, try to open the app once, then choose **Open Anyway** under System Settings > Privacy & Security. On Windows, choose **More info > Run anyway**.
+The Mac app is signed and checked by Apple. The Windows package is not signed yet, so Windows warns you the first time: choose **More info > Run anyway**.
 
 GigaBelly is young. It is developed and used on Macs with Apple silicon. The Windows version passes its automatic tests, but has not been tried on a real PC yet.
 
@@ -81,6 +81,6 @@ Found a problem or have an idea? [Open an issue](https://github.com/getlorian/gi
 <br>
 
 <div align="center">
-<sub>Made by <a href="https://github.com/getlorian">Lorian</a> · <a href="LICENSE">GPL-3.0</a> · <a href="SECURITY.md">Security</a><br>
+<sub>Made by <a href="https://github.com/getlorian">Lorian</a> · <a href="LICENSE">GPL-3.0</a> · <a href="THIRD_PARTY_LICENSES.txt">Third-party licenses</a> · <a href="SECURITY.md">Security</a><br>
 You may use, change and share it. If you share a changed version, share its source too, and give it its own name and mascot.</sub>
 </div>

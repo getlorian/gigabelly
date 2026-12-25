@@ -7,8 +7,9 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "ui": "npm --prefix ui run dev",
-    "test": "cargo test --workspace && npm --prefix ui run check && node ui/water.test.mjs && node ui/fling.test.mjs && node ui/hat.test.mjs && node ui/snow.test.mjs && node ui/trend.test.mjs && node ui/locale.test.mjs && node ui/awards.test.mjs",
-    "icon": "node ui/icon.mjs"
+    "test": "cargo test --workspace && npm --prefix ui run check && node ui/water.test.mjs && node ui/fling.test.mjs && node ui/hat.test.mjs && node ui/snow.test.mjs && node ui/trend.test.mjs && node ui/locale.test.mjs && node ui/awards.test.mjs && node ui/rules.test.mjs && node ui/about.test.mjs",
+    "icon": "node ui/icon.mjs",
+    "licenses": "node tools/licenses.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

@@ -14,5 +14,11 @@
         "hiddenTitle": true
       }
     ]
+  },
+  "bundle": {
+    "resources": {
+      "services/en.lproj/ServicesMenu.strings": "en.lproj/ServicesMenu.strings",
+      "services/tr.lproj/ServicesMenu.strings": "tr.lproj/ServicesMenu.strings"
+    }
   }
 }

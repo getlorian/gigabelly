@@ -8,7 +8,7 @@
   import { t, tj } from './i18n';
   import { expand, push, rise } from './motion';
   import { ledge } from './season.svelte';
-  import { app, attempt, complain, selection } from './state.svelte';
+  import { app, attempt, complain } from './state.svelte';
 
   type Page = { here: Item; crumbs: [number, string][]; items: Item[]; more: number };
   let page = $state.raw<Page | null>(null);
@@ -30,7 +30,6 @@
   const by = (items: Item[]) =>
     sort === 'size' ? items : [...items].sort((a, b) => (sort === 'date' ? b.mtime - a.mtime : a.name.localeCompare(b.name)));
   function enter(id: number) {
-    selection.clear();
     app.mapRoot = id;
   }
 
@@ -59,9 +58,6 @@
     const timer = setTimeout(async () => {
       const r = await attempt(api.search(query));
       if (mine !== last) return;
-      // Deselects items that are no longer listed.
-      const ids = new Set(r?.items.map((i) => i.id));
-      for (const id of selection.keys()) if (!ids.has(id)) selection.delete(id);
       found = r ?? { items: [], more: 0 };
     }, 220);
     return () => clearTimeout(timer);

@@ -32,6 +32,8 @@ jobs:
       - run: node ui/trend.test.mjs
       - run: node ui/locale.test.mjs
       - run: node ui/awards.test.mjs
+      - run: node ui/rules.test.mjs
+      - run: node ui/about.test.mjs
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
   package:

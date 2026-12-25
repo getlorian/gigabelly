@@ -1,0 +1,10 @@
+<!-- Source of tray.png (36 x 36, drawing 34 wide) and tray-windows.png (32 x 32, drawing 31 wide).
+     One color. The hat is set apart by its opacity, and the eyes are cut out and larger than
+     on Belly, so that they are readable at 16 pixels. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 90 1190 1060">
+  <mask id="h" maskUnits="userSpaceOnUse" x="0" y="0" width="1300" height="1200"><rect width="1300" height="1200" fill="#fff"/><path d="M136 398C230 335 380 240 560 170C625 148 690 215 693 262C694 282 680 284 655 290C500 350 330 490 160 605C140 622 120 600 108 575C90 520 96 440 136 398ZM136 410C134 300 165 165 250 153Q268 150 277 156C330 104 480 112 570 176L400 330Z" fill="#000"/><g fill="#000"><rect x="-60.0" y="-125.0" width="120" height="250" rx="60.0" transform="translate(530 610) rotate(-13)"/><rect x="-60.0" y="-125.0" width="120" height="250" rx="60.0" transform="translate(810 570) rotate(-13)"/></g>
+  </mask>
+  <path mask="url(#h)" d="M185 560C222 473 325 372 480 330C600 297 770 262 862 318C886 332 892 346 893 366L895 382Q896 395 909 396L955 399Q977 402 979 422L981 452Q982 466 996 467L1016 470Q1032 473 1043 487C1122 569 1193 686 1193 834C1193 1002 1106 1088 920 1113C760 1137 420 1138 250 1117C146 1104 73 1050 73 962C73 864 184 798 188 757C186 720 138 700 139 650C140 610 168 600 185 560Z"/>
+  <g opacity=".55"><path d="M136 398C230 335 380 240 560 170C625 148 690 215 693 262C694 282 680 284 655 290C500 350 330 490 160 605C140 622 120 600 108 575C90 520 96 440 136 398Z"/><path d="M136 410C134 300 165 165 250 153Q268 150 277 156C330 104 480 112 570 176L400 330Z"/></g>
+  <rect x="-75.0" y="-75.0" width="150" height="150" rx="22" transform="translate(1040 262) rotate(8)"/>
+</svg>

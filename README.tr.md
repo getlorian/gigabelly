@@ -57,16 +57,16 @@ Her şeyi yer ama terbiyelidir.
 - **Sistem dosyalarına dokunmaz.** Anahtarlarına ve "Dokunulmayacaklar" listene de.
 - **Kopyaları temizlerken bir tanesi hep kalır.**
 - **Bulut için uyarır.** iCloud, Dropbox, OneDrive ya da Google Drive'dan silinen şey diğer cihazlarından da gider. Bunu onaylamadan önce söyler.
-- **Diskinde ne olduğu aranızda kalır.** Takip yok. Uygulama internete tek bir şey için çıkar: günde bir kez GitHub’a yeni sürüm var mı diye sorar. İstersen kapatırsın.
+- **Diskinde ne olduğu aranızda kalır.** Takip yok. Uygulama internete tek bir şey için çıkar: kendi güncellemesi. Günde bir kez GitHub’a yeni sürüm var mı diye sorar, istersen kapatırsın. Yeni sürümü yalnızca Güncelle’ye basarsan indirir.
 
 ## GigaBelly'yi edin
 
 [Releases](https://github.com/getlorian/gigabelly/releases/latest) sayfasından indir:
 
 - **Mac** (macOS 12 ve sonrası, Apple Silicon ve Intel): `.dmg` dosyası. GigaBelly'yi Uygulamalar klasörüne sürükle.
-- **Windows**: `.exe` dosyası. Çalıştır, kurulur.
+- **Windows** (beta): `.exe` dosyası. Çalıştır, kurulur.
 
-Paketler henüz ücretli bir sertifikayla imzalı değil, bu yüzden bilgisayarın ilk açılışta uyarır. Mac'te uygulamayı bir kez açmayı dene, sonra Sistem Ayarları > Gizlilik ve Güvenlik bölümünde **Yine de Aç**'ı seç. Windows'ta **Ek bilgi > Yine de çalıştır**'ı seç.
+Mac uygulaması imzalı ve Apple'ın denetiminden geçti. Windows paketi henüz imzalı değil, bu yüzden Windows ilk açılışta uyarır: **Ek bilgi > Yine de çalıştır**'ı seç.
 
 GigaBelly daha genç. Apple Silicon Mac'lerde geliştiriliyor ve kullanılıyor. Windows sürümü otomatik testlerden geçiyor ama gerçek bir PC'de henüz denenmedi.
 
@@ -81,6 +81,6 @@ Bir sorun mu buldun, bir fikrin mi var? [Bize yaz](https://github.com/getlorian/
 <br>
 
 <div align="center">
-<sub><a href="https://github.com/getlorian">Lorian</a> yapımı · <a href="LICENSE">GPL-3.0</a> · <a href="SECURITY.md">Güvenlik</a><br>
+<sub><a href="https://github.com/getlorian">Lorian</a> yapımı · <a href="LICENSE">GPL-3.0</a> · <a href="THIRD_PARTY_LICENSES.txt">Üçüncü taraf lisansları</a> · <a href="SECURITY.md">Güvenlik</a><br>
 Kullanabilir, değiştirebilir ve paylaşabilirsin. Değiştirip paylaşırsan kaynağını da paylaş, kendi adını ve maskotunu ver.</sub>
 </div>

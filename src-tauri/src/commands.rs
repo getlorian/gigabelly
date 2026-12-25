@@ -3,10 +3,12 @@
 
 use crate::places::Places;
 use crate::store::{is_key, Keep, Saved, Settings, Store};
-use crate::update;
-use crate::watch::{self, Texts};
+use crate::{glance, notices, update};
+use crate::watch::{self, Texts, Visit};
 use belly_core::{
     apps::{self, Apps},
+    arrived,
+    balance::Balance,
     cloud,
     diet::{self, Outcome, Plan},
     disks::{self, Disk},
@@ -18,19 +20,20 @@ use belly_core::{
     now_secs, programs,
     relocate,
     report::{Report, Style},
-    room,
+    refill, room,
     rules::{self, Finding},
     running::Running,
-    similar,
+    similar, stores,
     tree::{Filter, F_DENIED, F_DIR, ROOT},
     trash, trouble, undo, Appetite, NodeId, Progress, ScanOptions, Tree,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
+use tauri::Emitter;
 use tauri::{ipc::Channel, AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -40,6 +43,43 @@ type App<'a> = State<'a, Arc<Belly>>;
 /// Seconds. Folders from an older scan are measured again before removal.
 const FRESH: u64 = 600;
 
+/// What can be removed safely according to a scan.
+#[derive(Clone)]
+struct Spare {
+    root: PathBuf,
+    scanned: u64,
+    size: u64,
+}
+/// Seconds. An older scan says little about what can be removed now.
+const RECENT: u64 = 14 * 86_400;
+
+/// A removal done by something else: the uninstaller of a program, or a store.
+enum Removing {
+    Program(programs::Removing),
+    Managed(stores::Managed),
+}
+impl Removing {
+    fn gone(&self) -> bool {
+        match self {
+            Removing::Program(r) => programs::gone(&r.entry),
+            Removing::Managed(m) => m.gone(),
+        }
+    }
+    /// A store keeps running, so its own confirmation cannot be observed.
+    fn open(&self) -> bool {
+        match self {
+            Removing::Program(r) => r.open(),
+            Removing::Managed(m) => !m.gone(),
+        }
+    }
+    fn is(&self, a: &apps::App) -> bool {
+        match self {
+            Removing::Program(r) => a.entry.as_ref() == Some(&r.entry),
+            Removing::Managed(m) => a.managed.as_ref() == Some(m),
+        }
+    }
+}
+
 pub struct Belly {
     dir: PathBuf,
     guard: Mutex<Arc<Guard>>,
@@ -48,11 +88,13 @@ pub struct Belly {
     clones: Mutex<Vec<CloneGroup>>,
     looks: Mutex<Vec<CloneGroup>>,
     apps: Mutex<Option<Apps>>,
-    /// The last Windows uninstaller that was started.
-    removing: Mutex<Option<programs::Removing>>,
+    /// The last removal that was handed over.
+    removing: Mutex<Option<Removing>>,
     plan: Mutex<Option<Plan>>,
     /// Cleanups that can be undone, oldest first.
     undo: Mutex<Vec<undo::Batch>>,
+    /// Folders that were cleaned, to tell which fill up again.
+    refills: Mutex<Vec<refill::Cleaned>>,
     /// Running scan, and whether it was started automatically.
     scanning: Mutex<Option<(Arc<Progress>, bool)>>,
     hunting: Mutex<Option<Arc<DupeProgress>>>,
@@ -70,8 +112,16 @@ pub struct Belly {
     resting: Mutex<Option<u64>>,
     /// Newer version, once found.
     pub update: Mutex<Option<String>>,
+    /// This start follows an update. Reported to the window once.
+    updated: AtomicBool,
+    updating: AtomicBool,
     /// Folder last dropped on the window, held here so the window does not send paths.
     pub dropped: Mutex<Option<PathBuf>>,
+    /// Page the window was asked to open, until it does.
+    pub visit: Mutex<Option<Visit>>,
+    pub glance: glance::State,
+    /// Kept while the scan is released.
+    spare: Mutex<Option<Spare>>,
     pub texts: Mutex<Texts>,
 }
 
@@ -86,6 +136,7 @@ impl Belly {
             guard: Mutex::new(guard_for(&store.data.keep)),
             store: Mutex::new(store),
             undo: Mutex::new(std::fs::read(dir.join("undo.json")).map(|b| undo::read(&b)).unwrap_or_default()),
+            refills: Mutex::new(std::fs::read(dir.join("cleaned.json")).map(|b| refill::read(&b)).unwrap_or_default()),
             tree: RwLock::default(),
             clones: Mutex::default(),
             looks: Mutex::default(),
@@ -99,7 +150,12 @@ impl Belly {
             open: AtomicBool::new(false),
             resting: Mutex::default(),
             update: Mutex::default(),
+            updated: AtomicBool::new(false),
+            updating: AtomicBool::new(false),
             dropped: Mutex::default(),
+            visit: Mutex::default(),
+            glance: glance::State::default(),
+            spare: Mutex::default(),
             texts: Mutex::default(),
             plan: Mutex::default(),
             scanning: Mutex::default(),
@@ -136,6 +192,45 @@ impl Belly {
         self.scanning.lock().unwrap().is_none() && self.hunting.lock().unwrap().is_none() && !self.cleaning.load(Relaxed)
     }
 
+    /// Runs `f` once no scan, cleanup or move is running, and lets no cleanup or move start
+    /// until it returns. Calls `waiting` if it has to wait.
+    pub fn pause_for_update<T>(&self, waiting: impl FnOnce(), f: impl FnOnce() -> Res<T>) -> Res<T> {
+        let mut waiting = Some(waiting);
+        let _busy = loop {
+            if self.idle() {
+                if let Ok(busy) = Busy::start(&self.cleaning) {
+                    break busy;
+                }
+            }
+            if let Some(tell) = waiting.take() {
+                tell();
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        };
+        // Before the next lock: putting files back locks the tree first.
+        self.save_scan();
+        // Held while files are put back.
+        let _undo = self.undo.lock().unwrap();
+        f()
+    }
+    /// Remembers which version is being installed, for the next start.
+    pub fn expect_version(&self, version: &str) -> Res<()> {
+        let mut s = self.store.lock().unwrap();
+        s.data.installing = version.into();
+        s.save()
+    }
+    /// Returns true if the app was restarted by an update, and then notes how it went.
+    pub fn after_update(&self) -> bool {
+        let version = std::mem::take(&mut self.store.lock().unwrap().data.installing);
+        if version.is_empty() {
+            return false;
+        }
+        let _ = self.expect_version("");
+        self.updated.store(version == env!("CARGO_PKG_VERSION"), Relaxed);
+        *self.update.lock().unwrap() = update::newer(&version, env!("CARGO_PKG_VERSION"));
+        true
+    }
+
     /// Releases the scan while the window is hidden. It is the largest part of the memory in
     /// use, and loading it again takes a fraction of a second.
     pub fn rest(&self) {
@@ -143,6 +238,7 @@ impl Belly {
             return;
         }
         self.save_scan();
+        let spare = self.spare();
         let places = self.places.lock().unwrap();
         let mut slot = self.tree.write().unwrap();
         let Some(id) = slot.as_ref().map(|t| t.scanned_at) else { return };
@@ -151,7 +247,22 @@ impl Belly {
             return;
         }
         *slot = None;
+        *self.spare.lock().unwrap() = spare;
         *self.resting.lock().unwrap() = Some(id);
+    }
+    fn spare(&self) -> Option<Spare> {
+        let slot = self.tree.read().unwrap();
+        let t = slot.as_ref()?;
+        let guard = self.guard();
+        let found = rules::suggest(t, &guard, guard::home().as_deref(), t.scanned_at);
+        let size = room::make(t, &guard, found, u64::MAX, &Running::now(), now_secs()).size;
+        Some(Spare { root: t.root_path.clone(), scanned: t.scanned_at, size })
+    }
+    /// Bytes that can be removed safely from the disk mounted at `mount`. `None` without a
+    /// recent scan of it. Does not load a released scan.
+    pub fn removable(&self, mount: &str) -> Option<u64> {
+        let known = if self.is_resting() { self.spare.lock().unwrap().clone() } else { self.recall().then(|| self.spare()).flatten() }?;
+        (now_secs().saturating_sub(known.scanned) < RECENT && watch::belongs(&known.root, mount)).then_some(known.size)
     }
     pub fn is_resting(&self) -> bool {
         self.resting.lock().unwrap().is_some()
@@ -210,6 +321,13 @@ impl Belly {
             _ => drop(std::fs::remove_file(&file)),
         }
     }
+    fn change_refills(&self, f: impl FnOnce(&mut Vec<refill::Cleaned>)) {
+        let mut all = self.refills.lock().unwrap();
+        f(&mut all);
+        if let Ok(json) = serde_json::to_vec(&*all) {
+            let _ = history::write_atomic(&self.dir.join("cleaned.json"), &json);
+        }
+    }
     /// Blocks removal while the contents of the "hands off" list are unknown.
     fn list_known(&self) -> Res<()> {
         if self.store.lock().unwrap().data.keep_lost { Err("keep_lost".into()) } else { Ok(()) }
@@ -256,6 +374,7 @@ impl Belly {
     fn install(self: &Arc<Self>, mut tree: Tree, auto: bool) -> u64 {
         let disk = disk_of(&tree);
         let mut snap = Snapshot::take(&tree, now_secs(), disk.as_ref().map_or(0, |d| d.used));
+        tree.balance = disk.as_ref().filter(|d| tree.root_path == *d.mount || guard::home().is_some_and(|h| h == tree.root_path)).map(|d| Balance::new(tree.node(ROOT).size, tree.shared, d.used, d.occupied()));
         snap.disk = disk.map(|d| d.id()).unwrap_or_default();
         let _ = history::append(&self.history_file(), snap);
         // An automatic scan of another place must not change what is on screen.
@@ -290,13 +409,13 @@ impl Belly {
         *self.plan.lock().unwrap() = None;
         *slot = Some(tree);
     }
-    /// Bytes gained since the previous comparable scan, and the folder that grew most.
-    pub fn growth(&self) -> (u64, Option<(String, u64)>) {
+    /// Bytes gained since the previous comparable scan, and what grew, largest first.
+    pub fn growth(&self) -> (u64, Vec<(String, u64)>) {
         let all = history::load(&self.history_file());
-        let Some((last, before)) = all.split_last() else { return (0, None) };
-        let Some(old) = before.iter().rev().find(|s| s.comparable(last)) else { return (0, None) };
-        let most = history::diff(old, last).into_iter().find(|c| c.after > c.before);
-        (last.total.saturating_sub(old.total), most.map(|c| (history::short_name(&c.path), c.after - c.before)))
+        let Some((last, before)) = all.split_last() else { return (0, vec![]) };
+        let Some(old) = before.iter().rev().find(|s| s.comparable(last)) else { return (0, vec![]) };
+        let grown = history::diff(old, last).into_iter().filter(|c| c.after > c.before).map(|c| (history::short_name(&c.path), c.after - c.before));
+        (last.total.saturating_sub(old.total), grown.collect())
     }
 
     fn with_tree<T>(&self, f: impl FnOnce(&Tree) -> Res<T>) -> Res<T> {
@@ -330,6 +449,7 @@ pub struct Boot {
     /// The settings file was damaged and has been recovered.
     rescued: bool,
     update: Option<String>,
+    updated: bool,
 }
 
 #[tauri::command]
@@ -342,7 +462,7 @@ pub async fn bootstrap(app: App<'_>) -> Res<Boot> {
         let _ = store.save();
         // Reported only once.
         let rescued = std::mem::take(&mut store.rescued);
-        Ok(Boot { update: b.update.lock().unwrap().clone(), rescued, saved, disks: disks::list(), os: std::env::consts::OS, version: env!("CARGO_PKG_VERSION"), now: now_secs() })
+        Ok(Boot { update: b.update.lock().unwrap().clone(), updated: b.updated.swap(false, Relaxed), rescued, saved, disks: disks::list(), os: std::env::consts::OS, version: env!("CARGO_PKG_VERSION"), now: now_secs() })
     })
     .await
 }
@@ -565,19 +685,61 @@ pub async fn check_update(app: App<'_>) -> Res<Option<String>> {
     .await
 }
 
+/// Installs the latest version and restarts the app.
+#[tauri::command]
+pub async fn install_update(handle: AppHandle, app: App<'_>, on_tick: Channel<update::Step>) -> Res<()> {
+    if !watch::settled() {
+        return Err("move_first".into());
+    }
+    let b = app.inner().clone();
+    let _busy = Busy::start(&b.updating)?;
+    update::install(handle, b.clone(), move |step| drop(on_tick.send(step))).await
+}
+
+fn browse(page: &'static str) -> Res<()> {
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("/usr/bin/open").arg(page).spawn();
+    #[cfg(windows)]
+    let r = std::process::Command::new("explorer.exe").arg(page).spawn();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let r = std::process::Command::new("xdg-open").arg(page).spawn();
+    r.map(drop).map_err(err)
+}
+
 /// Opens the release page in the browser.
 #[tauri::command]
 pub async fn open_releases(app: App<'_>) -> Res<()> {
-    work(&app, |_| {
-        #[cfg(target_os = "macos")]
-        let r = std::process::Command::new("/usr/bin/open").arg(update::PAGE).spawn();
-        #[cfg(windows)]
-        let r = std::process::Command::new("explorer.exe").arg(update::PAGE).spawn();
-        #[cfg(not(any(windows, target_os = "macos")))]
-        let r = std::process::Command::new("xdg-open").arg(update::PAGE).spawn();
-        r.map(drop).map_err(err)
-    })
-    .await
+    work(&app, |_| browse(update::PAGE)).await
+}
+
+/// Opens the page for reporting a problem. The address carries no details.
+#[tauri::command]
+pub async fn open_issues(app: App<'_>) -> Res<()> {
+    work(&app, |_| browse("https://github.com/getlorian/gigabelly/issues/new/choose")).await
+}
+
+/// Version of the app and the system, for a problem report.
+#[tauri::command]
+pub async fn versions(app: App<'_>) -> Res<String> {
+    work(&app, |_| Ok(format!("GigaBelly {}\n{} ({})", env!("CARGO_PKG_VERSION"), system_version(), std::env::consts::ARCH))).await
+}
+
+fn system_version() -> String {
+    #[cfg(target_os = "macos")]
+    let out = std::process::Command::new("/usr/bin/sw_vers").arg("-productVersion").output();
+    #[cfg(windows)]
+    let out = {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("cmd").args(["/c", "ver"]).creation_flags(CREATE_NO_WINDOW).output()
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let out = std::process::Command::new("uname").arg("-sr").output();
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    if cfg!(target_os = "macos") || text.is_empty() {
+        return format!("{} {text}", std::env::consts::OS).trim().to_string();
+    }
+    text
 }
 
 #[tauri::command]
@@ -644,6 +806,10 @@ pub struct Overview {
     files: u32,
     folders: usize,
     denied: usize,
+    /// Folders left out on request of the user.
+    skipped: usize,
+    /// For a whole disk or the home folder, as it was at the time of the scan.
+    balance: Option<Balance>,
     disk: Option<Disk>,
     kinds: Vec<KindTotal>,
     suspects: Vec<Item>,
@@ -670,6 +836,8 @@ pub async fn overview(app: App<'_>) -> Res<Overview> {
                 files: t.node(ROOT).files,
                 folders: t.iter().filter(|(_, n)| n.flags & F_DIR != 0).count(),
                 denied: t.iter().filter(|(_, n)| n.flags & F_DENIED != 0).count(),
+                skipped: t.skipped.len(),
+                balance: t.balance,
                 disk,
                 kinds,
                 suspects: suspects(t).into_iter().map(|i| item(b, t, i)).collect(),
@@ -679,11 +847,11 @@ pub async fn overview(app: App<'_>) -> Res<Overview> {
     .await
 }
 
-/// Returns up to six large folders or files, descending into folders whose size is
+/// Returns up to six large folders or files outside of the trash, descending into folders whose size is
 /// concentrated deeper, so the list names what actually takes the space.
 fn suspects(t: &Tree) -> Vec<NodeId> {
-    let mut list = t.children_by_size(ROOT);
-    list.truncate(40);
+    let kids = |id| t.children_by_size(id).into_iter().filter(|&c| !guard::is_trash(t.name(c)));
+    let mut list: Vec<NodeId> = kids(ROOT).take(40).collect();
     for _ in 0..60 {
         // Expand the first large folder that mostly wraps a large child.
         let Some(at) = list.iter().take(8).position(|&id| {
@@ -695,7 +863,7 @@ fn suspects(t: &Tree) -> Vec<NodeId> {
             break;
         };
         let id = list.remove(at);
-        list.extend(t.children_by_size(id).into_iter().take(20));
+        list.extend(kids(id).take(20));
         list.sort_unstable_by_key(|&i| std::cmp::Reverse(t.node(i).size));
         list.truncate(40);
     }
@@ -737,6 +905,39 @@ pub struct Contents {
     items: Vec<Item>,
     /// Number of smaller items left out of the list.
     more: usize,
+}
+
+#[derive(Serialize)]
+pub struct Basket {
+    /// Selected items, largest first. What is inside another selected item is left out.
+    items: Vec<Item>,
+    size: u64,
+    /// Can no longer be selected, because it was removed or is protected now.
+    gone: Vec<NodeId>,
+}
+
+impl Belly {
+    fn basket(&self, ids: Vec<NodeId>, scan: u64) -> Res<Basket> {
+        self.with_tree(|t| {
+            if t.scanned_at != scan {
+                return Err("stale_plan".into());
+            }
+            let guard = self.guard();
+            let free = |&i: &NodeId| t.get(i).is_some() && !t.is_gone(i) && guard.check_location(&t.path(i)).is_ok();
+            let (kept, gone): (Vec<NodeId>, Vec<NodeId>) = ids.into_iter().partition(free);
+            let picked: HashSet<NodeId> = kept.iter().copied().collect();
+            let inner = |i: NodeId| t.ancestry(i).iter().any(|a| *a != i && picked.contains(a));
+            let mut items: Vec<Item> = picked.iter().filter(|&&i| !inner(i)).map(|&i| item(self, t, i)).collect();
+            items.sort_by_key(|i| (std::cmp::Reverse(i.size), i.id));
+            Ok(Basket { size: items.iter().map(|i| i.size).sum(), items, gone })
+        })
+    }
+}
+
+/// Describes a selection that was made on several pages.
+#[tauri::command]
+pub async fn basket(app: App<'_>, ids: Vec<NodeId>, scan: u64) -> Res<Basket> {
+    work(&app, move |b| b.basket(ids, scan)).await
 }
 
 /// Direct children of a folder, largest first.
@@ -788,9 +989,10 @@ pub async fn fossils(app: App<'_>, years: u32) -> Res<Vec<Item>> {
         let guard = b.guard();
         b.with_tree(|t| {
             let limit = now_secs().saturating_sub(years.clamp(1, 50) as u64 * 31_557_600) as u32;
-            // An mtime of 0 means unknown. Protected files are excluded.
+            // An mtime of 0 means unknown. Protected files and new arrivals are excluded.
+            let now = now_secs();
             let ids = t.biggest(200, |i, n| {
-                n.mtime > 86_400 && n.mtime < limit && n.size > 1_000_000 && guard.check_location(&t.path(i)).is_ok()
+                n.mtime > 86_400 && n.mtime < limit && n.size > 1_000_000 && guard.check_location(&t.path(i)).is_ok() && arrived::settled(&t.path(i), now)
             });
             Ok(ids.into_iter().map(|i| item(b, t, i)).collect())
         })
@@ -803,6 +1005,8 @@ pub struct Suggestion {
     #[serde(flatten)]
     finding: Finding,
     details: Vec<Item>,
+    /// How much came back after the last cleanup.
+    refill: Option<refill::Refill>,
 }
 
 #[tauri::command]
@@ -841,7 +1045,7 @@ pub async fn make_room(app: App<'_>, bytes: u64) -> Res<Room> {
 }
 
 fn suggestion(b: &Belly, t: &Tree, f: Finding) -> Suggestion {
-    Suggestion { details: f.items.iter().take(300).map(|&i| item(b, t, i)).collect(), finding: f }
+    Suggestion { refill: refill::of(&b.refills.lock().unwrap(), t, &f.items), details: f.items.iter().take(300).map(|&i| item(b, t, i)).collect(), finding: f }
 }
 
 #[derive(Clone, Serialize)]
@@ -985,6 +1189,7 @@ pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, 
         drop(slot);
         drop(busy);
         let trail = std::mem::take(&mut out.trail);
+        b.change_refills(|all| refill::add(all, &trail, now_secs()));
         let undo = (!trail.is_empty()).then(|| {
             let mut all = b.undo.lock().unwrap();
             let ts = undo::push(&mut all, undo::Batch { ts: now_secs(), scan, items: trail });
@@ -1277,7 +1482,12 @@ pub async fn undo_batch(app: App<'_>, ts: u64) -> Res<undo::Restored> {
         let mut all = b.undo.lock().unwrap();
         let at = all.iter().position(|u| u.ts == ts).ok_or("undo_lost")?;
         let (batch, newer) = all[at..].split_first_mut().ok_or("undo_lost")?;
+        let before: Vec<PathBuf> = batch.items.iter().map(|m| m.from.clone()).collect();
         let done = undo::restore(batch, newer);
+        if done.count > 0 {
+            // A path that failed to return is forgotten too, which only loses a remark.
+            b.change_refills(|all| refill::forget(all, before.iter().map(PathBuf::as_path)));
+        }
         // Ids from another scan would restore the wrong nodes.
         let scan = batch.scan;
         let shown = slot.as_mut().filter(|t| t.scanned_at == scan);
@@ -1336,8 +1546,8 @@ pub async fn list_apps(app: App<'_>, fresh: bool, on_tick: Channel<HuntTick>) ->
     .await
 }
 
-/// Starts the uninstaller of a Windows program from the last list. Returns false if the
-/// elevation prompt was declined.
+/// Starts the uninstaller of a Windows program from the last list, or asks the store that
+/// manages the app. Returns false if the elevation prompt was declined.
 #[tauri::command]
 pub async fn uninstall_app(handle: AppHandle, app: App<'_>, key: u32) -> Res<bool> {
     #[cfg(windows)]
@@ -1349,24 +1559,43 @@ pub async fn uninstall_app(handle: AppHandle, app: App<'_>, key: u32) -> Res<boo
     };
     work(&app, move |b| {
         b.list_known()?;
-        let entry = {
+        let (entry, managed) = {
             let list = b.apps.lock().unwrap();
             let found = list.as_ref().and_then(|l| l.apps.iter().find(|a| a.parts.first().is_some_and(|p| p.key == key)));
-            found.and_then(|a| a.entry.clone()).ok_or("stale_plan")?
+            found.map(|a| (a.entry.clone(), a.managed.clone())).ok_or("stale_plan")?
         };
+        if let Some(m) = managed {
+            if apps::held(&m, &b.guard()) {
+                return Err("app_kept".into());
+            }
+            open_store(&m)?;
+            *b.removing.lock().unwrap() = Some(Removing::Managed(m));
+            return Ok(true);
+        }
+        let entry = entry.ok_or("stale_plan")?;
         let mut slot = b.removing.lock().unwrap();
         // Its window is still open. A second one would get in its way.
-        if slot.as_ref().is_some_and(|r| r.entry == entry && r.open()) {
+        if slot.as_ref().is_some_and(|r| matches!(r, Removing::Program(p) if p.entry == entry) && r.open()) {
             return Ok(true);
         }
         let started = programs::uninstall(&entry, &b.guard(), window).map_err(err)?;
         let yes = started.is_some();
         if yes {
-            *slot = started;
+            *slot = started.map(Removing::Program);
         }
         Ok(yes)
     })
     .await
+}
+
+/// Fails if nothing on this computer opens the address of the store.
+fn open_store(m: &stores::Managed) -> Res<()> {
+    #[cfg(target_os = "macos")]
+    let opened = std::process::Command::new("/usr/bin/open").arg(m.removal()).status().is_ok_and(|s| s.success());
+    // Explorer reports failure even when it opens an address.
+    #[cfg(not(target_os = "macos"))]
+    let opened = std::process::Command::new("explorer.exe").arg(m.removal()).spawn().is_ok();
+    if opened { Ok(()) } else { Err("no_store".into()) }
 }
 
 #[derive(Serialize)]
@@ -1383,7 +1612,7 @@ pub async fn uninstall_state(app: App<'_>) -> Res<Removal> {
     work(&app, |b| {
         let slot = b.removing.lock().unwrap();
         let r = slot.as_ref().ok_or("stale_plan")?;
-        Ok(Removal { gone: programs::gone(&r.entry), open: r.open() })
+        Ok(Removal { gone: r.gone(), open: r.open() })
     })
     .await
 }
@@ -1392,17 +1621,25 @@ pub async fn uninstall_state(app: App<'_>) -> Res<Removal> {
 #[tauri::command]
 pub async fn uninstall_rest(app: App<'_>) -> Res<Vec<apps::Part>> {
     work_arc(&app, |b| {
-        let entry = b.removing.lock().unwrap().as_ref().map(|r| r.entry.clone()).ok_or("stale_plan")?;
-        if !programs::gone(&entry) {
+        let slot = b.removing.lock().unwrap();
+        let removed = slot.as_ref().ok_or("stale_plan")?;
+        if !removed.gone() {
             return Err("app_stayed".into());
         }
         let appetite = b.store.lock().unwrap().data.settings.appetite;
         let (folder, left) = {
             let mut slot = b.apps.lock().unwrap();
             let list = slot.as_mut().ok_or("stale_plan")?;
-            let folder = list.apps.iter().find(|a| a.entry.as_ref() == Some(&entry)).and_then(|a| a.parts.first()).map(|p| p.path.clone());
+            let app = list.apps.iter().find(|a| removed.is(a));
+            let folder = app.and_then(|a| a.parts.first()).map(|p| p.path.clone());
+            // Shortcuts to a managed app keep their keys when they become leftovers.
+            let keys: Vec<u32> = app.iter().flat_map(|a| &a.parts).map(|p| p.key).collect();
             list.refresh(&b.guard(), appetite);
-            (folder, list.orphans.iter().filter(|o| o.of.as_ref() == Some(&entry)).flat_map(|o| o.parts.clone()).collect())
+            let mine = |o: &&apps::Orphan| match removed {
+                Removing::Program(r) => o.of.as_ref() == Some(&r.entry),
+                Removing::Managed(_) => o.parts.iter().any(|p| keys.contains(&p.key)),
+            };
+            (folder, list.orphans.iter().filter(mine).flat_map(|o| o.parts.clone()).collect())
         };
         // The scan still counts the folder of the program.
         if let Some(dir) = folder.filter(|d| d.is_absolute() && std::fs::symlink_metadata(d).is_err()) {
@@ -1443,11 +1680,17 @@ pub async fn app_icon(app: App<'_>, path: PathBuf) -> Res<tauri::ipc::Response> 
     work(&app, move |_| {
         #[cfg(target_os = "macos")]
         if apps::glance().iter().any(|a| a.path == path) {
-            return crate::icon::png(&path, 160.0).map(tauri::ipc::Response::new).ok_or("no_picture".into());
+            return apps::face(&path).and_then(|f| crate::icon::png(&f, 160.0)).map(tauri::ipc::Response::new).ok_or("no_picture".into());
         }
         #[cfg(windows)]
-        if let Some(png) = path.to_str().and_then(programs::icon) {
-            return Ok(tauri::ipc::Response::new(png));
+        {
+            let managed = || {
+                let m = stores::installed().into_iter().find(|m| path.to_str() == Some(m.key().as_str()))?;
+                programs::file_icon(&m.program?)
+            };
+            if let Some(png) = path.to_str().and_then(programs::icon).or_else(managed) {
+                return Ok(tauri::ipc::Response::new(png));
+            }
         }
         let _ = path;
         Err("no_picture".into())
@@ -1568,9 +1811,100 @@ pub async fn local_snapshots(app: App<'_>) -> Res<usize> {
     work(&app, |_| Ok(rules::local_snapshots())).await
 }
 
+/// The page to open, if the window was asked for one. Each request is handed out once.
+#[tauri::command]
+pub async fn take_visit(app: App<'_>) -> Res<Option<Visit>> {
+    Ok(app.visit.lock().unwrap().take())
+}
+
+#[derive(Serialize)]
+pub struct Glimpse {
+    settings: Settings,
+    os: &'static str,
+    disk: Option<Disk>,
+    /// Other connected disks.
+    others: Vec<Disk>,
+    /// Time and size of the last scan.
+    scanned: Option<u64>,
+    size: u64,
+    /// Growth since the scan before, and what grew most.
+    more: u64,
+    grown: Vec<(String, u64)>,
+    /// A scan, search or cleanup is running.
+    busy: bool,
+    /// Bytes that can be removed safely, if that is worth mentioning.
+    spare: Option<u64>,
+}
+
+/// Growth in bytes that is worth a line in the small window.
+const NOTABLE: u64 = 100_000_000;
+
+/// Contents of the small window at the menu bar icon.
+#[tauri::command]
+pub async fn glance(app: App<'_>) -> Res<Glimpse> {
+    work(&app, |b| {
+        let mut others = disks::list();
+        let disk = (!others.is_empty()).then(|| others.remove(0));
+        // Leaves out mounted disk images of installers.
+        others.retain(|d| d.total >= 10_000_000_000);
+        others.truncate(2);
+        let spare = disk.as_ref().and_then(|d| b.removable(&d.mount)).filter(|&s| s >= watch::WORTH);
+        let (more, mut grown) = b.growth();
+        grown.retain(|g| g.1 >= NOTABLE);
+        grown.truncate(3);
+        let (scanned, size) = b.places.lock().unwrap().latest().map_or((None, 0), |p| (Some(p.id), p.size));
+        Ok(Glimpse { settings: b.store.lock().unwrap().data.settings.clone(), os: std::env::consts::OS, disk, others, scanned, size, more, grown, busy: !b.idle(), spare })
+    })
+    .await
+}
+
+/// Adapts the small window to its contents once they are drawn, and shows it if `open` is
+/// set. `height` is in logical pixels.
+#[tauri::command]
+pub async fn glance_fit(handle: AppHandle, height: f64, open: bool) -> Res<()> {
+    let h = handle.clone();
+    handle.run_on_main_thread(move || drop(glance::fit(&h, height, open))).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn glance_close(handle: AppHandle) -> Res<()> {
+    glance::hide(&handle);
+    Ok(())
+}
+
+/// Scans the last place again without opening the main window. If that is open, it does the
+/// scan, because it would otherwise lose what it shows.
+#[tauri::command]
+pub async fn glance_scan(handle: AppHandle, app: App<'_>, on_tick: Channel<u64>) -> Res<()> {
+    if !watch::hidden(&handle) {
+        return glance_go(handle, Visit::Again).await;
+    }
+    work_arc(&app, move |b| {
+        let root = {
+            let places = b.places.lock().unwrap();
+            let place = places.latest().ok_or("no_scan")?;
+            place.online(&disks::list()).then(|| place.root.clone()).ok_or("no_disk")?
+        };
+        if b.run_scan(root, false, |p| drop(on_tick.send(p.bytes.load(Relaxed))))?.is_some() {
+            // The windows must discard all data from the old scan.
+            let _ = handle.emit("rescanned", ());
+        }
+        Ok(())
+    })
+    .await
+}
+
+/// Continues in the main window.
+#[tauri::command]
+pub async fn glance_go(handle: AppHandle, page: Visit) -> Res<()> {
+    let h = handle.clone();
+    handle.run_on_main_thread(move || watch::visit(&h, page)).map_err(|e| e.to_string())
+}
+
 /// Sets the localized strings for the menu bar and notifications.
 #[tauri::command]
 pub async fn set_texts(handle: AppHandle, app: App<'_>, texts: Texts) -> Res<()> {
+    texts.publish();
     *app.texts.lock().unwrap() = texts;
     watch::refresh_soon(&handle)
 }
@@ -1578,6 +1912,9 @@ pub async fn set_texts(handle: AppHandle, app: App<'_>, texts: Texts) -> Res<()>
 #[tauri::command]
 pub async fn set_watch(handle: AppHandle, app: App<'_>, on: bool) -> Res<()> {
     watch::start_with_computer(&handle, on)?;
+    if on {
+        notices::ask();
+    }
     {
         let mut s = app.store.lock().unwrap();
         s.data.settings.watch = on;
@@ -1794,5 +2131,60 @@ mod rest_tests {
         std::fs::remove_dir_all(data.path().join("scans")).unwrap();
         b.rest();
         assert!(b.scanned().is_some());
+    }
+
+    #[test]
+    fn a_selection_counts_nothing_twice_and_drops_what_is_gone() {
+        let (data, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for name in ["dir/a", "b", "c"] {
+            let file = d.path().join(name);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, vec![1; 9000]).unwrap();
+        }
+        let b = Arc::new(Belly::new(data.path().into()));
+        let scan = b.run_scan(d.path().into(), false, |_| {}).unwrap().unwrap();
+        let (dir, a, other, gone) = {
+            let mut slot = b.tree.write().unwrap();
+            let t = slot.as_mut().unwrap();
+            let at = |t: &Tree, from, name| t.child_named(from, name).unwrap();
+            let dir = at(t, ROOT, "dir");
+            let ids = (dir, at(t, dir, "a"), at(t, ROOT, "b"), at(t, ROOT, "c"));
+            t.remove(ids.3);
+            ids
+        };
+        let basket = b.basket(vec![a, dir, other, gone], scan).unwrap();
+        let mut shown: Vec<_> = basket.items.iter().map(|i| i.id).collect();
+        shown.sort_unstable();
+        let mut want = vec![dir, other];
+        want.sort_unstable();
+        assert_eq!((shown, basket.gone), (want, vec![gone]));
+        assert_eq!(basket.size, basket.items.iter().map(|i| i.size).sum::<u64>());
+        assert!(b.basket(vec![a], scan + 1).is_err());
+    }
+
+    #[test]
+    fn an_update_waits_for_running_work_and_is_noted_once() {
+        let data = tempfile::tempdir().unwrap();
+        let b = Belly::new(data.path().into());
+        let waited = AtomicBool::new(false);
+        let moving = Busy::start(&b.cleaning).unwrap();
+        std::thread::scope(|s| {
+            let update = s.spawn(|| b.pause_for_update(|| waited.store(true, Relaxed), || Ok(Busy::start(&b.cleaning).is_err())));
+            while !waited.load(Relaxed) {
+                std::thread::yield_now();
+            }
+            assert!(!update.is_finished());
+            drop(moving);
+            assert_eq!(update.join().unwrap(), Ok(true), "nothing else can start meanwhile");
+        });
+        assert!(b.idle());
+
+        for (version, updated, still_new) in [(env!("CARGO_PKG_VERSION"), true, None), ("999.0.0", false, Some("999.0.0"))] {
+            b.expect_version(version).unwrap();
+            let next = Belly::new(data.path().into());
+            assert!(next.after_update());
+            assert_eq!((next.updated.load(Relaxed), next.update.lock().unwrap().as_deref()), (updated, still_new));
+            assert!(!Belly::new(data.path().into()).after_update());
+        }
     }
 }

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "glance",
+  "description": "The small window at the menu bar icon only listens for the signal to refresh.",
+  "windows": ["glance"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

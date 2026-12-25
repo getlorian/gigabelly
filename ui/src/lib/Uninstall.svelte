@@ -1,7 +1,8 @@
 <script lang="ts">
   /**
-   * Removing a Windows program. Its own uninstaller does the work in its own window.
-   * This sheet waits until the program is really gone, then offers what it left behind.
+   * Removing something that has its own way out: a Windows program with its uninstaller,
+   * or an app that a store manages. The work happens in another window. This sheet waits
+   * until it is really gone, then offers what was left behind.
    */
   import { onDestroy } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
@@ -9,6 +10,7 @@
   import Dots from './Dots.svelte';
   import Mascot from './Mascot.svelte';
   import { api } from './api';
+  import { bytes } from './format';
   import { refusal, t, tj } from './i18n';
   import { expand, push } from './motion';
   import { add } from './progress';
@@ -17,6 +19,7 @@
 
   let { it, onclose }: { it: Leaving; onclose: () => void } = $props();
   const program = $derived(it.parts[0]!);
+  const s = $derived(it.store ?? '');
   let step = $state<'ask' | 'wait' | 'clean'>('ask');
   let starting = $state(false);
   /** The started process has ended. It may have passed the work on to another one. */
@@ -64,17 +67,18 @@
       for (let gone = 0; gone < 6;) {
         await pause(1000);
         if (left || mine !== run) return;
-        const s = await api.uninstallState();
-        returned = !s.open;
-        if (s.gone && !s.open) break;
-        gone = s.gone ? gone + 1 : 0;
+        const now = await api.uninstallState();
+        returned = !now.open;
+        if (now.gone && !now.open) break;
+        gone = now.gone ? gone + 1 : 0;
       }
       const parts = await api.uninstallRest();
       add('apps');
       app.eaten = { path: it.path!, name: it.name };
       await moved();
       if (left) return;
-      if (parts.length) app.leaving = { name: it.name, path: it.path, parts, left: true, locked: null, note: t('u_left'), picked: new SvelteSet() };
+      // Shortcuts to a managed app are matched by its id, other leftovers only by name.
+      if (parts.length) app.leaving = { name: it.name, path: it.path, parts, left: true, locked: null, note: t(s ? 's_left' : 'u_left'), picked: new SvelteSet(s ? parts.map((p) => p.key) : []) };
       else step = 'clean';
     } catch (e) {
       if (left || mine !== run) return;
@@ -98,7 +102,8 @@
       {#if it.locked}
         <p class="muted">{refusal(it.locked)}</p>
       {:else}
-        <p class="muted">{t('u_ask')}</p>
+        <p class="muted">{s ? t('s_ask', { s }) : t('u_ask')}</p>
+        {#if s}<p class="warn">{t('s_warn', { a: bytes(program.size) })}</p>{/if}
       {/if}
       {#if trouble}
         <div class="said" role="alert" transition:expand><p class="voice">{trouble.title}</p><p class="muted">{trouble.help}</p></div>
@@ -106,7 +111,7 @@
         <div class="said" role="status" transition:expand><p class="muted">{t('u_declined')}</p></div>
       {/if}
       <div class="stackd">
-        {#if !it.locked}<button class="btn main big" onclick={start} disabled={starting}>{t(trouble ? 'u_retry' : 'u_start')}</button>{/if}
+        {#if !it.locked}<button class="btn main big" onclick={start} disabled={starting}>{trouble ? t('u_retry') : s ? t('s_start', { s }) : t('u_start')}</button>{/if}
         {#if trouble?.fix === 'apps'}<button class="btn big" onclick={() => attempt(api.openAppSettings())}>{t('u_settings')}</button>{/if}
         {#if program.path}<button class="btn quiet big" onclick={() => attempt(api.revealPart(program.key))}>{t('reveal')}</button>
         {:else if it.locked}<button class="btn big" onclick={onclose}>{t('ok')}</button>{/if}
@@ -114,13 +119,13 @@
     {:else if step === 'wait'}
       <div class="center">
         <AppIcon path={it.path} name={it.name} />
-        <h1>{returned ? t('u_still') : tj('u_wait', 'u_wait_plain')}</h1>
-        <p class="muted">{t(returned ? 'u_wait_returned' : 'u_wait_sub')}</p>
+        <h1>{s ? t('s_wait', { s }) : returned ? t('u_still') : tj('u_wait', 'u_wait_plain')}</h1>
+        <p class="muted">{s ? t('s_wait_sub', { n: it.name }) : t(returned ? 'u_wait_returned' : 'u_wait_sub')}</p>
         <div class="dots"><Dots /></div>
       </div>
       {#if trouble}<div class="said" role="alert" transition:expand><p class="voice">{trouble.title}</p><p class="muted">{trouble.help}</p></div>{/if}
       <div class="stackd">
-        {#if returned}<div transition:expand><button class="btn big" onclick={start} disabled={starting}>{t('u_again')}</button></div>{/if}
+        {#if returned || s}<div transition:expand><button class="btn big" onclick={start} disabled={starting}>{s ? t('s_again', { s }) : t('u_again')}</button></div>{/if}
         <button class="btn quiet big" onclick={onclose}>{t('u_leave')}</button>
       </div>
     {:else}
@@ -140,6 +145,7 @@
   h1 { overflow-wrap: anywhere; }
   .dots { margin: 14px 0 0; }
   .belly { width: 180px; }
+  .warn { margin-top: 10px; }
   .said { font-size: var(--note); }
   .said::before { content: ''; display: block; height: 16px; }
   .stackd { display: grid; gap: 8px; margin-top: 24px; }

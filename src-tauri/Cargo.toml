@@ -13,17 +13,22 @@ tauri-build = { version = "2.8", features = [] }
 belly-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+tauri = { version = "2.13", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-autostart = "2"
-tauri-plugin-notification = "2"
 ureq = { version = "3.3", default-features = false, features = ["native-tls"] }
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["native-tls", "zip"] }
 
 [dev-dependencies]
 tempfile = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSURL", "NSString", "NSData", "NSDictionary", "NSGeometry"] }
-objc2-app-kit = { version = "0.3", features = ["NSResponder", "NSWindow", "NSWorkspace", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "objc2-core-graphics"] }
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSBundle", "NSError", "NSURL", "NSString", "NSData", "NSDictionary", "NSGeometry"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "bitflags", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
+objc2-app-kit = { version = "0.3", features = ["NSResponder", "NSAppearance", "NSView", "NSWindow", "NSWorkspace", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSApplication", "NSBezierPath", "NSGraphicsContext", "NSPasteboard", "NSPasteboardItem", "objc2-core-graphics"] }
+
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8"

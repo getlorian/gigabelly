@@ -53,6 +53,33 @@ Belly's behavior is in the lists of `ui/src/mascot/moves.ts`. A new reaction or 
 
 The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svelte`). To renew them, run `tools/record-art.sh` while `npm run ui` is open. macOS only.
 
+### Third-party licenses
+
+After changing a dependency, run `npm run licenses`. It rewrites `THIRD_PARTY_LICENSES.txt`, which is included in the packages.
+
+### Menu bar window and notifications
+
+The window at the menu bar or tray icon is a page of its own (`ui/glance.html`, `src-tauri/src/glance.rs`). It shows numbers and can repeat the last scan. The system draws the glass behind it, which needs `macOSPrivateApi` for a transparent page. Other buttons in it and clicks on notifications (`notices.rs`) ask the main window to open a page, listed in `Visit` in `watch.rs`. To see it in a browser, open `/glance.html#scan` while `npm run ui` is running. Notifications do not appear in `npm run dev` on a Mac, because the system requires an app bundle.
+
+### Signing the Mac package
+
+`npm run build` signs ad hoc, which is enough for your own computer. For a release, set `APPLE_SIGNING_IDENTITY` to a Developer ID Application certificate in your keychain. The app runs with the hardened runtime; its only exception, in `src-tauri/entitlements.plist`, lets it ask Finder to empty the Trash.
+
+`tools/release-mac.sh` does all of it: it builds the app and the `belly` command for both processors, signs them and has them notarized. It needs a login saved once with `xcrun notarytool store-credentials gigabelly`. The files end up in `target/release-mac`.
+
+### Updates
+
+The app installs a new version by itself when the user clicks Update. For that it reads `latest.json` from the latest GitHub release and checks the signature of the package. This signature is separate from the ones of Apple and Microsoft.
+
+Once: `npx tauri signer generate -w ~/.tauri/gigabelly.key`, then put the public key into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`. Keep the private key and its password out of the repository and back them up. Without them, existing copies of the app can never be updated again.
+
+For each release:
+
+1. Run `tools/release-mac.sh`.
+2. Copy the Windows installer of the same version, built by the GitHub workflow, into `target/release-mac/<version>`.
+3. Set `TAURI_SIGNING_PRIVATE_KEY_PATH` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, then run `node tools/release-update.mjs`.
+4. Create the release as a draft with the tag `v<version>`, upload all files of the folder except `.sig`, and only then publish it. The app sees a release as soon as it is public.
+
 ### Adding texts and rules
 
 - Texts and Belly's denials: `ui/src/lib/i18n.ts`
@@ -65,21 +92,21 @@ The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svel
 2. Nothing is deleted permanently. Everything goes to the system trash. There are two exceptions, and both ask separately: "Flush" empties the whole trash, and its choice "Only what I removed here" erases items from the undo list after checking that each is still the same file in a trash folder (`erase.rs`).
 3. System folders, keys (such as `.ssh`), home folders and the inside of app packages are off limits (`guard.rs`).
 4. Every item is checked again right before it is moved. A file that changed since the scan is not touched. If the scan is older than 10 minutes, folders are measured again and changes are shown in the confirmation.
-5. At least one copy always remains when duplicates or similar photos are removed.
-6. There is no telemetry. The only network access is the update check: at most once a day the app asks the GitHub release page for the latest version number. It downloads and installs nothing, and it can be turned off.
+5. At least one copy always remains when duplicates or similar photos are removed. This also holds if they were selected there and removed from another page.
+6. There is no telemetry. The only network access is the update check: at most once a day the app asks the GitHub release page for the latest version number. It can be turned off. The new version is downloaded only when the user clicks Update, and installed only if its signature matches the public key in `tauri.conf.json` (`update.rs`).
 7. A place on the "Hands off" list, its contents and the folders around it cannot be removed.
 8. A folder with a running program inside is not moved (macOS).
 9. The last fifty cleanups can be undone. Undo verifies that the file in the trash is the same one and never overwrites anything.
-10. If an app cannot be removed, its data is not touched either. On Windows only the program's own registered uninstaller removes it. Its folder never goes to the trash, and what it left in `AppData` is offered only after its registry entry is gone, never preselected (`programs.rs`).
+10. If an app cannot be removed, its data is not touched either. On Windows only the program's own registered uninstaller removes it. Its folder never goes to the trash, and what it left in `AppData` is offered only after its registry entry is gone, never preselected (`programs.rs`). Games managed by a store are removed only by that store (`stores.rs`).
 11. Items in iCloud, Dropbox, OneDrive and Google Drive are pointed out in the confirmation, because they disappear from other devices too.
 12. If the "Hands off" list cannot be read, it is restored from its backup. If that fails too, nothing is removed until the user has reviewed the list.
-13. The cache of a running program is not removed. Build files of a project changed in the last two weeks are never offered as safe.
+13. The cache of a running program is not removed. Build files of a project changed in the last two weeks are never offered as safe. Caches that also hold something that does not come back, such as the local history of JetBrains IDEs, are never offered as safe either.
 14. Moving to another disk copies first, reads the copy back from that disk and compares it. Only then does the original go to the trash. Nothing on the other disk is overwritten, and an interrupted copy leaves the original in place (`relocate.rs`). App data, hidden folders, network drives and files that are only in the cloud are left out.
 15. While the copy on the other disk cannot be checked, the original is not erased by "Only what I removed here".
 
 ## Data stored on this computer
 
-On macOS in `~/Library/Application Support/app.gigabelly.desktop`, on Windows in `%APPDATA%\app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json` and `undo.json` (last fifty cleanups) and `moves.json` (what was moved to other disks). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
+On macOS in `~/Library/Application Support/app.gigabelly.desktop`, on Windows in `%APPDATA%\app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json` and `undo.json` (last fifty cleanups) `moves.json` (what was moved to other disks) and `cleaned.json` (folders that were cleaned, to tell which fill up again). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
 
 ## For IT
 
@@ -92,9 +119,10 @@ belly disks --fail-above 90               # exit code 2 if any disk is more than
 
 ## Known limits
 
-- Packages are not signed. Distribution needs an Apple Developer and a Windows code signing certificate.
+- The Windows package is not signed. That needs a Windows code signing certificate.
 - A complete result on macOS needs Full Disk Access. The app shows how many folders it could not read. Users who don't want to grant it can choose single folders; the others are then left out of the scan.
 - Preview exists only on macOS.
+- Of the stores that manage games themselves, Steam and Epic Games are known on macOS. On Windows, games of other stores are listed if the store registers them with the system. Epic Games can only be opened, not asked to remove a certain game.
 - On Windows, HEIC photos cannot be opened, so they are missing from the search for look-alikes. The page shows how many.
 - On Windows, items that did not go through a Recycle Bin (bin switched off, item too large) cannot be undone. Microsoft Store apps are not listed, and leftovers are found only for programs removed while GigaBelly is open.
 - Apps from the App Store need administrator rights and have to be removed in Finder. Small settings files of apps in `Library/Preferences` stay.

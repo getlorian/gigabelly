@@ -4,10 +4,11 @@
  * entry says what happened, whether anything was lost and what to do next.
  */
 import { api } from './api';
+import { errorCode } from './errorcode';
 import { lang, jokes, type View } from './state.svelte';
 
 type Pair = readonly [en: string, tr: string];
-export type Fix = 'finder' | 'disk' | 'trash' | 'rescan' | 'keep' | 'apps';
+export type Fix = 'finder' | 'disk' | 'trash' | 'rescan' | 'keep' | 'apps' | 'releases';
 interface Trouble {
   /** Belly's wording. Shown when jokes are on. */
   say: Pair;
@@ -122,9 +123,13 @@ const TROUBLES = {
     say: ['It came in, but there is no way out.', 'Girmiş ama çıkış kapısı yok.'], plain: ['Its uninstaller could not be opened', 'Kaldırıcısı açılamadı'], fix: 'apps',
     help: ['It may be missing or damaged. Nothing was removed. Try it in Windows Settings.', 'Eksik ya da bozuk olabilir. Hiçbir şey kaldırılmadı. Windows Ayarları’ndan dene.'],
   },
+  no_store: {
+    say: ['I knocked. Nobody opened.', 'Kapıyı çaldım, açan olmadı.'], plain: ['The store could not be opened', 'Mağaza uygulaması açılamadı'],
+    help: ['The app that installed this may be missing. Nothing was removed. Install it again, then retry.', 'Bunu kuran uygulama silinmiş olabilir. Hiçbir şey kaldırılmadı. Onu yeniden kurup bir daha dene.'],
+  },
   move_first: {
     say: ['I need a home first.', 'Önce bana bir ev lazım.'], plain: ['Move GigaBelly to Applications first', 'Önce GigaBelly’yi Uygulamalar’a taşı'],
-    help: ['Drag it into the Applications folder, open it from there and switch this on again.', 'Uygulamalar klasörüne sürükle, oradan aç, sonra bunu yeniden aç.'],
+    help: ['Drag it into the Applications folder, open it from there and try again.', 'Uygulamalar klasörüne sürükle, oradan aç, sonra yeniden dene.'],
   },
   erase_kept: {
     say: ['You told me: hands off.', 'Dokunma demiştin.'], plain: ['On your “Hands off” list', '“Dokunulmayacaklar” listende'], fix: 'keep',
@@ -170,6 +175,10 @@ const TROUBLES = {
     say: ['Nobody is picking up at GitHub.', 'GitHub telefonu açmıyor.'], plain: ['Could not check for a new version', 'Yeni sürüme bakılamadı'],
     help: ['Check your internet connection and try again.', 'İnternet bağlantına bak, sonra yeniden dene.'],
   },
+  update_not_installed: {
+    say: ['The new outfit didn’t fit.', 'Yeni kıyafet üstüme olmadı.'], plain: ['The update was not installed', 'Güncelleme kurulamadı'], fix: 'releases',
+    help: ['The version you have still works and nothing was lost. Try again, or download the new one yourself.', 'Şimdiki sürüm çalışmaya devam ediyor, kaybolan bir şey yok. Yeniden dene ya da yenisini kendin indir.'],
+  },
   unknown: {
     say: ['Hiccup. That one wasn’t planned.', 'Hık. Bu hesapta yoktu.'], plain: ['Something went wrong', 'Bir şey ters gitti'],
     help: ['Try again. If it keeps happening, restart GigaBelly.', 'Yeniden dene. Sürerse GigaBelly’yi kapatıp aç.'],
@@ -180,6 +189,7 @@ const SAME: Record<string, keyof typeof TROUBLES> = { no_node: 'gone' };
 const FIXES: Record<Fix, Pair> = {
   finder: ['Open Settings', 'Ayarları aç'], disk: ['Give permission', 'İzin ver'],
   trash: ['Open the trash', 'Çöpü aç'], rescan: ['New scan', 'Yeni tarama'], keep: ['See the list', 'Listeyi gör'],
+  releases: ['Open the download page', 'İndirme sayfasını aç'],
   apps: ['Open Windows Settings', 'Windows Ayarları’nı aç'],
 };
 const pick = (p: Pair) => p[lang() === 'tr' ? 1 : 0];
@@ -194,6 +204,13 @@ export function explain(e: unknown) {
   const x = find(e);
   return { title: pick(jokes() ? x.say : x.plain), help: pick(x.help), fix: x.fix };
 }
+/** True if there is no specific message, so the cause is probably a defect. */
+export const unexpected = (e: unknown) => find(e) === TROUBLES.unknown;
+
+let last: string | null = null;
+/** Remembers the code of an error for a problem report. */
+export const note = (e: unknown) => (last = errorCode(e));
+export const lastCode = () => last;
 /** Short message for lists. */
 export const brief = (e: unknown) => pick(find(e).plain);
 
@@ -202,5 +219,6 @@ export function repair(f: Fix, go: (v: View) => void): Promise<void> | void {
   if (f === 'rescan') return go('check');
   if (f === 'keep') return go('prefs');
   if (f === 'apps') return api.openAppSettings();
+  if (f === 'releases') return api.openReleases();
   return f === 'trash' ? api.toiletOpen() : api.openPrivacySettings(f);
 }

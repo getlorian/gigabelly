@@ -2,16 +2,16 @@
   import ItemRow from '../lib/ItemRow.svelte';
   import Page from '../lib/Page.svelte';
   import Segmented from '../lib/Segmented.svelte';
-  import SelectionBar from '../lib/SelectionBar.svelte';
   import Thumb from '../lib/Thumb.svelte';
   import { api, type Army, type HuntTick, type Item } from '../lib/api';
   import { bytes, count, date } from '../lib/format';
   import { expand, rise } from '../lib/motion';
   import { t, tj } from '../lib/i18n';
   import { ledge } from '../lib/season.svelte';
-  import { app, complain, jokes, selection, toggle, unlock } from '../lib/state.svelte';
+  import { app, complain, dropGrouped, jokes, pick, selection, toggle, unlock } from '../lib/state.svelte';
 
-  let mode = $state<'clones' | 'looks'>('clones');
+  // Duplicates may still be selected from the last visit.
+  let mode = $state<'clones' | 'looks'>(app.groups === 'looks' ? 'looks' : 'clones');
   let min = $state(10);
   let tick = $state<HuntTick | null>(null);
   let hunting = $state(false);
@@ -26,7 +26,6 @@
   // Every removal from this page must leave at least one member of each group.
   $effect(() => {
     app.groups = mode;
-    return () => void (app.groups = 'none');
   });
 
   async function hunt() {
@@ -34,7 +33,7 @@
     hunting = true;
     stopped = false;
     tick = null;
-    selection.clear();
+    dropGrouped();
     try {
       if (what === 'looks') {
         const looks = await api.findLooks((x) => (tick = x));
@@ -87,7 +86,7 @@
   }
 
   const waste = $derived((armies ?? []).reduce((s, a) => s + a.waste, 0));
-  const pickRest = (a: Army) => { for (const f of a.files.slice(1)) if (!f.locked) selection.set(f.id, f.size); };
+  const pickRest = (a: Army) => { a.files.slice(1).forEach(pick); };
   // While clone groups are shown, Belly's twin appears.
   const crowd = $derived(mode === 'clones' && !hunting && !!armies?.length && jokes());
   $effect(() => {
@@ -114,7 +113,7 @@
     {/if}
   {/snippet}
   {#if !hunting}
-    <div class="mode"><Segmented bind:value={mode} label={t('m_view')} options={[['clones', t('c_exact')], ['looks', t('c_looks')]]} onchange={() => selection.clear()} /></div>
+    <div class="mode"><Segmented bind:value={mode} label={t('m_view')} options={[['clones', t('c_exact')], ['looks', t('c_looks')]]} onchange={dropGrouped} /></div>
   {/if}
   <div class="scroll">
     {#if hunting}
@@ -161,7 +160,6 @@
     {/if}
     {#if !hunting && mode === 'looks' && armies && unread}<p class="muted unread" in:rise>{t('looks_unread', { n: count(unread) })}</p>{/if}
   </div>
-  <SelectionBar />
 </Page>
 
 <style>

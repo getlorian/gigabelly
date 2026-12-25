@@ -57,6 +57,7 @@
         {#if note}<p class="path">{shortPath(item.place)}</p>{/if}
         {#if item.locked}<p class="path">{refusal(item.locked)}</p>{/if}
         <div class="acts">
+          <button class="btn" onclick={() => (app.about = item)}>{t('about')}</button>
           {#if onMac()}<button class="btn" onclick={() => attempt(api.preview(item.id))}>{t('preview')}</button>{/if}
           <button class="btn" onclick={() => attempt(api.reveal(item.id))}>{t('reveal')}</button>
           {#if item.dir && app.view !== 'map'}<button class="btn" onclick={() => openInMap(item.id)}>{t('show_map')}</button>{/if}

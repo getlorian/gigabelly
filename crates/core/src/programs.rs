@@ -132,6 +132,103 @@ pub fn icon_place(s: &str) -> Option<(String, i32)> {
     on_drive(&file).then_some((file, index))
 }
 
+/// Whether this file only sets up or removes a program. Its icon says little about it.
+fn helper(file: &str) -> bool {
+    let name = stem(file);
+    ["unins", "setup", "install", "msiexec", "crash", "update", "redist", "helper", "report"].iter().any(|w| name.contains(w))
+}
+
+/// Key name of a product below `Installer\Products`: the digits of its code in another order.
+pub fn packed(product: &str) -> Option<String> {
+    if !is_guid(product) {
+        return None;
+    }
+    let groups: Vec<&str> = product[1..product.len() - 1].split('-').collect();
+    let mut out: String = groups[..3].iter().flat_map(|g| g.chars().rev()).collect();
+    for pair in groups[3..].concat().as_bytes().chunks(2) {
+        out.extend(pair.iter().rev().map(|&b| b as char));
+    }
+    Some(out.to_uppercase())
+}
+
+/// Replaces `%NAME%` with the value of the variable.
+pub fn expand(s: &str, value: &dyn Fn(&str) -> Option<String>) -> String {
+    match s.strip_prefix('%').and_then(|r| r.split_once('%')) {
+        Some((name, rest)) => value(name).map_or_else(|| s.to_string(), |v| v + rest),
+        None => s.to_string(),
+    }
+}
+
+/// Icon locations in a shortcut file, best first: its own icon, then its target.
+/// Format: MS-SHLLINK.
+pub fn link_icons(b: &[u8]) -> Vec<(String, i32)> {
+    read_link(b).unwrap_or_default()
+}
+fn read_link(b: &[u8]) -> Option<Vec<(String, i32)>> {
+    let short = |at: usize| Some(u16::from_le_bytes(b.get(at..at.checked_add(2)?)?.try_into().ok()?) as usize);
+    let long = |at: usize| Some(u32::from_le_bytes(b.get(at..at.checked_add(4)?)?.try_into().ok()?));
+    const HEADER: u32 = 0x4c;
+    if long(0)? != HEADER {
+        return None;
+    }
+    let flags = long(0x14)?;
+    let index = long(0x38)? as i32;
+    let mut at = HEADER as usize;
+    if flags & 1 != 0 {
+        at += 2 + short(at)?;
+    }
+    let mut target = None;
+    if flags & 2 != 0 {
+        let info = b.get(at..at.checked_add(long(at)? as usize)?)?;
+        if long(at + 8)? & 1 != 0 {
+            // Newer files repeat the path in UTF-16. The other one uses the system code page.
+            target = if long(at + 4)? >= 0x24 {
+                let text = info.get(long(at + 28)? as usize..)?;
+                let units: Vec<u16> = text.as_chunks::<2>().0.iter().map(|&u| u16::from_le_bytes(u)).take_while(|&u| u != 0).collect();
+                Some(String::from_utf16_lossy(&units))
+            } else {
+                let text = info.get(long(at + 16)? as usize..)?;
+                Some(String::from_utf8_lossy(text.split(|&c| c == 0).next()?).into_owned())
+            };
+        }
+        at += info.len();
+    }
+    let mut out = vec![];
+    // Description, relative path, working folder, arguments, icon.
+    for bit in [4, 8, 0x10, 0x20, 0x40] {
+        if flags & bit == 0 {
+            continue;
+        }
+        let unicode = flags & 0x80 != 0;
+        let len = short(at)? * if unicode { 2 } else { 1 };
+        let text = b.get(at + 2..at + 2 + len)?;
+        at += 2 + len;
+        if bit == 0x40 {
+            let units: Vec<u16> = text.as_chunks::<2>().0.iter().map(|&u| u16::from_le_bytes(u)).collect();
+            out.push((if unicode { String::from_utf16_lossy(&units) } else { String::from_utf8_lossy(text).into_owned() }, index));
+        }
+    }
+    out.extend(target.map(|t| (t, 0)));
+    Some(out)
+}
+
+/// Whether a Start menu entry of this name opens `e`. "Blender 4.2" opens "Blender".
+pub fn opens(shortcut: &str, e: &Entry) -> bool {
+    let known = short_names(e);
+    names(&Entry { name: shortcut.into(), version: e.version.clone(), ..Entry::default() }).iter().any(|n| known.contains(n))
+}
+
+/// The most likely main program among the `.exe` files of a folder, given with their sizes.
+pub fn main_file<'a>(e: &Entry, files: &'a [(String, u64)]) -> Option<&'a str> {
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    let known: Vec<String> = short_names(e).iter().map(|n| plain(n)).collect();
+    let rank = |(file, size): &(String, u64)| {
+        let name = plain(&stem(file));
+        (known.contains(&name), known.iter().any(|k| name.len() > 2 && (k.starts_with(&name) || name.starts_with(k.as_str()))), *size)
+    };
+    files.iter().filter(|(f, _)| !helper(f)).max_by_key(|f| rank(f)).map(|f| f.0.as_str())
+}
+
 // Folders
 
 /// Folders that belong to more than one program.
@@ -272,7 +369,7 @@ pub fn unclaimed(path: &str, installed: &[Entry]) -> bool {
 }
 
 #[cfg(windows)]
-pub use sys::{gone, glance, icon, leftovers, list, read, uninstall, Removing};
+pub use sys::{file_icon, gone, glance, icon, leftovers, list, read, uninstall, Removing};
 
 /// Elsewhere there is no list, so none of these is ever asked about a real program.
 #[cfg(not(windows))]
@@ -428,7 +525,7 @@ mod sys {
     }
 
     pub fn glance() -> Vec<Glance> {
-        shown(&read().unwrap_or_default()).into_iter().map(|e| Glance { path: PathBuf::from(&e.id), name: e.name.clone() }).collect()
+        shown(&read().unwrap_or_default()).into_iter().map(|e| Glance { path: PathBuf::from(&e.id), name: e.name.clone(), id: String::new() }).collect()
     }
 
     /// Folder of the program with 8.3 names resolved, if it exists.
@@ -487,7 +584,7 @@ mod sys {
                     maker: Some(e.maker.clone()).filter(|m| !m.is_empty()),
                     version: Some(e.version.clone()).filter(|v| !v.is_empty()),
                     locked: locked(e, workplace.as_deref(), guard),
-                    parts: vec![part], entry: Some((*e).clone()),
+                    parts: vec![part], entry: Some((*e).clone()), store: None, managed: None,
                 }
             })
             .collect();
@@ -631,15 +728,75 @@ mod sys {
         }
     }
 
-    /// Icon of a listed program as PNG.
+    /// Icon of a listed program as PNG. Many entries name no icon, or a file that is gone.
     pub fn icon(id: &str) -> Option<Vec<u8>> {
+        let e = read_one(id).ok()?;
+        let (last, first): (Vec<_>, Vec<_>) = icon_place(&e.icon).into_iter().partition(|(f, _)| helper(f));
+        let draw = |(file, index): (String, i32)| {
+            let file = Some(file).filter(|f| is_file(f))?;
+            picture(&file, index).or_else(|| picture(&file, 0).filter(|_| index != 0))
+        };
+        first.into_iter().find_map(draw)
+            .or_else(|| product_icon(&e).and_then(draw))
+            .or_else(|| shortcut_icons(&e).into_iter().find_map(draw))
+            .or_else(|| draw((program_in_folder(&e)?, 0)))
+            .or_else(|| last.into_iter().find_map(draw))
+    }
+
+    /// Icon of a program file as PNG.
+    pub fn file_icon(file: &Path) -> Option<Vec<u8>> {
+        file.to_str().map(|f| f.replace('/', "\\")).filter(|f| is_file(f)).and_then(|f| picture(&f, 0))
+    }
+
+    /// Windows Installer keeps the icon of a product apart from the uninstall entry.
+    fn product_icon(e: &Entry) -> Option<(String, i32)> {
+        let key = packed(e.product()?)?;
+        [(HKEY_LOCAL_MACHINE, r"Software\Classes\Installer\Products", KEY_WOW64_64KEY), (HKEY_CURRENT_USER, r"Software\Microsoft\Installer\Products", 0)]
+            .into_iter()
+            .find_map(|(root, path, view)| icon_place(&Key::open(root, &format!("{path}\\{key}"), view).ok()?.text("ProductIcon")))
+    }
+
+    fn shortcut_icons(e: &Entry) -> Vec<(String, i32)> {
+        let menus = ["ProgramData", "APPDATA"].into_iter().filter_map(std::env::var_os);
+        menus
+            .flat_map(|m| files_in(&PathBuf::from(m).join(r"Microsoft\Windows\Start Menu\Programs"), "lnk", 2))
+            .filter(|p| p.file_stem().and_then(|s| s.to_str()).is_some_and(|s| opens(s, e)))
+            .filter_map(|p| std::fs::read(p).ok())
+            .flat_map(|b| link_icons(&b))
+            .filter_map(|(file, index)| Some((icon_place(&expand(&file, &|v| std::env::var(v).ok()))?.0, index)))
+            .filter(|(f, _)| !helper(f))
+            .collect()
+    }
+
+    fn program_in_folder(e: &Entry) -> Option<String> {
+        let dir = workplace(e, &read()?)?;
+        let sized = |p: PathBuf| Some((p.to_str()?.to_string(), p.metadata().ok()?.len()));
+        let files: Vec<_> = files_in(&dir, "exe", 2).into_iter().filter_map(sized).collect();
+        main_file(e, &files).map(String::from)
+    }
+
+    /// Files with this extension, down to `depth` folders below `dir`.
+    fn files_in(dir: &Path, extension: &str, depth: usize) -> Vec<PathBuf> {
+        let mut out = vec![];
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = entry.path();
+            match entry.file_type() {
+                Ok(t) if t.is_dir() && depth > 0 => out.extend(files_in(&path, extension, depth - 1)),
+                Ok(t) if t.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case(extension)) => out.push(path),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// One icon of a file as PNG.
+    fn picture(file: &str, index: i32) -> Option<Vec<u8>> {
         use windows_sys::Win32::Graphics::Gdi::*;
         use windows_sys::Win32::UI::WindowsAndMessaging::*;
         const SIDE: i32 = 256;
-        let (file, index) = icon_place(&read_one(id).ok()?.icon).filter(|(f, _)| is_file(f))?;
         // The API reads a buffer of exactly MAX_PATH units.
         let mut path = [0u16; 260];
-        let name = wide(&file);
+        let name = wide(file);
         path.get_mut(..name.len())?.copy_from_slice(&name);
         let pixels = |bitmap: HBITMAP| {
             // SAFETY: a zeroed header is valid once filled in, and the buffer holds
@@ -737,6 +894,53 @@ mod tests {
         assert_eq!(at(r"C:\a\x.dll,-101"), Some((r"C:\a\x.dll".into(), -101)));
         assert_eq!(at(r"C:\a, b\x.ico"), Some((r"C:\a, b\x.ico".into(), 0)));
         assert_eq!((at(r"\\server\x.ico"), at("x.exe"), at("")), (None, None, None));
+    }
+
+    #[test]
+    fn product_keys() {
+        assert_eq!(packed("{90160000-008C-0000-1000-0000000FF1CE}").as_deref(), Some("00006109C80000000100000000F01FEC"));
+        assert_eq!(packed("Blender"), None);
+    }
+
+    #[test]
+    fn shortcuts() {
+        let units = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+        let mut b = vec![0u8; 0x4c];
+        b[0] = 0x4c;
+        b[0x14] = 1 | 2 | 4 | 0x40 | 0x80;
+        b[0x38..0x3c].copy_from_slice(&(-7i32).to_le_bytes());
+        b.extend([3, 0, 9, 9, 9]);
+        let target = b"C:\\Apps\\blender.exe\0";
+        for n in [28 + target.len() as u32, 28, 1, 0, 28, 0, 0] {
+            b.extend(n.to_le_bytes());
+        }
+        b.extend(target);
+        for s in ["About", r"%SystemRoot%\Installer\x.ico"] {
+            b.extend((s.len() as u16).to_le_bytes());
+            b.extend(units(s));
+        }
+        assert_eq!(link_icons(&b), [(r"%SystemRoot%\Installer\x.ico".to_string(), -7), (r"C:\Apps\blender.exe".to_string(), 0)]);
+        // Damaged files are ignored.
+        for n in 0..b.len() {
+            assert!(link_icons(&b[..n]).is_empty());
+        }
+        let windows = |v: &str| (v == "SystemRoot").then(|| r"C:\Windows".to_string());
+        assert_eq!(expand(r"%SystemRoot%\x.ico", &windows), r"C:\Windows\x.ico");
+        assert_eq!(expand(r"%Other%\x.ico", &windows), r"%Other%\x.ico");
+
+        let e = entry("Blender", "4.2.0", "Blender Foundation");
+        assert!(opens("Blender 4.2", &e) && opens("blender", &e));
+        assert!(!opens("Blender Manual", &e) && !opens("Uninstall Blender", &e));
+    }
+
+    #[test]
+    fn main_program_of_a_folder() {
+        let files = |l: &[(&str, u64)]| l.iter().map(|(f, n)| (format!(r"C:\Apps\{f}"), *n)).collect::<Vec<_>>();
+        let e = entry("Blender", "4.2.0", "Blender Foundation");
+        let all = files(&[("python.exe", 900), ("blender-launcher.exe", 5), ("blender.exe", 100), ("uninstall.exe", 999)]);
+        assert_eq!(main_file(&e, &all), Some(r"C:\Apps\blender.exe"));
+        assert_eq!(main_file(&e, &files(&[("a.exe", 1), ("b.exe", 2), ("CrashReporter.exe", 9)])), Some(r"C:\Apps\b.exe"));
+        assert_eq!(main_file(&e, &files(&[("unins000.exe", 1)])), None);
     }
 
     #[test]

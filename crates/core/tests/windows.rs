@@ -242,6 +242,18 @@ fn icons_become_pictures() {
     assert!(programs::icon(r"u\gigabelly-none").is_none() && programs::icon("odd").is_none());
 }
 
+#[test]
+fn icons_are_found_without_an_entry() {
+    let (_t, dir) = temp();
+    std::fs::copy(format!(r"{}\explorer.exe", std::env::var("SystemRoot").unwrap()), dir.join("main.exe")).unwrap();
+    let folder = dir.to_str().unwrap();
+    for (tag, icon) in [("No icon", String::new()), ("Lost icon", format!(r"{folder}\gone.ico"))] {
+        let f = Fake::new(tag, &[("UninstallString", "REG_SZ", "x"), ("InstallLocation", "REG_SZ", folder), ("DisplayIcon", "REG_SZ", &icon)]);
+        let png = programs::icon(&f.listed(&list()).unwrap().id).unwrap();
+        assert!(png.starts_with(b"\x89PNG") && png.len() > 500, "{tag}");
+    }
+}
+
 /// Moves within one disk, which the engine allows. Choosing another one is up to the caller.
 #[test]
 fn a_moved_folder_is_complete_and_only_then_erased() {
