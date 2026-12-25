@@ -67,12 +67,13 @@ mod tests {
     #[test]
     fn folders_that_fill_up_again() {
         let tmp = tempfile::tempdir().unwrap();
-        let root = std::fs::canonicalize(tmp.path()).unwrap();
-        let dir = root.join("cache");
-        std::fs::create_dir(&dir).unwrap();
-        std::fs::write(dir.join("a"), vec![1u8; MIN as usize + 1]).unwrap();
-        let mut tree = crate::scan(&crate::ScanOptions::new(&root, crate::Appetite::Normal), &crate::Progress::default()).unwrap();
+        std::fs::create_dir(tmp.path().join("cache")).unwrap();
+        std::fs::write(tmp.path().join("cache/a"), vec![1u8; MIN as usize + 1]).unwrap();
+        let mut tree = crate::scan(&crate::ScanOptions::new(tmp.path(), crate::Appetite::Normal), &crate::Progress::default()).unwrap();
         tree.scanned_at = 100;
+        // The scan may spell its root in another way.
+        let root = tree.root_path.clone();
+        let dir = root.join("cache");
         let id = tree.find(&dir).unwrap();
         let moved = |size| Moved { from: dir.clone(), to: root.join("t"), stamp: Stamp::of(&dir).unwrap(), size, files: 1, id: None, copy: None };
 
