@@ -1,0 +1,12 @@
+name: An idea
+description: Something GigaBelly should do, or do better. Türkçe de yazabilirsin.
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What are you trying to do?
+      description: The situation helps more than the solution.
+    validations: { required: true }
+  - type: textarea
+    attributes:
+      label: How could GigaBelly help?
