@@ -35,7 +35,7 @@ jobs:
       - run: node ui/rules.test.mjs
       - run: node ui/about.test.mjs
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo test --workspace --no-fail-fast
   package:
     needs: test
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
