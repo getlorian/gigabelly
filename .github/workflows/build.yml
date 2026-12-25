@@ -1,5 +1,6 @@
 name: build
 # The Windows package is slow to build, so only version tags and manual runs create it.
+# The belly command for Linux is built there too.
 # The Mac packages are signed and come from tools/release-mac.sh.
 on:
   push:
@@ -38,7 +39,10 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace --no-fail-fast
       - if: runner.os == 'Windows' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
-        run: npm ci && npx tauri build --bundles nsis && cargo build --release -p gigabelly-cli
+        run: |
+          npm ci && npx tauri build --bundles nsis && cargo build --release -p gigabelly-cli
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          cd target/release && 7z a "belly_${version}_windows.zip" belly.exe
         shell: bash
       - if: runner.os == 'Windows' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v4
@@ -47,4 +51,33 @@ jobs:
           if-no-files-found: error
           path: |
             target/release/bundle/nsis/*.exe
-            target/release/belly.exe
+            target/release/belly_*_windows.zip
+  # The engine and the command only. The app does not exist for Linux.
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, arch: aarch64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      # Linked statically, so that it runs on every distribution.
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup toolchain install stable --profile minimal && rustup target add "$TARGET"
+      - run: cargo test --locked -p belly-core -p gigabelly-cli --no-fail-fast
+      - run: cargo build --locked --release -p gigabelly-cli --target "$TARGET"
+      - run: |
+          "target/$TARGET/release/belly" disks
+          "target/$TARGET/release/belly" scan /usr --top 3
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          tar -czf "belly_${version}_linux_${{ matrix.arch }}.tar.gz" -C "target/$TARGET/release" belly
+      - if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: belly-Linux-${{ matrix.arch }}
+          if-no-files-found: error
+          path: belly_*_linux_*.tar.gz
