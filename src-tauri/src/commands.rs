@@ -99,6 +99,8 @@ pub struct Belly {
     scanning: Mutex<Option<(Arc<Progress>, bool)>>,
     hunting: Mutex<Option<Arc<DupeProgress>>>,
     cleaning: AtomicBool,
+    /// Items that could not be moved to the trash since the last scan, and why.
+    refused: Mutex<Vec<diet::Failure>>,
     /// The prepared move, and the progress of the running one.
     job: Mutex<Option<relocate::Job>>,
     moving: Mutex<Option<Arc<relocate::Progress>>>,
@@ -143,6 +145,7 @@ impl Belly {
             apps: Mutex::default(),
             removing: Mutex::default(),
             cleaning: AtomicBool::new(false),
+            refused: Mutex::default(),
             job: Mutex::default(),
             moving: Mutex::default(),
             places: Mutex::new(Places::open(&dir)),
@@ -255,7 +258,7 @@ impl Belly {
         let t = slot.as_ref()?;
         let guard = self.guard();
         let found = rules::suggest(t, &guard, guard::home().as_deref(), t.scanned_at);
-        let size = room::make(t, &guard, found, u64::MAX, &Running::now(), now_secs()).size;
+        let size = room::make(t, &guard, found, u64::MAX, &Running::now(), &self.refused_paths(), now_secs()).size;
         Some(Spare { root: t.root_path.clone(), scanned: t.scanned_at, size })
     }
     /// Bytes that can be removed safely from the disk mounted at `mount`. `None` without a
@@ -312,6 +315,15 @@ impl Belly {
         if places.save(t, &disks::list()).is_err() {
             self.unsaved.store(true, Relaxed);
         }
+    }
+    fn refused_paths(&self) -> Vec<PathBuf> {
+        self.refused.lock().unwrap().iter().map(|f| PathBuf::from(&f.path)).collect()
+    }
+    /// Remembers what stayed, so that the same space is not offered again right away.
+    fn note_refused(&self, plan: &Plan, out: &Outcome) {
+        let mut all = self.refused.lock().unwrap();
+        all.retain(|f| !plan.items.iter().any(|i| i.path == f.path));
+        all.extend(out.failed.iter().cloned());
     }
     fn save_undo(&self, all: &mut Vec<undo::Batch>) {
         let file = self.dir.join("undo.json");
@@ -397,6 +409,7 @@ impl Belly {
         // The window sends this number back to show which scan its ids come from.
         tree.scanned_at = tree.scanned_at.max(self.places.lock().unwrap().next_id());
         let at = tree.scanned_at;
+        self.refused.lock().unwrap().clear();
         self.put_in_place(tree);
         self.remember();
         at
@@ -1026,7 +1039,19 @@ pub async fn suggestions(app: App<'_>) -> Res<Vec<Suggestion>> {
 pub struct Room {
     picked: Vec<Suggestion>,
     yours: Vec<Suggestion>,
+    stuck: Vec<Stuck>,
     size: u64,
+}
+
+/// A safe item that cannot be moved at the moment.
+#[derive(Serialize)]
+pub struct Stuck {
+    id: NodeId,
+    path: String,
+    size: u64,
+    error: String,
+    /// A cleanup has already failed to move it.
+    tried: bool,
 }
 
 /// Suggests what to remove to gain `bytes`. Nothing is planned yet.
@@ -1036,9 +1061,15 @@ pub async fn make_room(app: App<'_>, bytes: u64) -> Res<Room> {
         b.with_tree(|t| {
             let guard = b.guard();
             let found = rules::suggest(t, &guard, guard::home().as_deref(), t.scanned_at);
-            let r = room::make(t, &guard, found, bytes, &Running::now(), now_secs());
+            let r = room::make(t, &guard, found, bytes, &Running::now(), &b.refused_paths(), now_secs());
             let view = |f: Vec<Finding>| f.into_iter().map(|f| suggestion(b, t, f)).collect();
-            Ok(Room { size: r.size, picked: view(r.picked), yours: view(r.yours) })
+            let refused = b.refused.lock().unwrap();
+            let stuck = r.stuck.iter().map(|&i| {
+                let path = t.path(i).to_string_lossy().into_owned();
+                let before = refused.iter().find(|f| f.path == path);
+                Stuck { id: i, size: t.node(i).size, tried: before.is_some(), error: before.map_or("Running".into(), |f| f.error.clone()), path }
+            });
+            Ok(Room { size: r.size, picked: view(r.picked), yours: view(r.yours), stuck: stuck.collect() })
         })
     })
     .await
@@ -1189,6 +1220,7 @@ pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, 
         });
         drop(slot);
         drop(busy);
+        b.note_refused(&plan, &out);
         let trail = std::mem::take(&mut out.trail);
         b.change_refills(|all| refill::add(all, &trail, now_secs()));
         let undo = (!trail.is_empty()).then(|| {

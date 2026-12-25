@@ -487,7 +487,7 @@ fn room_is_made_with_the_cheapest_items() {
     let t = scan_dir(&home);
     let g = Guard::for_home(Some(home.clone()));
     let later = now_secs() + 30 * 86_400;
-    let make = |mb: u64| belly_core::room::make(&t, &g, rules::suggest(&t, &g, Some(&home), later), mb * 1_000_000, &Default::default(), later);
+    let make = |mb: u64| belly_core::room::make(&t, &g, rules::suggest(&t, &g, Some(&home), later), mb * 1_000_000, &Default::default(), &[], later);
     let rules = |r: &belly_core::room::Room| r.picked.iter().map(|f| (f.rule, f.items.len())).collect::<Vec<_>>();
     assert_eq!(rules(&make(2)), [("logs", 1)]);
     // The big cache alone is enough, so the logs stay.
@@ -495,6 +495,15 @@ fn room_is_made_with_the_cheapest_items() {
     let all = make(500);
     assert_eq!(rules(&all), [("logs", 1), ("app_cache", 2), ("node_modules", 1)]);
     assert!(all.size < 500_000_000 && all.yours.iter().any(|f| f.rule == "installers"), "the rest is left to the user");
+    // What was refused before is named, but its space is not promised again.
+    let big = home.join("Library/Caches/com.belly.big");
+    let again = belly_core::room::make(&t, &g, rules::suggest(&t, &g, Some(&home), later), u64::MAX, &Default::default(), std::slice::from_ref(&big), later);
+    let id = t.find(&big).unwrap();
+    assert_eq!((again.stuck.as_slice(), all.size - again.size), (&[id][..], t.node(id).size));
+    // Nor is the space of something that another program has removed since.
+    fs::remove_dir_all(&big).unwrap();
+    let gone = make(500);
+    assert!(gone.stuck.is_empty() && gone.size == again.size);
 }
 
 #[test]
@@ -546,7 +555,7 @@ fn old_files_have_been_here_for_a_while() {
     fs::File::options().write(true).open(&file).unwrap().set_modified(old).unwrap();
     let t = scan_dir(&home);
     let g = Guard::for_home(Some(home.clone()));
-    let offered = |now| belly_core::room::make(&t, &g, vec![], 1, &Default::default(), now).yours.len();
+    let offered = |now| belly_core::room::make(&t, &g, vec![], 1, &Default::default(), &[], now).yours.len();
     if cfg!(any(windows, target_os = "macos")) {
         assert_eq!(offered(now_secs()), 0);
     }

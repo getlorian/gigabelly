@@ -35,7 +35,7 @@
   async function ask() {
     mixed = !!ours && ((await attempt(api.toiletMixed())) ?? true);
     scope = 'all';
-    erased = null;
+    erased = result = null;
     asking = true;
   }
   /** Cleanups that can be undone and moved items, newest first. */
@@ -69,18 +69,37 @@
   onDestroy(() => (app.pool = null));
 
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  /** Finder can be slow to reply. Also resolves as soon as the trash reads empty. */
-  async function emptied() {
+  /** Seconds since the lever was pulled. */
+  let spent = $state(0);
+  /** The system is still erasing. The number shows what is left. */
+  let erasing = $state(false);
+  /** Result of the last flush. */
+  let result = $state.raw<{ gone: number; left: number } | null>(null);
+  /** Awaits `work` and shows how much is left meanwhile. Also resolves once the trash reads empty, because Finder can be slow to reply. */
+  async function follow(work: Promise<void>) {
     let over = false;
-    const told = api.toiletFlush().finally(() => (over = true));
+    const start = performance.now();
+    const clock = setInterval(() => (spent = Math.round((performance.now() - start) / 1000)), 1000);
+    const told = work.finally(() => (over = true));
     const seen = (async () => {
+      let pause = 500;
       while (!over) {
-        await wait(400);
-        if (!over && size && (await api.toiletSize().catch(() => null)) === 0) return;
+        await wait(pause);
+        if (over || !size) continue;
+        const asked = performance.now();
+        const left = await api.toiletSize().catch(() => null);
+        if (left === 0) return;
+        if (!over && left !== null) counter.set(Math.min(left, counter.target), { duration: 500 });
+        // Measuring a large trash takes time itself. It must not slow down the erasing.
+        pause = Math.max(800, (performance.now() - asked) * 4);
       }
       return told;
     })();
-    await Promise.race([told, seen]);
+    try {
+      await Promise.race([told, seen]);
+    } finally {
+      clearInterval(clock);
+    }
   }
   async function flush() {
     busy = true;
@@ -89,18 +108,23 @@
     const show = !prefersReducedMotion.current;
     const bowl = basin!;
     const part = mixed && scope === 'ours';
-    const answer = part ? api.eraseOurs(past.map((u) => u.ts), () => {}).then((r) => { erased = r; }) : emptied();
+    const full = size ?? 0;
+    result = null;
+    spent = 0;
+    erasing = true;
+    counter.set(full, { duration: 0 });
+    const answer = follow(part ? api.eraseOurs(past.map((u) => u.ts), () => {}).then((r) => { erased = r; }) : api.toiletFlush());
     answer.catch(() => {});
     if (show) {
       bowl.flush();
       going = true;
-      counter.set(size ?? 0, { duration: 0 });
       await wait(380);
       if (bowl.swims() && place) app.pool = { target: bowl.target, enter: bowl.enter, where: bowl.where };
       asking = false;
     }
     try {
       await answer;
+      erasing = false;
       if (part && !erased!.count) {
         app.pool = null;
         bowl.stop();
@@ -122,8 +146,13 @@
       bowl.stop();
       bowl.leave();
       complain(e);
+      erasing = false;
+      await load();
+      going = busy = asking = drained = false;
+      return;
     }
     await load();
+    if (!part && size !== null) result = { gone: Math.max(0, full - (size ?? 0)), left: size ?? 0 };
     going = busy = asking = drained = false;
   }
   const level = $derived((going && !counter.current) || !size ? 0.3 : Math.min(1, 0.4 + size / 40e9));
@@ -134,11 +163,15 @@
     <div class="bowl"><ToiletBowl bind:this={basin} {level} full={!!size && !drained} /><div class="place" bind:this={place}></div></div>
     <div class="text">
       {#if size === null}
-        <h2>{t('toilet_unknown')}</h2>
+        <h2>{t(erasing ? 'flush_works' : 'toilet_unknown')}</h2>
         <p class="muted">{t('toilet_unknown_sub')}</p>
       {:else if size !== undefined}
-        <p class="figure num">{size ? bytes(going ? counter.current : size) : ''}</p>
-        <h2>{size ? t('toilet_has', { a: '' }).trim() : t('toilet_empty')}</h2>
+        <p class="figure num">{size ? bytes(going || erasing ? counter.current : size) : ''}</p>
+        <h2>{erasing ? t('flush_left') : size ? t('toilet_has', { a: '' }).trim() : t('toilet_empty')}</h2>
+      {/if}
+      {#if erasing && spent >= 5}<p class="muted" transition:expand>{t('flush_wait', { n: count(spent) })}</p>{/if}
+      {#if result && !going}
+        <p transition:expand>{#if result.gone}{t('flush_done', { a: bytes(result.gone) })}{/if}{#if result.left > 1e6}<span class="muted rest">{t('flush_rest', { a: bytes(result.left) })}</span>{/if}</p>
       {/if}
       {#if asking}
         <div transition:expand>
@@ -198,6 +231,7 @@
   .past li + li { border-top: 1px solid var(--line); }
   .past li .btn { font-size: var(--note); padding: 4px 13px; }
   .past small { display: block; }
+  .rest { display: block; }
   .off { opacity: 0.55; }
   .scope { margin-bottom: 14px; }
   .ask { margin-bottom: 14px; }

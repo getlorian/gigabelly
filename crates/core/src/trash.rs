@@ -152,7 +152,9 @@ fn query() -> Option<(u64, u64)> {
 pub fn flush() -> io::Result<()> {
     // Finder handles locked files and the trash of other volumes.
     let out = std::process::Command::new("/usr/bin/osascript")
-        .args(["-e", "tell application \"Finder\" to if (count items of trash) > 0 then empty trash"])
+        // Finder replies when it is done. Without a limit of its own, the request would
+        // fail after two minutes, while a large trash is still being emptied.
+        .args(["-e", "with timeout of 7200 seconds", "-e", "tell application \"Finder\" to if (count items of trash) > 0 then empty trash", "-e", "end timeout"])
         .output()?;
     if out.status.success() {
         Ok(())

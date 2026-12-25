@@ -47,6 +47,8 @@
   const stage = $derived(app.scanning ? 'scan' : app.recalling ? 'recall' : scope ? 'scope' : !o || picking ? 'pick' : 'result');
   let seconds = $state(0);
   let winSize = $state(0);
+  /** Bytes that a cleanup has tried and failed to move. */
+  let stayed = $state(0);
   let binned = $state(0);
   let past = $state.raw<Weigh['points']>([]);
   /** What grew most since the previous scan. */
@@ -73,7 +75,7 @@
     if (!app.overview) return;
     trashSize().then((n) => (binned = n));
     attempt(api.places()).then((p) => { spots = (p ?? []).sort((a, b) => a.root.localeCompare(b.root)); });
-    attempt(api.makeRoom(ALL)).then((r) => { winSize = r?.size ?? 0; });
+    attempt(api.makeRoom(ALL)).then((r) => { winSize = r?.size ?? 0; stayed = r?.stuck.reduce((a, s) => a + (s.tried ? s.size : 0), 0) ?? 0; });
     attempt(api.history()).then((h) => { past = h?.points ?? []; grown = (h?.changes ?? []).filter((c) => c.after - c.before > 5e8).slice(0, 3); });
   });
 
@@ -168,6 +170,14 @@
             <div class="win" {@attach ledge}>
               <div class="grow"><h2>{t('win_title', { a: bytes(winSize) })}</h2><p>{t('win_sub')}</p></div>
               <button class="btn" {@attach bait} onclick={() => openRoom()}>{t('win_go')}</button>
+            </div>
+          </div>
+        {/if}
+        {#if stayed > 5e7}
+          <div class="hold" transition:expand>
+            <div class="binned">
+              <div class="grow"><b>{t('stuck', { a: bytes(stayed) })}</b><p class="muted">{t('stuck_tried')}</p></div>
+              <button class="btn" onclick={() => openRoom()}>{t('stuck_why')}</button>
             </div>
           </div>
         {/if}
