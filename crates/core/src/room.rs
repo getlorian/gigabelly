@@ -5,6 +5,7 @@ use crate::guard::Guard;
 use crate::rules::{Finding, Menu, Risk};
 use crate::running::Running;
 use crate::tree::{NodeId, Tree};
+use std::path::PathBuf;
 
 /// Safe rules by what they cost the user, cheapest first. Rules that are not listed
 /// come last.
@@ -20,19 +21,34 @@ pub struct Room {
     pub picked: Vec<Finding>,
     /// What only the user can decide on. Never picked for them.
     pub yours: Vec<Finding>,
+    /// Safe items that cannot be moved at the moment: in use, or refused before.
+    pub stuck: Vec<NodeId>,
     /// Size of `picked`.
     pub size: u64,
 }
 
-pub fn make(tree: &Tree, guard: &Guard, found: Vec<Finding>, target: u64, running: &Running, now: u64) -> Room {
+/// `refused` holds the items that could not be moved in an earlier cleanup.
+pub fn make(tree: &Tree, guard: &Guard, found: Vec<Finding>, target: u64, running: &Running, refused: &[PathBuf], now: u64) -> Room {
+    let mut stuck = vec![];
     let mut safe: Vec<(usize, &'static str, Menu, NodeId, u64)> = vec![];
     let mut yours = vec![];
     for f in found {
         match f.risk {
             Risk::Safe => {
                 let effort = EFFORT.iter().position(|r| *r == f.rule).unwrap_or(EFFORT.len());
-                // Caches of open programs would be refused, so they must not be promised.
-                safe.extend(f.items.iter().filter(|&&i| !running.uses(&tree.path(i))).map(|&i| (effort, f.rule, f.menu, i, tree.node(i).size)));
+                for &i in &f.items {
+                    let path = tree.path(i);
+                    // Removed by something else since the scan.
+                    if std::fs::symlink_metadata(&path).is_err() {
+                        continue;
+                    }
+                    // These would stay where they are, so their space must not be promised.
+                    if running.uses(&path) || running.within(&path) || refused.contains(&path) {
+                        stuck.push(i);
+                    } else {
+                        safe.push((effort, f.rule, f.menu, i, tree.node(i).size));
+                    }
+                }
             }
             Risk::Careful => yours.push(f),
             Risk::Info => {}
@@ -75,5 +91,6 @@ pub fn make(tree: &Tree, guard: &Guard, found: Vec<Finding>, target: u64, runnin
         yours.push(Finding { rule: "old_files", menu: Menu::Junk, risk: Risk::Careful, size: old.iter().map(|&i| tree.node(i).size).sum(), items: old });
     }
     yours.sort_by_key(|f| std::cmp::Reverse(f.size));
-    Room { picked, yours, size }
+    stuck.sort_by_key(|&i| std::cmp::Reverse(tree.node(i).size));
+    Room { picked, yours, stuck, size }
 }

@@ -102,7 +102,10 @@ export interface Room {
   picked: Suggestion[];
   /** Only the user can decide on these. */
   yours: Suggestion[]; size: number;
+  /** Safe items that cannot be moved now. `tried`: a cleanup has already failed to move them. */
+  stuck: Stuck[];
 }
+export interface Stuck { id: number; path: string; size: number; error: string; tried: boolean }
 export interface Erased { count: number; bytes: number; failed: { path: string; error: string }[] }
 /** A prepared move to another disk. `bytes` are copied, `size` is what the items take now. */
 export interface Job {

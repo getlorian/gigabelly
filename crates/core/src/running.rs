@@ -1,7 +1,7 @@
 //! Which programs run, and whether a cache belongs to one of them. Removing the cache
 //! of a running program can make it fail or lose what it has not written yet.
 
-use crate::guard::key;
+use crate::guard::{inside, key};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 pub struct Running {
     names: BTreeSet<String>,
     makers: BTreeSet<String>,
+    /// Program files of all processes, as made by `key`.
+    files: Vec<String>,
 }
 
 fn plain(s: &str) -> String {
@@ -42,9 +44,13 @@ fn owner(path: &str) -> Option<Vec<String>> {
 impl Running {
     pub fn now() -> Self {
         let mut out = Running::default();
+        #[cfg(any(windows, target_os = "macos"))]
+        let files = programs();
+        #[cfg(any(windows, target_os = "macos"))]
+        out.files.extend(files.iter().map(|p| key(p)));
         #[cfg(target_os = "macos")]
         {
-            let apps: BTreeSet<PathBuf> = programs().iter().filter_map(|p| bundle(p)).filter(|p| !p.starts_with("/System")).collect();
+            let apps: BTreeSet<PathBuf> = files.iter().filter_map(|p| bundle(p)).filter(|p| !p.starts_with("/System")).collect();
             for app in apps {
                 let info = plist::Value::from_file(app.join("Contents/Info.plist")).ok();
                 let text = |k: &str| info.as_ref().and_then(|v| v.as_dictionary()?.get(k)?.as_string()).unwrap_or_default();
@@ -53,7 +59,7 @@ impl Running {
             }
         }
         #[cfg(windows)]
-        for p in programs() {
+        for p in &files {
             if let Some(name) = p.file_stem().and_then(|n| n.to_str()) {
                 out.add("", &[if name.eq_ignore_ascii_case("msedge") { "edge" } else { name }]);
             }
@@ -74,6 +80,12 @@ impl Running {
         }
         // Shorter names would match by accident.
         self.names.retain(|n| n.chars().count() > 2);
+    }
+
+    /// Returns true if a running program was started from inside `dir`.
+    pub fn within(&self, dir: &Path) -> bool {
+        let dir = key(dir);
+        self.files.iter().any(|f| inside(f, &dir))
     }
 
     /// Returns true if `path` is a cache of a running program. Errs toward yes.
@@ -195,6 +207,9 @@ mod tests {
     fn helpers_count_as_their_app() {
         let p = "/Applications/A.app/Contents/Frameworks/A Helper.app/Contents/MacOS/A Helper";
         assert_eq!(bundle(Path::new(p)), Some("/Applications/A.app".into()));
-        assert!(programs().contains(&std::env::current_exe().unwrap().canonicalize().unwrap()));
+        let me = std::env::current_exe().unwrap().canonicalize().unwrap();
+        assert!(programs().contains(&me));
+        let r = Running::now();
+        assert!(r.within(me.parent().unwrap()) && !r.within(&me.with_file_name("other")));
     }
 }

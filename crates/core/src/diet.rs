@@ -61,7 +61,7 @@ pub struct Outcome {
     #[serde(skip)]
     pub trail: Vec<Moved>,
 }
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Failure {
     pub path: String,
     pub error: String,

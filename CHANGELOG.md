@@ -7,13 +7,21 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 **Eklendi**
 - Seçilen klasörün içinde parola kasası (`.kdbx`, `.opvault`, `.agilekeychain`) ya da `wallet.dat` varsa onay penceresi uyarıyor ve dosyanın adını yazıyor. Önceden yalnızca dosyanın kendisi seçilince uyarıyordu
 - Dev Calories, Cargo'nun git önbelleğini, indirilen Gradle sürümlerini, Conda ortamlarını ve paketlerini, Rust araç zincirlerini buluyor. Conda paketleri ve Rust araç zincirleri yalnızca bilgi olarak gösteriliyor, kendi araçlarıyla silinmeleri gerekiyor
+- Çöpe taşıma sırasında Belly öğeleri çöp kutusuna taşıyor. Altında taşınan boyut, kaçıncı öğede olduğu ve öğenin adı yazıyor
+- Taşınamayan öğeler bitiş ekranında boyutu ve sebebiyle görünüyor, oradan yeniden denenebiliyor. Temizlik listesinde de ayrı bir bölümde duruyor
+- The Toilet, boşaltma sürerken kalan boyutu ve geçen süreyi, bitince ne kadar silindiğini ve çöpte ne kaldığını yazıyor
 - `belly` komutu Windows ve Linux için de paketleniyor
 - Mac uygulaması Homebrew ile de kurulabiliyor
 
 **Değişti**
 - Conda kurulumlarının içindeki `__pycache__` klasörleri artık derleme çıktısı olarak önerilmiyor
 
+**Düzeltildi**
+- Yeşil kutu, o an taşınamayacak öğeleri de toplama katıyordu: çalışan bir programın klasörü, az önce taşınamayanlar ve taramadan sonra başka yerden silinenler. Bu yüzden temizlikten sonra aynı boyutu yeniden öneriyordu
+- Mac'te çöpü boşaltmak iki dakikadan uzun sürünce, Finder silmeye devam ettiği hâlde hata çıkıyordu
+
 **Henüz denenmedi**
+- Taşıma ve boşaltma ekranları önizlemede uydurma verilerle denendi. Gerçek ve büyük bir çöple, iki dakikadan uzun süren bir boşaltmayla denenmedi
 - Yeni kurallar uydurma klasörlerle denendi, gerçek bir Conda kurulumuyla denenmedi
 
 ## 0.13.1 (25 Aralık 2026)

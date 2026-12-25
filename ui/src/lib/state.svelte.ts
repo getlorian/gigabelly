@@ -309,7 +309,7 @@ export async function scan(target: Target) {
 let request = 0;
 async function plan(ask: () => Promise<Plan>) {
   if (app.planning) return;
-  app.outcome = app.restored = app.progress = null;
+  app.progress = null;
   const mine = ++request;
   // Planning is usually instant. The progress state appears only after 180 ms.
   const slow = setTimeout(() => { if (mine === request) app.planning = true; }, 180);
@@ -317,6 +317,8 @@ async function plan(ask: () => Promise<Plan>) {
   clearTimeout(slow);
   if (mine !== request) return;
   app.planning = false;
+  // The result of the previous cleanup stays on screen until the new plan is there.
+  app.outcome = app.restored = null;
   app.plan = p ?? null;
 }
 /** The groups that the items of the current plan belong to. */

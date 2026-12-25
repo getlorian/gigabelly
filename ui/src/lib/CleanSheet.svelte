@@ -4,6 +4,7 @@
   import AppPick from './AppPick.svelte';
   import CountUp from './CountUp.svelte';
   import Dots from './Dots.svelte';
+  import Haul from './Haul.svelte';
   import Mascot from './Mascot.svelte';
   import Modal from './Modal.svelte';
   import MoveAway from './MoveAway.svelte';
@@ -15,9 +16,11 @@
   import { expand, numberMs, push } from './motion';
   import { bait } from './whims.svelte';
   import type { Plan } from './api';
-  import { app, closePlan, executePlan, go, undo } from './state.svelte';
+  import { app, closePlan, executePlan, go, openPlan, undo } from './state.svelte';
 
-  const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? (app.leaving.parts[0]?.what === 'program' ? 'uninstall' : 'app') : 'room');
+  /** The items are on their way. Stays true long enough for the scene to be understood. */
+  let hauling = $state(false);
+  const step = $derived(app.restored ? 'restored' : hauling && app.plan ? 'haul' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? (app.leaving.parts[0]?.what === 'program' ? 'uninstall' : 'app') : 'room');
   /** Items whose removal also removes them from other devices through a sync service. */
   const synced = $derived(app.plan?.items.filter((i) => i.cloud) ?? []);
   const services = $derived([...new Set(synced.map((i) => i.cloud!))].join(', '));
@@ -27,7 +30,7 @@
   type Row = Plan['items'][number];
   const rank = (i: Row) => (i.sensitive ? 0 : i.cloud ? 1 : i.changed ? 2 : 3);
   const notes = (i: Row) => [i.sensitive && t(`private_${i.sensitive}`) + (i.vault ? ` (${i.vault})` : ''), i.cloud, i.changed && t('plan_changed')].filter(Boolean).join(', ');
-  const order = { uninstall: -1, room: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
+  const order = { uninstall: -1, room: 0, app: 0, checking: 1, confirm: 2, haul: 3, done: 4, restored: 5 };
   /** The confirmation was reached from a list and leads back to it. */
   const listed = $derived(!!app.leaving || !!app.room);
   let last = 0;
@@ -55,13 +58,28 @@
     return () => clearTimeout(timer);
   });
   let leaving = $state(false);
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** What stayed, grouped by reason, largest first. */
+  const stayed = $derived.by(() => {
+    const sizes = new Map(app.plan?.items.map((i) => [i.path, i]));
+    const all = (app.outcome?.failed ?? []).map((f) => ({ ...f, why: failure(f.error), size: sizes.get(f.path)?.size ?? 0, id: sizes.get(f.path)?.id ?? null }));
+    const why = [...new Set(all.map((f) => f.why))].map((text) => {
+      const l = all.filter((f) => f.why === text);
+      return { text, n: l.length, size: l.reduce((s, f) => s + f.size, 0) };
+    });
+    return { all: all.sort((a, b) => b.size - a.size), size: all.reduce((s, f) => s + f.size, 0), why: why.sort((a, b) => b.size - a.size), ids: all.flatMap((f) => (f.id === null ? [] : [f.id])) };
+  });
   /** Plays the icon exit first. The actual move is often too fast to see. */
   async function yes() {
     if (leaving) return;
     leaving = true;
-    await new Promise((r) => setTimeout(r, numberMs() * 0.9));
+    showFailed = false;
+    await wait(numberMs() * 0.9);
+    hauling = true;
+    const start = performance.now();
     await executePlan();
-    leaving = false;
+    if (app.outcome?.count && !prefersReducedMotion.current) await wait(Math.max(700, 2600 - (performance.now() - start)));
+    hauling = leaving = false;
   }
 
   function close() {
@@ -121,10 +139,12 @@
         {/if}
         <div class="stackd">
           {#if p.items.length}
-            <button class="btn main big" {@attach bait} onclick={yes} disabled={leaving || !!app.progress}>{app.progress?.[1] ? t('working', { n: app.progress[0], m: p.items.length }) : t(synced.length === p.items.length ? 'plan_cloud_yes' : 'plan_yes')}</button>
+            <button class="btn main big" {@attach bait} onclick={yes} disabled={leaving || !!app.progress}>{t(synced.length === p.items.length ? 'plan_cloud_yes' : 'plan_yes')}</button>
           {/if}
           <button class="btn quiet big" onclick={() => (listed ? closePlan() : close())} disabled={leaving || !!app.progress}>{listed ? t('m_back') : t('cancel')}</button>
         </div>
+      {:else if step === 'haul' && app.plan}
+        <Haul items={app.plan.items} total={app.plan.total} done={app.outcome ? app.plan.items.length : app.progress?.[0] ?? 0} moved={app.outcome?.bytes ?? app.progress?.[1] ?? 0} />
       {:else if app.outcome}
         {const o = $derived(app.outcome)}
         <div class="center">
@@ -135,13 +155,20 @@
           {:else}
             <h1>{t('done_nothing')}</h1>
           {/if}
-          {#if o.failed.length}
-            <button class="btn quiet" aria-expanded={showFailed} onclick={() => (showFailed = !showFailed)}>{t('done_failed', { n: count(o.failed.length) })}</button>
-          {/if}
         </div>
+        {#if o.failed.length}
+          <div class="stayed" role="note">
+            <b>{t('done_failed', { a: bytes(stayed.size) })}</b>
+            {#each stayed.why as w (w.text)}<p><span>{w.text}</span><span class="num muted">{t('places', { n: count(w.n) })}, {bytes(w.size)}</span></p>{/each}
+            <div class="row">
+              {#if stayed.ids.length && !app.leaving}<button class="btn" disabled={undoing} onclick={() => openPlan(stayed.ids)}>{t('try_again')}</button>{/if}
+              <button class="btn quiet" aria-expanded={showFailed} onclick={() => (showFailed = !showFailed)}>{t('show_list')}</button>
+            </div>
+          </div>
+        {/if}
         {#if showFailed}
           <div transition:expand>
-            <ul class="paths">{#each o.failed as f (f.path)}<li><span class="cut" title={f.path}>{shortPath(f.path)}</span><span class="muted">{failure(f.error)}</span></li>{/each}</ul>
+            <ul class="paths">{#each stayed.all as f (f.path)}<li><span class="cut" title={f.path}>{shortPath(f.path)}<small>{f.why}</small></span><span class="num muted">{bytes(f.size)}</span></li>{/each}</ul>
           </div>
         {/if}
         <div class="stackd">
@@ -191,5 +218,11 @@
   .alert { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin-top: 14px; padding: 13px 16px; border-radius: 14px; background: var(--fill); font-size: var(--note); }
   .alert b { font-weight: 600; color: var(--bad-text); }
   .alert svg { width: 24px; flex: none; fill: none; stroke: var(--bad-text); stroke-width: 1.6; stroke-linejoin: round; }
+  .stayed { margin-top: 18px; padding: 14px 16px; border-radius: 14px; background: var(--fill); font-size: var(--note); }
+  .stayed b { font-size: var(--lead); font-weight: 600; }
+  .stayed p { display: flex; justify-content: space-between; gap: 16px; margin-top: 4px; }
+  .stayed p > :last-child { flex: none; }
+  .stayed .row { margin-top: 10px; }
+  .stayed .btn:not(.quiet) { background: var(--sheet); }
   .freed { color: var(--good-text); margin-top: 8px; }
 </style>

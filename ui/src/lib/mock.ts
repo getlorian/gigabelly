@@ -101,6 +101,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let stop = false;
 let pending: number[] = [];
 let freed = 0;
+let refused: Item[] = [];
+const removed = new Set<number>();
 /** `#past=3` starts with that many undoable cleanups. */
 let past = Array.from({ length: Number(q.get('past') ?? 0) }, (_, i) => ({ ts: Math.round(now - (i + 1) * 1.3 * day), count: 2 + i, bytes: (3.1 + i * 2.7) * G }));
 let trash = 18.4 * G;
@@ -163,7 +165,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     case 'thumb': return picture(a.id as number);
     case 'undo_list': return past;
     case 'accept_keep': return;
-    case 'undo_batch': past = past.filter((u) => u.ts !== a.ts); await wait(300); return q.has('taken') ? { count: 1, bytes: freed, failed: [{ path: `${H}/Library/Caches/Google`, error: 'undo_taken: x' }] } : { count: 2, bytes: freed, failed: [] };
+    case 'undo_batch': removed.clear(); past = past.filter((u) => u.ts !== a.ts); await wait(300); return q.has('taken') ? { count: 1, bytes: freed, failed: [{ path: `${H}/Library/Caches/Google`, error: 'undo_taken: x' }] } : { count: 2, bytes: freed, failed: [] };
     case 'uninstall_app': since = Date.now(); await wait(300); if (q.get('uninstall') === 'missing') throw 'no_store'; return true;
     case 'uninstall_state': { const gone = Date.now() - since > 5000; return { gone, open: !gone }; }
     case 'uninstall_rest': { const g = apps.apps.find((x) => x.store)!; apps.apps = apps.apps.filter((x) => x !== g); return g.parts.slice(1); }
@@ -204,7 +206,25 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
       const it = all().filter((x, i, l) => pending.includes(x.id) && l.findIndex((y) => y.id === x.id) === i);
       return { token: 'x', items: it.map((i, n) => ({ id: i.id, path: `${i.place}/${i.name}`, size: i.size, files: i.files, dir: i.dir, kind: i.kind, changed: q.has('age') && i.dir, cloud: q.get('cloud') === 'all' || (q.has('cloud') && i.kind === 'media') ? 'iCloud' : null, sensitive: q.has('private') ? (['browser', 'passwords', 'wallet'] as const)[n] ?? null : null, vault: q.has('private') && n === 1 ? 'Family.kdbx' : null })), blocked: [{ path: `${H}/.ssh`, reason: 'secrets' }], total: it.reduce((s, i) => s + i.size, 0), files: it.reduce((s, i) => s + i.files, 0) };
     }
-    case 'execute_plan': { await wait(400); const ts = Math.round(Date.now() / 1000); past = [{ ts, count: 2, bytes: freed }, ...past]; return { count: 2, undo: ts, moved: pending, bytes: freed, files: 10, failed: [] }; }
+    // `#stuck=1` leaves everything but the caches of apps where it is.
+    case 'execute_plan': {
+      const plan = all().filter((x, i, l) => pending.includes(x.id) && l.findIndex((y) => y.id === x.id) === i);
+      const stays = q.has('stuck') ? plan.filter((i) => !i.place.endsWith('/Caches')) : [];
+      let sum = 0;
+      for (const [n, i] of plan.entries()) {
+        if (!stays.includes(i)) sum += i.size;
+        await wait(Number(q.get('slow') ?? 60));
+        tick([n + 1, sum]);
+      }
+      if (stays.length) {
+        refused = stays;
+        pending = pending.filter((i) => !stays.some((x) => x.id === i));
+        freed = sum;
+      }
+      pending.forEach((i) => removed.add(i));
+      refused = refused.filter((i) => !removed.has(i.id));
+      const ts = Math.round(Date.now() / 1000); past = [{ ts, count: 2, bytes: freed }, ...past]; return { count: 2, undo: ts, moved: pending, bytes: freed, files: 10, failed: stays.map((i) => ({ path: `${i.place}/${i.name}`, error: 'in_use: x' })) };
+    }
     case 'toilet_size': return trash;
     // `#own=1`: nothing in the trash but the app's own items.
     case 'toilet_mixed': return !q.has('own');
@@ -220,12 +240,13 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
       await wait(200);
       const picked: Suggestion[] = [];
       let size = 0;
-      for (const s of suggestions.filter((s) => s.risk === 'safe')) {
+      const open = suggestions.filter((s) => s.risk === 'safe' && !s.details.some((d) => refused.includes(d) || removed.has(d.id)));
+      for (const s of open) {
         if (size >= (a.bytes as number)) break;
         picked.push(s);
         size += s.size;
       }
-      return { picked, size, yours: suggestions.filter((s) => s.risk === 'careful') } satisfies Room;
+      return { picked, size, yours: suggestions.filter((s) => s.risk === 'careful'), stuck: refused.map((i) => ({ id: i.id, path: `${i.place}/${i.name}`, size: i.size, error: 'in_use: x', tried: true })) } satisfies Room;
     }
     // `#usb=1` connects a second disk, `#usb=small` a full one.
     case 'move_targets': return q.has('usb') ? [other] : [];
@@ -244,7 +265,11 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     }
     case 'moved_list': return q.has('usb') ? [{ ts: now - day, from: `${H}/Movies/Wedding`, path: '/Volumes/Backup/GigaBelly/Movies/Wedding', disk: 'Backup', size: 41 * G, online: true }, { ts: now - 9 * day, from: `${H}/VMs/old.img`, path: '/Volumes/Red/GigaBelly/VMs/old.img', disk: 'Red', size: 22 * G, online: false }] : [];
     // `#slow=3000` delays the reply, as Finder does with a full trash.
-    case 'toilet_flush': await new Promise((r) => setTimeout(r, Number(q.get('slow') ?? 0))); trash = 0; return;
+    case 'toilet_flush': {
+      const [start, ms] = [trash, Number(q.get('slow') ?? 0)];
+      for (let i = 1; i <= 20; i++) { await wait(ms / 20); trash = start * (1 - i / 20); }
+      return;
+    }
     case 'weight_history': return { root: '/', points: q.has('new') ? [] : [610, 640, 632, 688, 701, 735].map((s, i) => ({ ts: now - (5 - i) * 9 * day, size: s * G, files: 3e6 + i * 1e5, used: (s + 70) * G })), changes: [{ path: `${H}/Library/Containers/com.docker.docker/Data/vms`, name: 'Docker', id: top[0]!.id, before: 40 * G, after: 58 * G }, { path: `${H}/Movies`, name: 'Movies', id: top[1]!.id, before: 80 * G, after: 86.2 * G }, { path: `${H}/Downloads`, name: 'Downloads', id: null, before: 31 * G, after: 27.3 * G }] };
     case 'save_report': return true;
     default: return null;
