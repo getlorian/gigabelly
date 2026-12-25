@@ -557,6 +557,16 @@ export const RULES: Record<string, Rule> = {
     what: ['Packages pnpm shares between your projects.', 'pnpm’in projelerin arasında paylaştırdığı paketler.'],
     after: ['Deleting it frees little, because your projects use the same files. To remove only what is unused, run: pnpm store prune', 'Silmek az yer açar, çünkü projelerin aynı dosyaları kullanıyor. Yalnızca kullanılmayanları silmek için çalıştır: pnpm store prune'],
   },
+  conda_pkgs: {
+    name: ['Conda packages', 'Conda paketleri'],
+    what: ['Packages conda downloaded and shares between your environments.', 'Conda’nın indirdiği ve ortamların arasında paylaştırdığı paketler.'],
+    after: ['Deleting them by hand can free little, because your environments use the same files. To remove only what is unused, run: conda clean --all', 'Elle silmek az yer açabilir, çünkü ortamların aynı dosyaları kullanıyor. Yalnızca kullanılmayanları silmek için çalıştır: conda clean --all'],
+  },
+  rust_toolchains: {
+    name: ['Rust toolchains', 'Rust araç zincirleri'],
+    what: ['The versions of the Rust compiler you installed with rustup.', 'rustup ile kurduğun Rust derleyicisi sürümleri.'],
+    after: ['Projects that need a removed version do not build until you install it again. To see them, run: rustup toolchain list. To remove one: rustup toolchain uninstall, followed by its name', 'Silinen sürümü kullanan projeler, onu yeniden kurana kadar derlenmez. Görmek için çalıştır: rustup toolchain list. Birini silmek için: rustup toolchain uninstall ve sürümün adı'],
+  },
   maven: {
     name: ['Maven repository', 'Maven deposu'],
     what: ['Java libraries your projects downloaded.', 'Java projelerinin indirdiği kütüphaneler.'],

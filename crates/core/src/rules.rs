@@ -56,7 +56,9 @@ const HOME: &[(&str, &str, Menu, Risk)] = &[
     (".cache/pip", "pkg_cache", Dev, Safe),
     (".cache/uv", "pkg_cache", Dev, Safe),
     (".cargo/registry", "pkg_cache", Dev, Safe),
+    (".cargo/git", "pkg_cache", Dev, Safe),
     (".gradle/caches", "pkg_cache", Dev, Safe),
+    (".gradle/wrapper/dists", "pkg_cache", Dev, Safe),
     (".nuget/packages", "pkg_cache", Dev, Safe),
     ("go/pkg/mod", "pkg_cache", Dev, Safe),
     (".yarn/berry/cache", "pkg_cache", Dev, Safe),
@@ -66,6 +68,23 @@ const HOME: &[(&str, &str, Menu, Risk)] = &[
     ("Library/pnpm/store", "pnpm_store", Dev, Info),
     ("AppData/Local/pnpm/store", "pnpm_store", Dev, Info),
     (".local/share/pnpm/store", "pnpm_store", Dev, Info),
+    // rustup keeps its own record of what is installed.
+    (".rustup/toolchains", "rust_toolchains", Dev, Info),
+    // Hard-linked into the environments, like the pnpm store.
+    (".conda/pkgs", "conda_pkgs", Dev, Info),
+    ("miniconda3/pkgs", "conda_pkgs", Dev, Info),
+    ("anaconda3/pkgs", "conda_pkgs", Dev, Info),
+    ("miniforge3/pkgs", "conda_pkgs", Dev, Info),
+    ("AppData/Local/miniconda3/pkgs", "conda_pkgs", Dev, Info),
+    ("AppData/Local/anaconda3/pkgs", "conda_pkgs", Dev, Info),
+    ("AppData/Local/miniforge3/pkgs", "conda_pkgs", Dev, Info),
+    (".conda/envs/*", "venv", Dev, Careful),
+    ("miniconda3/envs/*", "venv", Dev, Careful),
+    ("anaconda3/envs/*", "venv", Dev, Careful),
+    ("miniforge3/envs/*", "venv", Dev, Careful),
+    ("AppData/Local/miniconda3/envs/*", "venv", Dev, Careful),
+    ("AppData/Local/anaconda3/envs/*", "venv", Dev, Careful),
+    ("AppData/Local/miniforge3/envs/*", "venv", Dev, Careful),
     (".m2/repository", "maven", Dev, Careful),
     (".android/avd", "android_avd", Dev, Careful),
     (".cache/torch", "ai_models", Dev, Careful),
@@ -222,6 +241,10 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
             return true;
         }
         if n.flags & F_SKIPPED != 0 {
+            return false;
+        }
+        // A conda installation or environment. Its files belong to it, not to a project.
+        if tree.child_named(id, "conda-meta").is_some() {
             return false;
         }
         let name = tree.name(id);

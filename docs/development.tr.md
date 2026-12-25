@@ -78,9 +78,10 @@ Bir kez: `npx tauri signer generate -w ~/.tauri/gigabelly.key` çalıştır, aç
 Her sürümde:
 
 1. `tools/release-mac.sh` çalıştır.
-2. GitHub iş akışının ürettiği aynı sürümün Windows kurucusunu `target/release-mac/<sürüm>` klasörüne kopyala.
+2. GitHub iş akışının ürettiği aynı sürümün paketlerini (Windows kurucusu, Windows ve Linux için `belly` komutu) `target/release-mac/<sürüm>` klasörüne kopyala.
 3. `TAURI_SIGNING_PRIVATE_KEY_PATH` ve `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` değişkenlerini ayarla, `node tools/release-update.mjs` çalıştır.
 4. Sürümü `v<sürüm>` etiketiyle taslak olarak aç, klasördeki `.sig` dışındaki bütün dosyaları yükle, en son yayımla. Sürüm herkese açıldığı anda uygulama onu görür.
+5. [homebrew-tap](https://github.com/getlorian/homebrew-tap) deposundaki `Casks/gigabelly.rb` dosyasında `version` ve `sha256` satırlarını yeni `.dmg` dosyasına göre değiştir. Özet `SHA256SUMS` içinde.
 
 ### Şaka ve kural eklemek
 
@@ -105,13 +106,15 @@ Her sürümde:
 13. Çalışan bir programın önbelleği silinmez. Son iki haftada değişmiş bir projenin derleme dosyaları asla güvenli diye sunulmaz. İçinde geri gelmeyen bir şey de olan önbellekler, örneğin JetBrains düzenleyicilerinin yerel geçmişi, hiçbir zaman güvenli diye önerilmez.
 14. Başka diske taşırken önce kopyalanır, kopya o diskten geri okunup aslıyla karşılaştırılır. Aslı ancak ondan sonra çöpe gider. Öteki diskte hiçbir şeyin üstüne yazılmaz, yarıda kalan kopya aslına dokunmaz (`relocate.rs`). Uygulama verileri, gizli klasörler, ağ diskleri ve yalnızca bulutta duran dosyalar taşınmaz.
 15. Öteki diskteki kopya doğrulanamıyorsa "Yalnızca buradan attıklarım" aslını silmez.
-16. `sensitive.rs` içinde yeri yazılı tarayıcı profilleri, parola kasaları ve kripto cüzdanları silinebilir, ama onayda ayrıca belirtilir. Profilin içindeki önbellekler için uyarı çıkmaz.
+16. `sensitive.rs` içinde yeri yazılı tarayıcı profilleri, parola kasaları ve kripto cüzdanları silinebilir, ama onayda ayrıca belirtilir. `.kdbx` gibi parola kasaları ve `wallet.dat` dosyaları seçilen klasörün içindeyken de bulunur. Profilin içindeki önbellekler için uyarı çıkmaz.
 
 ## Bu bilgisayarda saklananlar
 
 Mac'te `~/Library/Application Support/app.gigabelly.desktop`, Windows'ta `%APPDATA%\app.gigabelly.desktop` içinde: `state.json` (ayarlar) ve yedeği `state.backup.json`, `history.json` (tartı), `scans/` (en fazla beş yerin son taraması, dosya adları dahil) ve listesi `scans.json`, `undo.json` (son elli temizlik), `moves.json` (başka diske taşınanlar), `cleaned.json` (yeniden dolanları söylemek için temizlenen klasörler). Bozulan bir ayar dosyası `state.damaged.json` adıyla kenara konur. Klasör silinirse uygulama sıfırdan başlar.
 
 ## IT için
+
+`belly` komutu macOS, Windows ve Linux'ta çalışır, yalnızca okur. Uygulamanın kendisi Linux'ta yok.
 
 ```sh
 belly scan /srv --format json --private   # table, csv, html de olur

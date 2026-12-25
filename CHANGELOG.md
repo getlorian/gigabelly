@@ -2,6 +2,20 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## Yayımlanmadı
+
+**Eklendi**
+- Seçilen klasörün içinde parola kasası (`.kdbx`, `.opvault`, `.agilekeychain`) ya da `wallet.dat` varsa onay penceresi uyarıyor ve dosyanın adını yazıyor. Önceden yalnızca dosyanın kendisi seçilince uyarıyordu
+- Dev Calories, Cargo'nun git önbelleğini, indirilen Gradle sürümlerini, Conda ortamlarını ve paketlerini, Rust araç zincirlerini buluyor. Conda paketleri ve Rust araç zincirleri yalnızca bilgi olarak gösteriliyor, kendi araçlarıyla silinmeleri gerekiyor
+- `belly` komutu Windows ve Linux için de paketleniyor
+- Mac uygulaması Homebrew ile de kurulabiliyor
+
+**Değişti**
+- Conda kurulumlarının içindeki `__pycache__` klasörleri artık derleme çıktısı olarak önerilmiyor
+
+**Henüz denenmedi**
+- Yeni kurallar uydurma klasörlerle denendi, gerçek bir Conda kurulumuyla denenmedi
+
 ## 0.13.1 (25 Aralık 2026)
 
 Paketler: `GigaBelly_0.13.1_universal.dmg` ve `belly_0.13.1_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.13.1_x64-setup.exe`, imzasız

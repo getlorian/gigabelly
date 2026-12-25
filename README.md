@@ -79,14 +79,23 @@ He eats everything, but he has manners.
 
 Download it from [Releases](https://github.com/getlorian/gigabelly/releases/latest):
 
-- **Mac** (macOS 12 or later, Apple silicon and Intel): the `.dmg` file. Drag GigaBelly to Applications.
+- **Mac** (macOS 12 or later, Apple silicon and Intel): the `.dmg` file. Drag GigaBelly to Applications. Or with [Homebrew](https://brew.sh): `brew install --cask getlorian/tap/gigabelly`
 - **Windows** (beta): the `.exe` file. Run it to install.
 
 The Mac app is signed and checked by Apple. The Windows package is not signed yet, so Windows warns you the first time: choose **More info > Run anyway**.
 
 GigaBelly is young. It is developed and used on Macs with Apple silicon. The Windows version passes its automatic tests, but has not been tried on a real PC yet.
 
-Comfortable with a terminal? You can [build it yourself](docs/development.md#running-it).
+### For the terminal
+
+`belly` is the same scan as a command, for scripts and servers. It only looks and cannot remove anything. The `belly_…` files on the [Releases](https://github.com/getlorian/gigabelly/releases/latest) page are for macOS, Windows and Linux; the ones for Windows and Linux come with the next version.
+
+```sh
+belly scan ~/Downloads        # what is large in there
+belly disks --fail-above 90   # exit code 2 if a disk is more than 90% full
+```
+
+[More options](docs/development.md#for-it), or [build GigaBelly yourself](docs/development.md#running-it).
 
 ## Feed Belly
 
