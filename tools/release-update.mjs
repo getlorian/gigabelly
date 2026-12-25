@@ -1,6 +1,6 @@
 // Signs the packages that the app installs as an update, and writes latest.json, which
-// tells the app where they are. Run after release-mac.sh, with the Windows installer
-// of the same version copied into target/release-mac/<version>.
+// tells the app where they are. Run after release-mac.sh, with the packages of the same
+// version from the GitHub workflow copied into target/release-mac/<version>.
 // TAURI_SIGNING_PRIVATE_KEY_PATH: key made with `npx tauri signer generate`.
 // TAURI_SIGNING_PRIVATE_KEY_PASSWORD: its password.
 import { spawnSync } from 'node:child_process';
@@ -24,6 +24,8 @@ if (!publicKey) stop('plugins.updater.pubkey in tauri.conf.json is empty');
 if (!process.env.TAURI_SIGNING_PRIVATE_KEY_PATH) stop('TAURI_SIGNING_PRIVATE_KEY_PATH is not set');
 // Every copy of the app is told about a new release, so all packages have to be in it.
 for (const name of [mac, windows]) if (!existsSync(join(dir, name))) stop(`${name} is missing in ${dir}`);
+for (const name of [`belly_${version}_windows.zip`, `belly_${version}_linux_x86_64.tar.gz`, `belly_${version}_linux_aarch64.tar.gz`])
+  if (!existsSync(join(dir, name))) stop(`${name} is missing in ${dir}`);
 
 /** The id that a public key and the signatures made with it have in common. */
 const keyId = (text) => Buffer.from(Buffer.from(text, 'base64').toString().split('\n')[1], 'base64').subarray(2, 10).toString('hex');
