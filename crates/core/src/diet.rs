@@ -1,6 +1,7 @@
 //! Two-step cleanup: build a plan the user can review, then execute exactly that
 //! plan. The UI executes it with an unguessable token, not a list of paths.
 
+use crate::sensitive::Sensitive;
 use crate::dupes::CloneGroup;
 use crate::guard::{in_use, Guard, Refusal, Stamp};
 use crate::running::Running;
@@ -24,6 +25,8 @@ pub struct PlanItem {
     pub changed: bool,
     /// Sync service that would also remove it from other devices.
     pub cloud: Option<String>,
+    /// Holds data that cannot be recreated, such as saved passwords.
+    pub sensitive: Option<Sensitive>,
     /// Set for items found without a scan.
     #[serde(skip)]
     stamp: Option<Stamp>,
@@ -110,7 +113,7 @@ pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGr
                 plan.total += size;
                 plan.files += files as u64;
                 plan.items.push(PlanItem {
-                    id: Some(id), path: path.to_string_lossy().into_owned(), size, files, dir: n.is_dir(), kind: n.kind, changed, cloud: None,
+                    id: Some(id), path: path.to_string_lossy().into_owned(), size, files, dir: n.is_dir(), kind: n.kind, changed, cloud: None, sensitive: None,
                     stamp: None, after: None,
                 });
             }
@@ -150,7 +153,7 @@ pub fn plan_loose(tree: Option<&Tree>, guard: &Guard, parts: &[Loose]) -> Plan {
                 plan.files += p.files as u64;
                 plan.items.push(PlanItem {
                     id: tree.and_then(|t| t.find(&p.path)).filter(|&i| i != ROOT),
-                    size: p.size, files: p.files, dir: p.stamp.dir, kind: if p.stamp.dir { Kind::Folder } else { Kind::of_file(&path) }, path, changed: false, cloud: None,
+                    size: p.size, files: p.files, dir: p.stamp.dir, kind: if p.stamp.dir { Kind::Folder } else { Kind::of_file(&path) }, path, changed: false, cloud: None, sensitive: None,
                     stamp: Some(p.stamp.clone()), after: after.map(|a| a.to_string_lossy().into_owned()),
                 });
             }

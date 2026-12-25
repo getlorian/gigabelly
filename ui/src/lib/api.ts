@@ -70,8 +70,10 @@ export interface Suggestion {
 export interface Army { size: number; waste: number; files: Item[] }
 /** `unread`: HEIC photos that could not be opened and compared. */
 export interface Looks { groups: Army[]; unread: number }
+/** Data that cannot be recreated. */
+export type Sensitive = 'wallet' | 'passwords' | 'browser';
 export interface Plan {
-  token: string; items: { id: number | null; path: string; size: number; files: number; dir: boolean; kind: Kind; changed: boolean; cloud: string | null }[];
+  token: string; items: { id: number | null; path: string; size: number; files: number; dir: boolean; kind: Kind; changed: boolean; cloud: string | null; sensitive: Sensitive | null }[];
   blocked: { path: string; reason: Refusal }[]; total: number; files: number;
 }
 export interface Outcome { count: number; undo: number | null; moved: number[]; bytes: number; files: number; failed: { path: string; error: string }[] }

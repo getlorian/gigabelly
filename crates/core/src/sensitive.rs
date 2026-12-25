@@ -1,0 +1,142 @@
+//! Data of other programs that cannot be recreated: browser profiles, password vaults
+//! and wallets. Removing it is allowed, but the user must be told before confirming.
+
+use crate::diet::Plan;
+use crate::guard::{home, inside, key};
+use crate::running::CACHES;
+use serde::Serialize;
+use std::path::{Path, PathBuf, MAIN_SEPARATOR};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sensitive {
+    Wallet,
+    Passwords,
+    Browser,
+}
+use Sensitive::*;
+
+/// Folders relative to the home folder.
+const IN_HOME: &[(&str, Sensitive)] = &[
+    ("Library/Application Support/Google/Chrome", Browser),
+    ("Library/Application Support/Google/Chrome Beta", Browser),
+    ("Library/Application Support/Google/Chrome Canary", Browser),
+    ("Library/Application Support/Chromium", Browser),
+    ("Library/Application Support/BraveSoftware/Brave-Browser", Browser),
+    ("Library/Application Support/Microsoft Edge", Browser),
+    ("Library/Application Support/Vivaldi", Browser),
+    ("Library/Application Support/Arc", Browser),
+    ("Library/Application Support/com.operasoftware.Opera", Browser),
+    ("Library/Application Support/Firefox", Browser),
+    ("Library/Application Support/zen", Browser),
+    ("Library/Safari", Browser),
+    ("Library/Containers/com.apple.Safari", Browser),
+    ("AppData/Local/Google/Chrome/User Data", Browser),
+    ("AppData/Local/Google/Chrome Beta/User Data", Browser),
+    ("AppData/Local/Google/Chrome SxS/User Data", Browser),
+    ("AppData/Local/Chromium/User Data", Browser),
+    ("AppData/Local/BraveSoftware/Brave-Browser/User Data", Browser),
+    ("AppData/Local/Microsoft/Edge/User Data", Browser),
+    ("AppData/Local/Vivaldi/User Data", Browser),
+    ("AppData/Roaming/Opera Software", Browser),
+    ("AppData/Roaming/Mozilla/Firefox", Browser),
+    ("AppData/Roaming/zen", Browser),
+    ("Library/Group Containers/2BUA8C4S2C.com.1password", Passwords),
+    ("Library/Application Support/1Password", Passwords),
+    ("Library/Application Support/Bitwarden", Passwords),
+    ("Library/Containers/com.bitwarden.desktop", Passwords),
+    ("Library/Application Support/KeePassXC", Passwords),
+    ("AppData/Local/1Password", Passwords),
+    ("AppData/Roaming/Bitwarden", Passwords),
+    ("AppData/Roaming/KeePass", Passwords),
+    ("AppData/Roaming/KeePassXC", Passwords),
+    ("Library/Application Support/Bitcoin", Wallet),
+    ("Library/Application Support/Exodus", Wallet),
+    ("Library/Application Support/Ledger Live", Wallet),
+    ("Library/Application Support/atomic", Wallet),
+    ("Library/Ethereum/keystore", Wallet),
+    ("AppData/Roaming/Bitcoin", Wallet),
+    ("AppData/Local/Bitcoin", Wallet),
+    ("AppData/Roaming/Electrum", Wallet),
+    ("AppData/Roaming/Ethereum/keystore", Wallet),
+    ("AppData/Local/Ethereum/keystore", Wallet),
+    ("AppData/Roaming/Exodus", Wallet),
+    ("AppData/Roaming/Ledger Live", Wallet),
+    ("AppData/Roaming/atomic", Wallet),
+    (".electrum", Wallet),
+    (".ethereum/keystore", Wallet),
+    (".config/solana", Wallet),
+    ("Monero/wallets", Wallet),
+];
+
+pub struct Places {
+    roots: Vec<(String, Sensitive)>,
+}
+
+impl Places {
+    pub fn now() -> Self {
+        home().map_or(Places { roots: vec![] }, |h| Self::for_home(&h))
+    }
+
+    /// Only folders that exist count, so that `Google` without Chrome is not reported.
+    pub fn for_home(home: &Path) -> Self {
+        let found = IN_HOME.iter().map(|(d, s)| (home.join(d), *s)).filter(|(d, _): &(PathBuf, _)| d.is_dir());
+        Places { roots: found.map(|(d, s)| (key(&d), s)).collect() }
+    }
+
+    /// Returns what the path holds. A folder containing a sensitive folder also matches,
+    /// a cache inside one does not. Vault files count anywhere, but are not searched for
+    /// inside other folders.
+    pub fn of(&self, path: &Path) -> Option<Sensitive> {
+        let k = key(path);
+        let name = k.rsplit(MAIN_SEPARATOR).next().unwrap_or(&k);
+        if name == "wallet.dat" {
+            return Some(Wallet);
+        }
+        if [".kdbx", ".opvault", ".agilekeychain"].iter().any(|e| name.ends_with(e)) {
+            return Some(Passwords);
+        }
+        let holds = |root: &str| {
+            inside(root, &k) || inside(&k, root) && !k[root.len()..].split(MAIN_SEPARATOR).any(|p| CACHES.contains(&p))
+        };
+        self.roots.iter().find(|(d, _)| holds(d)).map(|(_, s)| *s)
+    }
+
+    pub fn mark(&self, plan: &mut Plan) {
+        for i in &mut plan.items {
+            i.sensitive = self.of(Path::new(&i.path));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn knows_what_does_not_come_back() {
+        let d = tempfile::tempdir().unwrap();
+        let h = d.path();
+        for f in ["Library/Application Support/Google/Chrome/Default/Cache", "Library/Application Support/Bitwarden", "Library/Application Support/Microsoft", ".electrum/wallets"] {
+            std::fs::create_dir_all(h.join(f)).unwrap();
+        }
+        let on = Places::for_home(h);
+        for (p, want) in [
+            ("Library/Application Support/Google/Chrome", Some(Browser)),
+            ("Library/Application Support/Google", Some(Browser)),
+            ("Library/Application Support/Google/Chrome/Default", Some(Browser)),
+            ("Library/Application Support/Google/Chrome/Default/Cache", None),
+            ("Library/Application Support/Google/Chrome/Default/Code Cache/js", None),
+            ("Library/Application Support/Google/Chrome2", None),
+            ("Library/Application Support/Bitwarden/data.json", Some(Passwords)),
+            ("Library/Application Support/Microsoft", None),
+            ("Library/Application Support/Firefox", None),
+            ("Library/Caches/Google/Chrome", None),
+            (".electrum/wallets/default_wallet", Some(Wallet)),
+            ("Documents/Family.KDBX", Some(Passwords)),
+            ("old/wallet.dat", Some(Wallet)),
+            ("Documents/notes.txt", None),
+        ] {
+            assert_eq!(on.of(&h.join(p)), want, "{p}");
+        }
+    }
+}

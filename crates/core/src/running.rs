@@ -22,7 +22,7 @@ pub(crate) fn is_vague(word: &str) -> bool {
     VAGUE.contains(&word.to_lowercase().as_str())
 }
 /// Folders inside a profile that Chromium and Firefox use as caches.
-const CACHES: &[&str] = &["cache", "code cache", "gpucache", "cache2"];
+pub(crate) const CACHES: &[&str] = &["cache", "code cache", "gpucache", "cache2"];
 const PLACES: &[&str] = &["library/caches", "library/application support", "appdata/local", "appdata/roaming"];
 
 /// Folder names that tell whose cache `path` is, or `None` if it is not a cache.

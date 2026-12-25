@@ -32,6 +32,21 @@ Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaB
   </tr>
 </table>
 
+## İçeriden bir bakış
+
+<img src="docs/map-tr.webp" alt="Belly Map: klasörler daire olarak görünüyor, en büyüğü turuncu, yanında boyut listesi var">
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/diet-tr.webp" alt="Belly Diet: kendini yenileyen önbellekler ve günlükler, önce bakılacak eski kurulum dosyaları ve iPhone yedekleri"></td>
+    <td width="50%"><img src="docs/confirm-tr.webp" alt="Onay penceresi toplam 130 GB'lık üç dosyayı sıralıyor ve çöpe taşınsın mı diye soruyor"></td>
+  </tr>
+  <tr>
+    <td valign="top">Kendini yenileyenler, yalnızca senin karar verebileceklerinden ayrı durur.</td>
+    <td valign="top">Gitmeden önce her dosyayı görürsün.</td>
+  </tr>
+</table>
+
 ## Menüde ne var
 
 | Sayfa | Ne işe yarar |
@@ -56,6 +71,7 @@ Her şeyi yer ama terbiyelidir.
 - **Önce çöpe.** Dosyalar ancak sen sifonu çekip onaylayınca kalıcı olarak silinir.
 - **Sistem dosyalarına dokunmaz.** Anahtarlarına ve "Dokunulmayacaklar" listene de.
 - **Kopyaları temizlerken bir tanesi hep kalır.**
+- **Yeri dolmayacak şeyler için uyarır.** Tanıdığı tarayıcı profillerini, parola yöneticilerini ve kripto cüzdanlarını onaydan önce ayrıca gösterir.
 - **Bulut için uyarır.** iCloud, Dropbox, OneDrive ya da Google Drive'dan silinen şey diğer cihazlarından da gider. Bunu onaylamadan önce söyler.
 - **Diskinde ne olduğu aranızda kalır.** Takip yok. Uygulama internete tek bir şey için çıkar: kendi güncellemesi. Günde bir kez GitHub’a yeni sürüm var mı diye sorar, istersen kapatırsın. Yeni sürümü yalnızca Güncelle’ye basarsan indirir.
 

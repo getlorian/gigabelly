@@ -14,14 +14,19 @@
   import { failure, refusal, t, tj } from './i18n';
   import { expand, numberMs, push } from './motion';
   import { bait } from './whims.svelte';
+  import type { Plan } from './api';
   import { app, closePlan, executePlan, go, undo } from './state.svelte';
 
   const step = $derived(app.restored ? 'restored' : app.outcome ? 'done' : app.plan ? 'confirm' : app.planning ? 'checking' : app.leaving ? (app.leaving.parts[0]?.what === 'program' ? 'uninstall' : 'app') : 'room');
   /** Items whose removal also removes them from other devices through a sync service. */
   const synced = $derived(app.plan?.items.filter((i) => i.cloud) ?? []);
   const services = $derived([...new Set(synced.map((i) => i.cloud!))].join(', '));
-  // Synced items sort first, then changed items.
-  const rank = (i: { cloud: string | null; changed: boolean }) => (i.cloud ? 0 : i.changed ? 1 : 2);
+  /** Kinds of data in the plan that cannot be recreated, the worst loss first. */
+  const personal = $derived((['wallet', 'passwords', 'browser'] as const).filter((s) => app.plan?.items.some((i) => i.sensitive === s)));
+  // Items with a warning sort first, then changed items.
+  type Row = Plan['items'][number];
+  const rank = (i: Row) => (i.sensitive ? 0 : i.cloud ? 1 : i.changed ? 2 : 3);
+  const notes = (i: Row) => [i.sensitive && t(`private_${i.sensitive}`), i.cloud, i.changed && t('plan_changed')].filter(Boolean).join(', ');
   const order = { uninstall: -1, room: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
   /** The confirmation was reached from a list and leads back to it. */
   const listed = $derived(!!app.leaving || !!app.room);
@@ -90,17 +95,23 @@
             <Pile items={p.items} {leaving} />
             <h1><span class="figure num">{bytes(p.total)}</span>{t('plan_ask')}</h1>
             <p class="muted note">{t('plan_note')}</p>
+            {#if personal.length}
+              <div class="alert" role="note">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15.5" r="4" /><path d="M11 12.5 19.5 4M16 7.5l3 3" /></svg>
+                <div><b>{t('plan_private')}</b>{#each personal as s (s)}<p>{t(`private_${s}`)}: {t(`private_${s}_sub`)}</p>{/each}</div>
+              </div>
+            {/if}
             {#if synced.length}
-              <div class="cloud" role="note">
+              <div class="alert" role="note">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.5A3.75 3.75 0 0 1 17.5 18.5Z" /></svg>
                 <div><b>{t('plan_cloud')}</b><p>{p.items.length === 1 ? t('plan_cloud_one', { s: services }) : t('plan_cloud_sub', { n: count(synced.length), s: services })}</p></div>
               </div>
             {/if}
           {:else}<h1>{t('plan_none')}</h1>{/if}
         </div>
-        {#if p.items.length && (!app.room || synced.length || p.items.some((i) => i.changed))}
+        {#if p.items.length && (!app.room || personal.length || synced.length || p.items.some((i) => i.changed))}
           <ul class="paths">
-            {#each [...p.items].sort((a, b) => rank(a) - rank(b)).slice(0, 200) as i (i.path)}<li><span class="cut" title={i.path}>{shortPath(i.path)}{#if i.cloud || i.changed}<small>{[i.cloud, i.changed && t('plan_changed')].filter(Boolean).join(', ')}</small>{/if}</span><span class="num muted">{bytes(i.size)}</span></li>{/each}
+            {#each [...p.items].sort((a, b) => rank(a) - rank(b)).slice(0, 200) as i (i.path)}<li><span class="cut" title={i.path}>{shortPath(i.path)}{#if notes(i)}<small>{notes(i)}</small>{/if}</span><span class="num muted">{bytes(i.size)}</span></li>{/each}
             {#if p.items.length > 200}<li class="muted">+{count(p.items.length - 200)}</li>{/if}
           </ul>
         {/if}
@@ -177,8 +188,8 @@
   .belly { width: 180px; }
   h1 .figure { display: block; }
   .note { max-width: 40ch; }
-  .cloud { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin-top: 14px; padding: 13px 16px; border-radius: 14px; background: var(--fill); font-size: var(--note); }
-  .cloud b { font-weight: 600; color: var(--bad-text); }
-  .cloud svg { width: 24px; flex: none; fill: none; stroke: var(--bad-text); stroke-width: 1.6; stroke-linejoin: round; }
+  .alert { display: flex; gap: 12px; align-items: flex-start; text-align: left; margin-top: 14px; padding: 13px 16px; border-radius: 14px; background: var(--fill); font-size: var(--note); }
+  .alert b { font-weight: 600; color: var(--bad-text); }
+  .alert svg { width: 24px; flex: none; fill: none; stroke: var(--bad-text); stroke-width: 1.6; stroke-linejoin: round; }
   .freed { color: var(--good-text); margin-top: 8px; }
 </style>
