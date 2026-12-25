@@ -78,9 +78,10 @@ Once: `npx tauri signer generate -w ~/.tauri/gigabelly.key`, then put the public
 For each release:
 
 1. Run `tools/release-mac.sh`.
-2. Copy the Windows installer of the same version, built by the GitHub workflow, into `target/release-mac/<version>`.
+2. Copy the packages of the same version built by the GitHub workflow (the Windows installer and the `belly` command for Windows and Linux) into `target/release-mac/<version>`.
 3. Set `TAURI_SIGNING_PRIVATE_KEY_PATH` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, then run `node tools/release-update.mjs`.
 4. Create the release as a draft with the tag `v<version>`, upload all files of the folder except `.sig`, and only then publish it. The app sees a release as soon as it is public.
+5. In [homebrew-tap](https://github.com/getlorian/homebrew-tap), set `version` and `sha256` in `Casks/gigabelly.rb` to those of the new `.dmg`. The checksum is in `SHA256SUMS`.
 
 ### Adding texts and rules
 
@@ -105,13 +106,15 @@ For each release:
 13. The cache of a running program is not removed. Build files of a project changed in the last two weeks are never offered as safe. Caches that also hold something that does not come back, such as the local history of JetBrains IDEs, are never offered as safe either.
 14. Moving to another disk copies first, reads the copy back from that disk and compares it. Only then does the original go to the trash. Nothing on the other disk is overwritten, and an interrupted copy leaves the original in place (`relocate.rs`). App data, hidden folders, network drives and files that are only in the cloud are left out.
 15. While the copy on the other disk cannot be checked, the original is not erased by "Only what I removed here".
-16. Browser profiles, password vaults and crypto wallets in the places listed in `sensitive.rs` can be removed, but the confirmation points them out. Caches inside a profile are not reported.
+16. Browser profiles, password vaults and crypto wallets in the places listed in `sensitive.rs` can be removed, but the confirmation points them out. Password vaults such as `.kdbx` and `wallet.dat` files are also found inside a selected folder. Caches inside a profile are not reported.
 
 ## Data stored on this computer
 
 On macOS in `~/Library/Application Support/app.gigabelly.desktop`, on Windows in `%APPDATA%\app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json` and `undo.json` (last fifty cleanups) `moves.json` (what was moved to other disks) and `cleaned.json` (folders that were cleaned, to tell which fill up again). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
 
 ## For IT
+
+The `belly` command runs on macOS, Windows and Linux and only reads. The app itself does not exist for Linux.
 
 ```sh
 belly scan /srv --format json --private   # also table, csv, html

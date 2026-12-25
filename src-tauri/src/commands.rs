@@ -1159,7 +1159,7 @@ pub async fn make_plan(app: App<'_>, ids: Vec<NodeId>, groups: Groups, scan: u64
             let old = now_secs().saturating_sub(t.scanned_at) > FRESH;
             let mut plan = diet::plan(t, &b.guard(), &ids, groups.as_ref().map(|g| g.as_slice()), old.then_some(&look));
             cloud::Places::now().mark(&mut plan);
-            sensitive::Places::now().mark(&mut plan);
+            sensitive::Places::now().mark(&mut plan, Some(t));
             *b.plan.lock().unwrap() = Some(plan.clone());
             Ok(plan)
         })
@@ -1709,7 +1709,7 @@ pub async fn plan_apps(app: App<'_>, keys: Vec<u32>) -> Res<Plan> {
         let tree = b.tree.read().unwrap();
         let mut plan = diet::plan_loose(tree.as_ref(), &b.guard(), &parts);
         cloud::Places::now().mark(&mut plan);
-        sensitive::Places::now().mark(&mut plan);
+        sensitive::Places::now().mark(&mut plan, tree.as_ref());
         *b.plan.lock().unwrap() = Some(plan.clone());
         Ok(plan)
     })

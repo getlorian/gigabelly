@@ -87,7 +87,10 @@ export const KNOWN: readonly (readonly [RegExp, Known])[] = [
   [/^~\/\.lmstudio(\/models)?$/, { rule: 'ai_models' }],
   [/^~\/\.cache\/(huggingface|torch)$/, { rule: 'ai_models' }],
   [/\.(gguf|safetensors)$/, { rule: 'ai_models' }],
-  [/^~\/(\.npm|\.cargo\/registry|\.gradle\/caches|\.nuget\/packages|go\/pkg\/mod|\.cache\/(pip|uv))$/, { rule: 'pkg_cache' }],
+  [/^~\/(\.npm|\.cargo\/(registry|git)|\.gradle\/(caches|wrapper(\/dists)?)|\.nuget\/packages|go\/pkg\/mod|\.cache\/(pip|uv))$/, { rule: 'pkg_cache' }],
+  [/^~\/\.rustup(\/toolchains(\/[^\/]+)?)?$/, { rule: 'rust_toolchains' }],
+  [/^~\/(\.conda|(appdata\/local\/)?(miniconda|anaconda|miniforge)3)\/pkgs$/, { rule: 'conda_pkgs' }],
+  [/^~\/(\.conda|(appdata\/local\/)?(miniconda|anaconda|miniforge)3)\/envs(\/[^\/]+)?$/, { rule: 'venv' }],
   [/^~\/\.m2\/repository$/, { rule: 'maven' }],
   [/^~\/\.android\/avd$/, { rule: 'android_avd' }],
   [/^(\/opt\/homebrew|\/usr\/local\/cellar)$/, {

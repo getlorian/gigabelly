@@ -188,7 +188,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     case 'plan_apps': {
       const it = [...apps.apps, ...apps.orphans].flatMap((x) => x.parts).filter((p) => (a.keys as number[]).includes(p.key));
       freed = it.reduce((s, i) => s + i.size, 0);
-      return { token: 'x', items: it.map((p) => ({ id: null, path: p.path, size: p.size, files: p.files, dir: true, kind: 'folder' as Kind, changed: false, cloud: null, sensitive: null })), blocked: [], total: freed, files: 9 };
+      return { token: 'x', items: it.map((p) => ({ id: null, path: p.path, size: p.size, files: p.files, dir: true, kind: 'folder' as Kind, changed: false, cloud: null, sensitive: null, vault: null })), blocked: [], total: freed, files: 9 };
     }
     case 'keep': { const i = all().find((x) => x.id === a.id)!; keep.push({ path: `${i.place}/${i.name}`, skip: a.skip as boolean }); return [...keep]; }
     case 'unkeep': keep.splice(keep.findIndex((k) => k.path === a.path), 1); return [...keep];
@@ -202,7 +202,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
       pending = a.ids as number[];
       freed = all().filter((x, i, l) => pending.includes(x.id) && l.findIndex((y) => y.id === x.id) === i).reduce((s, i) => s + i.size, 0);
       const it = all().filter((x, i, l) => pending.includes(x.id) && l.findIndex((y) => y.id === x.id) === i);
-      return { token: 'x', items: it.map((i, n) => ({ id: i.id, path: `${i.place}/${i.name}`, size: i.size, files: i.files, dir: i.dir, kind: i.kind, changed: q.has('age') && i.dir, cloud: q.get('cloud') === 'all' || (q.has('cloud') && i.kind === 'media') ? 'iCloud' : null, sensitive: q.has('private') ? (['browser', 'passwords', 'wallet'] as const)[n] ?? null : null })), blocked: [{ path: `${H}/.ssh`, reason: 'secrets' }], total: it.reduce((s, i) => s + i.size, 0), files: it.reduce((s, i) => s + i.files, 0) };
+      return { token: 'x', items: it.map((i, n) => ({ id: i.id, path: `${i.place}/${i.name}`, size: i.size, files: i.files, dir: i.dir, kind: i.kind, changed: q.has('age') && i.dir, cloud: q.get('cloud') === 'all' || (q.has('cloud') && i.kind === 'media') ? 'iCloud' : null, sensitive: q.has('private') ? (['browser', 'passwords', 'wallet'] as const)[n] ?? null : null, vault: q.has('private') && n === 1 ? 'Family.kdbx' : null })), blocked: [{ path: `${H}/.ssh`, reason: 'secrets' }], total: it.reduce((s, i) => s + i.size, 0), files: it.reduce((s, i) => s + i.files, 0) };
     }
     case 'execute_plan': { await wait(400); const ts = Math.round(Date.now() / 1000); past = [{ ts, count: 2, bytes: freed }, ...past]; return { count: 2, undo: ts, moved: pending, bytes: freed, files: 10, failed: [] }; }
     case 'toilet_size': return trash;

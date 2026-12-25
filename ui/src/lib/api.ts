@@ -73,7 +73,7 @@ export interface Looks { groups: Army[]; unread: number }
 /** Data that cannot be recreated. */
 export type Sensitive = 'wallet' | 'passwords' | 'browser';
 export interface Plan {
-  token: string; items: { id: number | null; path: string; size: number; files: number; dir: boolean; kind: Kind; changed: boolean; cloud: string | null; sensitive: Sensitive | null }[];
+  token: string; items: { id: number | null; path: string; size: number; files: number; dir: boolean; kind: Kind; changed: boolean; cloud: string | null; sensitive: Sensitive | null; vault: string | null }[];
   blocked: { path: string; reason: Refusal }[]; total: number; files: number;
 }
 export interface Outcome { count: number; undo: number | null; moved: number[]; bytes: number; files: number; failed: { path: string; error: string }[] }

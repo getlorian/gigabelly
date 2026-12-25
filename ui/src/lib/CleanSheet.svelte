@@ -26,7 +26,7 @@
   // Items with a warning sort first, then changed items.
   type Row = Plan['items'][number];
   const rank = (i: Row) => (i.sensitive ? 0 : i.cloud ? 1 : i.changed ? 2 : 3);
-  const notes = (i: Row) => [i.sensitive && t(`private_${i.sensitive}`), i.cloud, i.changed && t('plan_changed')].filter(Boolean).join(', ');
+  const notes = (i: Row) => [i.sensitive && t(`private_${i.sensitive}`) + (i.vault ? ` (${i.vault})` : ''), i.cloud, i.changed && t('plan_changed')].filter(Boolean).join(', ');
   const order = { uninstall: -1, room: 0, app: 0, checking: 1, confirm: 2, done: 3, restored: 4 };
   /** The confirmation was reached from a list and leads back to it. */
   const listed = $derived(!!app.leaving || !!app.room);

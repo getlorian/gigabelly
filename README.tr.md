@@ -79,14 +79,23 @@ Her şeyi yer ama terbiyelidir.
 
 [Releases](https://github.com/getlorian/gigabelly/releases/latest) sayfasından indir:
 
-- **Mac** (macOS 12 ve sonrası, Apple Silicon ve Intel): `.dmg` dosyası. GigaBelly'yi Uygulamalar klasörüne sürükle.
+- **Mac** (macOS 12 ve sonrası, Apple Silicon ve Intel): `.dmg` dosyası. GigaBelly'yi Uygulamalar klasörüne sürükle. Ya da [Homebrew](https://brew.sh) ile: `brew install --cask getlorian/tap/gigabelly`
 - **Windows** (beta): `.exe` dosyası. Çalıştır, kurulur.
 
 Mac uygulaması imzalı ve Apple'ın denetiminden geçti. Windows paketi henüz imzalı değil, bu yüzden Windows ilk açılışta uyarır: **Ek bilgi > Yine de çalıştır**'ı seç.
 
 GigaBelly daha genç. Apple Silicon Mac'lerde geliştiriliyor ve kullanılıyor. Windows sürümü otomatik testlerden geçiyor ama gerçek bir PC'de henüz denenmedi.
 
-Terminalle aran iyiyse [kendin derleyebilirsin](docs/development.tr.md#çalıştırma).
+### Terminal için
+
+`belly`, aynı taramanın komut hali. Betikler ve sunucular için. Yalnızca bakar, hiçbir şey silemez. [Releases](https://github.com/getlorian/gigabelly/releases/latest) sayfasındaki `belly_…` dosyaları macOS, Windows ve Linux için. Windows ve Linux dosyaları sonraki sürümle geliyor.
+
+```sh
+belly scan ~/Downloads        # orada ne büyük
+belly disks --fail-above 90   # bir disk %90'ı geçtiyse çıkış kodu 2
+```
+
+[Diğer seçenekler](docs/development.tr.md#it-için) ya da [kendin derle](docs/development.tr.md#çalıştırma).
 
 ## Belly'yi besle
 

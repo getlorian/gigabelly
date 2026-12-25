@@ -4,10 +4,12 @@
 use crate::diet::Plan;
 use crate::guard::{home, inside, key};
 use crate::running::CACHES;
+use crate::tree::Tree;
 use serde::Serialize;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// Ordered by how bad the loss is, the worst first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Sensitive {
     Wallet,
@@ -69,6 +71,37 @@ const IN_HOME: &[(&str, Sensitive)] = &[
     ("Monero/wallets", Wallet),
 ];
 
+/// Recognizes a vault or wallet by its file name, wherever it is.
+fn vault(name: &str) -> Option<Sensitive> {
+    let ends = |e: &str| name.len() >= e.len() && name.as_bytes()[name.len() - e.len()..].eq_ignore_ascii_case(e.as_bytes());
+    if name.eq_ignore_ascii_case("wallet.dat") {
+        Some(Wallet)
+    } else {
+        [".kdbx", ".opvault", ".agilekeychain"].iter().any(|e| ends(e)).then_some(Passwords)
+    }
+}
+
+type Found = Option<(Sensitive, String)>;
+
+/// Keeps the worst find.
+fn note(best: &mut Found, name: &str) {
+    if let Some(s) = vault(name) {
+        if best.as_ref().is_none_or(|(b, _)| s < *b) {
+            *best = Some((s, name.to_string()));
+        }
+    }
+}
+
+/// Searches a folder on disk. Links are not followed.
+fn search(dir: &Path, best: &mut Found) {
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        note(best, &e.file_name().to_string_lossy());
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            search(&e.path(), best);
+        }
+    }
+}
+
 pub struct Places {
     roots: Vec<(String, Sensitive)>,
 }
@@ -85,16 +118,12 @@ impl Places {
     }
 
     /// Returns what the path holds. A folder containing a sensitive folder also matches,
-    /// a cache inside one does not. Vault files count anywhere, but are not searched for
-    /// inside other folders.
+    /// a cache inside one does not. Vault files count anywhere. `mark` also searches for
+    /// them inside folders.
     pub fn of(&self, path: &Path) -> Option<Sensitive> {
         let k = key(path);
-        let name = k.rsplit(MAIN_SEPARATOR).next().unwrap_or(&k);
-        if name == "wallet.dat" {
-            return Some(Wallet);
-        }
-        if [".kdbx", ".opvault", ".agilekeychain"].iter().any(|e| name.ends_with(e)) {
-            return Some(Passwords);
+        if let Some(s) = vault(k.rsplit(MAIN_SEPARATOR).next().unwrap_or(&k)) {
+            return Some(s);
         }
         let holds = |root: &str| {
             inside(root, &k) || inside(&k, root) && !k[root.len()..].split(MAIN_SEPARATOR).any(|p| CACHES.contains(&p))
@@ -102,9 +131,28 @@ impl Places {
         self.roots.iter().find(|(d, _)| holds(d)).map(|(_, s)| *s)
     }
 
-    pub fn mark(&self, plan: &mut Plan) {
+    /// `tree` is the scan the plan was made from. A folder that is not in it, or that
+    /// changed since, is searched on disk.
+    pub fn mark(&self, plan: &mut Plan, tree: Option<&Tree>) {
         for i in &mut plan.items {
             i.sensitive = self.of(Path::new(&i.path));
+            if !i.dir {
+                continue;
+            }
+            let mut best = None;
+            match (tree, i.id) {
+                (Some(t), Some(id)) if !i.changed => t.walk(id, &mut |c, _| {
+                    if c != id {
+                        note(&mut best, t.name(c));
+                    }
+                    true
+                }),
+                _ => search(Path::new(&i.path), &mut best),
+            }
+            if let Some((s, name)) = best {
+                i.sensitive = Some(i.sensitive.map_or(s, |known| known.min(s)));
+                i.vault = Some(name);
+            }
         }
     }
 }

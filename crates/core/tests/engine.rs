@@ -576,3 +576,45 @@ fn growth_is_named_once_and_precisely() {
         assert_eq!(history::short_name(path), name);
     }
 }
+
+#[test]
+fn a_vault_inside_a_folder_is_pointed_out() {
+    use belly_core::sensitive::{Places, Sensitive};
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    for f in ["old/deep/er/Family.KDBX", "both/a.kdbx", "both/x/wallet.dat", "plain/notes.txt", "later/notes.txt"] {
+        put(&home.join(f), 10, 1);
+    }
+    let t = scan_dir(&home);
+    // Saved after the scan.
+    put(&home.join("later/new/b.kdbx"), 10, 1);
+    let ids: Vec<_> = ["old", "both", "plain", "later"].iter().map(|f| t.find(&home.join(f)).unwrap()).collect();
+    let mut p = diet::plan(&t, &Guard::for_home(Some(home.clone())), &ids, None, None);
+    p.items.iter_mut().for_each(|i| i.changed = i.path.ends_with("later"));
+    Places::for_home(&home).mark(&mut p, Some(&t));
+    let of = |f: &str| p.items.iter().find(|i| i.path.ends_with(f)).map(|i| (i.sensitive, i.vault.as_deref())).unwrap();
+    assert_eq!(of("old"), (Some(Sensitive::Passwords), Some("Family.KDBX")));
+    assert_eq!(of("both"), (Some(Sensitive::Wallet), Some("wallet.dat")));
+    assert_eq!(of("plain"), (None, None));
+    assert_eq!(of("later"), (Some(Sensitive::Passwords), Some("b.kdbx")));
+}
+
+#[test]
+fn conda_and_rust_are_cleaned_with_their_own_tools() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    for f in [
+        "miniconda3/conda-meta/history", "miniconda3/pkgs/numpy/a", "miniconda3/lib/__pycache__/a", "miniconda3/envs/ml/lib/__pycache__/a",
+        ".rustup/toolchains/stable/a", ".cargo/git/db/a", ".gradle/wrapper/dists/gradle-9/a",
+    ] {
+        put(&home.join(f), 2_000_000, 1);
+    }
+    let t = scan_dir(&home);
+    let f = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs() + 30 * 86_400);
+    let of = |r: &str| f.iter().find(|f| f.rule == r).map(|f| (f.risk, f.items.len()));
+    assert_eq!(of("conda_pkgs"), Some((rules::Risk::Info, 1)));
+    assert_eq!(of("rust_toolchains"), Some((rules::Risk::Info, 1)));
+    assert_eq!(of("venv"), Some((rules::Risk::Careful, 1)));
+    assert_eq!(of("pkg_cache"), Some((rules::Risk::Safe, 2)));
+    assert_eq!(of("build_output"), None);
+}
