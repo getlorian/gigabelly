@@ -8,14 +8,14 @@
   import { bytes } from './format';
   import { t } from './i18n';
   import { expand } from './motion';
-  import { ALL, app, attempt, gigabyte, go, openPlan, type RoomState } from './state.svelte';
+  import { ALL, app, attempt, gigabyte, go, openPlan, trashSize, type RoomState } from './state.svelte';
 
   let { room, onclose }: { room: RoomState; onclose: () => void } = $props();
   const AMOUNTS = [5, 10, 20, 50];
   const all = $derived(room.bytes === ALL);
   /** In gigabytes, 0 for everything. */
   const amount = $derived(all ? 0 : Math.round(room.bytes / gigabyte()));
-  /** What this app has moved to the trash and what still takes up space there. */
+  /** What still takes up space in the trash. */
   let waiting = $state(0);
   let asked = 0;
 
@@ -34,7 +34,7 @@
   }
   onMount(() => {
     if (!room.data) ask();
-    attempt(api.undoList()).then((u) => (waiting = (u ?? []).reduce((s, x) => s + x.bytes, 0)));
+    trashSize().then((n) => (waiting = n));
   });
 
   const lists = $derived(room.data ? [...room.data.picked, ...room.data.yours] : []);

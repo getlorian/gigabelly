@@ -71,10 +71,30 @@ impl Snapshot {
 /// Smallest change that is reported, in bytes.
 const SMALL: u64 = 10_000_000;
 
+/// Folder sizes as if the trash did not exist. Otherwise every cleanup would be reported as
+/// growth of the trash.
+fn without_trash(folders: &[(String, u64)]) -> HashMap<String, u64> {
+    let trash = |p: &str| p.split(['/', '\\']).any(crate::guard::is_trash);
+    let mut out: HashMap<String, u64> = folders.iter().filter(|(p, _)| !trash(p)).cloned().collect();
+    for (path, size) in folders.iter().filter(|(p, _)| trash(p)) {
+        let up = path.rfind(['/', '\\']).map_or("", |i| &path[..i]);
+        // Only the trash folder itself counts, its size includes what is below it.
+        if trash(up) {
+            continue;
+        }
+        for (i, _) in path.match_indices(['/', '\\']) {
+            if let Some(s) = out.get_mut(&path[..i]) {
+                *s = s.saturating_sub(*size);
+            }
+        }
+    }
+    out
+}
+
 /// Where the difference comes from. Folders are named as precisely as possible, and no
 /// change is listed twice: not for a folder and again for the one around it.
 pub fn diff(old: &Snapshot, new: &Snapshot) -> Vec<Change> {
-    let sizes = |s: &Snapshot| -> HashMap<String, u64> { s.folders.iter().cloned().collect() };
+    let sizes = |s: &Snapshot| without_trash(&s.folders);
     let (before, after) = (sizes(old), sizes(new));
     // Only the largest folders are stored. One that is missing from a full list may have
     // been anything up to the smallest one in it.

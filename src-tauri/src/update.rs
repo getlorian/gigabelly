@@ -1,7 +1,12 @@
-//! Asks GitHub for the number of the latest release. This is the only network access
-//! of the app. Nothing is downloaded or installed; the user opens the release page.
+//! Asks GitHub for the number of the latest release and, only when the user asks for it,
+//! downloads and installs that release. This is the only network access of the app.
 
+use crate::commands::Belly;
+use serde::Serialize;
+use std::sync::Arc;
 use std::time::Duration;
+use tauri::AppHandle;
+use tauri_plugin_updater::UpdaterExt;
 
 /// Redirects to the page of the latest release, whose address ends with its tag. The
 /// API would answer too, but its hourly limit is shared by everyone behind an address.
@@ -44,6 +49,51 @@ fn latest_tag(page: &str) -> Result<Option<String>, String> {
     };
     let to = reply.headers().get("location").and_then(|v| v.to_str().ok());
     Ok(to.and_then(|to| to.split_once("/releases/tag/")).map(|(_, tag)| tag.to_string()))
+}
+
+/// Progress of an update, for the window.
+#[derive(Clone, Copy, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    /// Percent downloaded.
+    Download(u8),
+    /// Waits for a running scan, cleanup or move.
+    Wait,
+    Install,
+}
+
+/// Downloads the latest release, checks its signature, replaces the app and restarts it.
+/// The address and the public key are in tauri.conf.json.
+pub async fn install(app: AppHandle, belly: Arc<Belly>, tell: impl Fn(Step) + Send + 'static) -> Result<(), String> {
+    let failed = |e: tauri_plugin_updater::Error| format!("update_not_installed: {e}");
+    // No limit for the whole download, which can be slow, only for a connection that hangs.
+    let updater = app.updater_builder().configure_client(|c| c.user_agent("GigaBelly").connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(30)));
+    let release = updater.build().map_err(failed)?.check().await.map_err(failed)?.ok_or("update_not_installed: no package")?;
+
+    tell(Step::Download(0));
+    let (mut done, mut shown) = (0, 0);
+    let progress = |n: usize, total: Option<u64>| {
+        done += n as u64;
+        let percent = total.filter(|&t| t > 0).map_or(0, |t| (done * 100 / t).min(100) as u8);
+        if percent != shown {
+            shown = percent;
+            tell(Step::Download(percent));
+        }
+    };
+    let package = release.download(progress, || ()).await.map_err(failed)?;
+
+    let handle = app.clone();
+    let work = move || {
+        belly.pause_for_update(|| tell(Step::Wait), || {
+            tell(Step::Install);
+            belly.expect_version(&release.version)?;
+            // Ends the process on Windows, where the installer starts the app again.
+            release.install(package).map_err(failed).inspect_err(|_| drop(belly.expect_version("")))?;
+            handle.request_restart();
+            Ok(())
+        })
+    };
+    tauri::async_runtime::spawn_blocking(work).await.map_err(|e| format!("crashed: {e}"))?
 }
 
 #[cfg(test)]

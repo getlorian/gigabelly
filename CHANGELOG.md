@@ -2,6 +2,86 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.13.0 (25 Aralık 2026)
+
+Paketler: `GigaBelly_0.13.0_universal.dmg` ve `belly_0.13.0_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.13.0_x64-setup.exe`, imzasız
+
+**Eklendi**
+- App Buffet, bir mağazanın kurduğu oyunları gerçek boyutuyla gösteriyor ve kaldırmayı o mağazaya açtırıyor. Mac'te Steam ve Epic Games, Windows'ta Epic Games. Windows'taki Steam oyunları zaten listedeydi. Önce soruyor, dosyaların çöpe gitmeyeceğini söylüyor, oyun gidince kalan kısayolu gösteriyor
+- Belly Diet, Dev Calories ve temizlik listesinde, daha önce temizlenen bir yer yeniden dolduysa son temizlik tarihi ve ne kadarının geri geldiği yazıyor
+- Finder'da ve Windows Gezgini'nde bir klasöre ya da diske sağ tıklayınca "GigaBelly ile tara"
+- Menü çubuğundaki (Windows'ta saatin yanındaki) simgeye tıklayınca küçük bir cam pencere açılıyor (macOS 26'da Liquid Glass, Windows'ta Acrylic): boş yer, hemen açılabilecek miktar, en çok büyüyen üç yer ve kısa yollar. "Tara" büyük pencereyi açmadan, orada tarıyor. Menü sağ tıkta. Pencere beş dakika kullanılmazsa bellekten atılıyor
+- Bildirime tıklayınca ilgili sayfa açılıyor. Disk dolduğunda bildirim, ne kadarının hemen açılabileceğini de söylüyor
+- Çöpte bekleyen miktar ana sayfada, simge penceresinde ve disk doldu bildiriminde yazıyor. Temizlik listesi artık yalnızca GigaBelly'nin attıklarını değil, çöpün tamamını sayıyor
+- **Güncelle düğmesi.** Yeni sürüm artık tek tıkla iniyor, imzası denetleniyor, kuruluyor ve uygulama yeniden açılıyor. Süren bir tarama, temizlik ya da taşıma varsa bitmesini bekliyor. Kurulamazsa eski sürüm yerinde kalıyor ve indirme sayfası öneriliyor
+- **Aradaki fark ne?** Ana sayfada, taramadaki toplam ile diskin dolu görünen kısmı tutmuyorsa nedenini satır satır gösteriyor: iki kez sayılan kopyalar, taramanın göremediği ya da dışında kalan yer, sistemin gerekince boşaltacağı yer
+- Seçili dosyaların listesi alttaki çubuktan açılıyor, tek tek çıkarılabiliyor
+
+**Değişti**
+- Seçim sayfa ya da klasör değiştirince silinmiyor. Farklı sayfalardan toplanıp tek seferde çöpe atılabiliyor. Kopyalardan biri yine her zaman kalıyor
+- Disk doldu bildirimi, durum kötüleşirse yeniden geliyor: %95'te ve 5 GB'tan az yer kalınca
+- Menü çubuğundaki simge tek renk bir Belly oldu, sistemin öbür simgeleriyle uyumlu. Windows'ta görev çubuğunun rengine göre siyah ya da beyaz
+- Bildirimler sistemin güncel bildirim altyapısını kullanıyor. Mac, "Diske göz kulak ol" açıksa bir kez izin soruyor
+
+**Düzeltildi**
+- JetBrains ve Android Studio önbellekleri "Kendini yeniler" altında ve işaretli geliyordu. İçlerinde geri gelmeyen yerel geçmiş olduğu için artık "Önce bir bak" altında. Poetry'nin Python ortamları da öyle
+- Çöpteki dosyalar Big Boys'ta, aramada ve önerilerde yeniden çıkıyordu. Temizlikten sonra "en çok büyüyen" olarak çöp görünüyordu
+- Yeni inen ama eski tarihli dosyalar Fossil Museum'da ve eski dosya önerilerinde çıkıyordu. Son 90 günde gelenler artık listelenmiyor
+- Windows'ta App Buffet'te bazı programların (Blender gibi) ikonu çıkmıyordu. Programın kaydında ikon yoksa artık Windows Installer kaydına, Başlat menüsü kısayoluna ve programın klasörüne de bakılıyor
+- Mac'te Steam oyunları Steam ikonuyla görünüyordu. Artık oyunun kendi ikonu, o yoksa Steam'deki kapağı görünüyor
+
+**Henüz denenmedi**
+- 0.12.9 ve öncesinde Güncelle düğmesi yok, bu sürüme elle geçmek gerekiyor
+- Güncelleme, gerçek bir GitHub sürümüyle ve Windows'ta denenmedi
+- Yeni seçim çubuğu ve çöp satırı yalnızca tarayıcıda, uydurma verilerle denendi
+- Steam'den gerçek bir oyun kaldırılarak denenmedi
+- Epic Games gerçek bir kurulumla denenmedi
+- Bildirimler ve tıklanınca açılan sayfa imzalı pakette denenmedi
+- Windows'taki ikonlar, sağ tık menüsü, simge penceresi ve bildirimler gerçek bir bilgisayarda denenmedi
+
+## 0.12.9 (25 Aralık 2026)
+
+Paketler: `GigaBelly_0.12.9_universal.dmg` ve `belly_0.12.9_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı
+
+**Eklendi**
+- **Bu ne?** Haritada, Big Boys'ta ve diğer listelerde bir dosyanın ya da klasörün ne olduğunu ve silinirse ne olacağını söylüyor. Sağ tık menüsünde ve açılan satırda. Tanımadığını uydurmuyor, içinde durduğu klasörü anlatıyor
+- Haritada açık olan klasör tanınıyorsa ne olduğu boyutunun altında yazıyor
+- **Sorun bildir.** Ayarlar'da ve beklenmeyen hatalarda. Sürümü, sistemi ve son hata kodunu kopyalayıp GitHub'ı açıyor. Dosya adları kopyalanmıyor
+- `belly` komutu Mac için ayrı indiriliyor
+
+**Henüz denenmedi**
+- Sorun bildirme sayfası, depo herkese açılana kadar başkalarında açılmaz
+- Çöpü boşaltma, yeni imza ayarlarıyla elle denenmedi
+- Windows uygulaması gerçek bir bilgisayarda, Mac uygulaması Intel işlemcide elle denenmedi
+
+## 0.12.8 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.12.8_universal.dmg` (Apple Silicon ve Intel), Developer ID ile imzalı ve Apple onaylı (notarized)
+
+**Eklendi**
+- Belly Diet, Dev Calories ve temizlik listesinde her satır ne olduğunu ve silinirse ne olacağını yazıyor. Belly'nin yorumları açıklamanın altında
+- Önbellek ve günlük klasörlerinde, tanınıyorsa klasör adı yerine uygulamanın adı görünüyor
+
+**Değişti**
+- Mac paketi sertifikayla imzalı ve Apple onaylı. İlk açılıştaki "Yine de Aç" adımı kalktı. Korumalı çalışma ayarı (hardened runtime) açık
+
+**Henüz denenmedi**
+- Çöpü boşaltma, yeni imza ayarlarıyla elle denenmedi
+- Windows uygulaması gerçek bir bilgisayarda, Mac uygulaması Intel işlemcide elle denenmedi
+
+## 0.12.7 (24 Aralık 2026)
+
+Paket: `GigaBelly_0.12.7_universal.dmg` (Apple Silicon ve Intel), sertifikasız. Windows paketi henüz derlenmedi
+
+**Eklendi**
+- Kullanılan yazı tiplerinin ve kütüphanelerin lisans metinleri `THIRD_PARTY_LICENSES.txt` dosyasında toplandı. GPL-3.0 metniyle birlikte paketin içinde geliyor
+
+**Değişti**
+- Windows sürümü README'de beta olarak işaretlendi
+
+**Henüz denenmedi**
+- Windows uygulaması gerçek bir bilgisayarda, Mac uygulaması Intel işlemcide elle denenmedi
+
 ## 0.12.6 (24 Aralık 2026)
 
 Paketler: `GigaBelly_0.12.6_universal.dmg` (Apple Silicon ve Intel) ve `GigaBelly_0.12.6_x64-setup.exe` (Windows). İkisi de sertifikasız

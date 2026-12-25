@@ -68,6 +68,10 @@ fn apfs_clones_are_not_waste() {
     assert!(ok);
     let t = scan_dir(d.path());
     assert!(dupes::find(&t, &Guard::new(), 1_000_000, 4, &Default::default()).is_empty());
+    // The second one takes no space.
+    assert_eq!(t.shared, t.node(t.find(&t.root_path.join("b.mov")).unwrap()).size);
+    put(&d.path().join("b.mov"), 3_000_000, 8);
+    assert_eq!(scan_dir(d.path()).shared, 0);
 }
 
 #[test]
@@ -135,8 +139,12 @@ fn a_saved_scan_comes_back_the_same_or_not_at_all() {
     let mut t = scan_dir(d.path());
     let gone = t.find(&t.root_path.join("a/3")).unwrap();
     t.remove(gone);
+    // Files of older versions have no balance.
+    assert_eq!(cache::decode(&cache::encode(&t).unwrap()).unwrap().balance, None);
+    t.balance = Some(balance::Balance::new(907, 138, 760, 812));
     let file = cache::encode(&t).unwrap();
     let u = cache::decode(&file).unwrap();
+    assert_eq!(u.balance, t.balance);
     assert_eq!((u.len(), u.scanned_at, &u.root_path), (t.len(), t.scanned_at, &t.root_path));
     for (id, n) in t.iter() {
         assert_eq!(t.path(id), u.path(id));
@@ -490,6 +498,62 @@ fn room_is_made_with_the_cheapest_items() {
 }
 
 #[test]
+fn caches_with_something_worth_keeping_are_split() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    for f in [
+        "JetBrains/IntelliJIdea2026.1/LocalHistory/changes", "JetBrains/Toolbox/a", "Google/AndroidStudio2026.1/LocalHistory/changes", "Google/Chrome/a",
+        "pypoetry/virtualenvs/app-py3.12/a", "pypoetry/virtualenvs/old-py3.9/a", "pypoetry/artifacts/a", "com.thing/a",
+    ] {
+        put(&home.join("Library/Caches").join(f), 2_000_000, 1);
+    }
+    let t = scan_dir(&home);
+    let found = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs());
+    let caches = home.join("Library/Caches");
+    let under = |rule: &str| {
+        let f = found.iter().find(|f| f.rule == rule).unwrap();
+        let mut names: Vec<_> = f.items.iter().map(|&i| t.path(i).strip_prefix(&caches).unwrap().to_string_lossy().into_owned()).collect();
+        names.sort();
+        (f.risk, names.join(" "))
+    };
+    assert_eq!(under("app_cache"), (rules::Risk::Safe, "Google/Chrome JetBrains/Toolbox com.thing pypoetry/artifacts".into()));
+    assert_eq!(under("ide_history"), (rules::Risk::Careful, "Google/AndroidStudio2026.1 JetBrains/IntelliJIdea2026.1".into()));
+    assert_eq!(under("venv"), (rules::Risk::Careful, "pypoetry/virtualenvs/app-py3.12 pypoetry/virtualenvs/old-py3.9".into()));
+}
+
+#[test]
+fn the_trash_is_not_offered_again() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    put(&home.join(".Trash/film.mov"), 3_000_000, 1);
+    put(&home.join("Movies/film.mov"), 2_000_000, 1);
+    let t = scan_dir(&home);
+    let left = vec![t.find(&home.join("Movies/film.mov")).unwrap()];
+    assert_eq!(t.biggest(9, |_, _| true), left);
+    assert_eq!(t.search(&belly_core::tree::Filter { text: "film".into(), ..Default::default() }), left);
+    let binned = t.find(&home.join(".Trash/film.mov")).unwrap();
+    let p = diet::plan(&t, &Guard::for_home(Some(home.clone())), &[binned], None, None);
+    assert_eq!((p.items.len(), p.blocked[0].reason), (0, Refusal::InTrash));
+}
+
+#[test]
+fn old_files_have_been_here_for_a_while() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    let file = home.join("Downloads/unpacked.bin");
+    put(&file, 101_000_000, 1);
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(5 * 31_557_600);
+    fs::File::options().write(true).open(&file).unwrap().set_modified(old).unwrap();
+    let t = scan_dir(&home);
+    let g = Guard::for_home(Some(home.clone()));
+    let offered = |now| belly_core::room::make(&t, &g, vec![], 1, &Default::default(), now).yours.len();
+    if cfg!(any(windows, target_os = "macos")) {
+        assert_eq!(offered(now_secs()), 0);
+    }
+    assert_eq!(offered(now_secs() + 100 * 86_400), 1);
+}
+
+#[test]
 fn growth_is_named_once_and_precisely() {
     let snap = |f: &[(&str, u64)]| history::Snapshot {
         ts: 1, root: "/".into(), total: 0, files: 0, disk_used: 0, skipped: vec![], disk: String::new(),
@@ -500,6 +564,11 @@ fn growth_is_named_once_and_precisely() {
     let d: Vec<_> = history::diff(&old, &new).into_iter().map(|c| (c.path, c.before / 1_000_000, c.after / 1_000_000)).collect();
     let want = [("/U/a/dev/x", 80, 280), ("/U/a/new", 0, 200), ("/U/a/old", 60, 0)].map(|(p, b, a)| (p.to_string(), b, a));
     assert_eq!(d, want);
+    // A cleanup only moves files into the trash.
+    let old = snap(&[("/U", 900), ("/U/a", 900), ("/U/a/dev", 500)]);
+    let new = snap(&[("/U", 950), ("/U/a", 950), ("/U/a/dev", 200), ("/U/a/.Trash", 350), ("/U/a/.Trash/x", 300)]);
+    let d: Vec<_> = history::diff(&old, &new).into_iter().map(|c| (c.path, c.before / 1_000_000, c.after / 1_000_000)).collect();
+    assert_eq!(d, [("/U/a/dev".to_string(), 500, 200)]);
     for (path, name) in [
         ("/Users/a/Library/Containers/com.docker.docker/Data/vms", "Docker"), ("/Users/a/Library/Caches/com.spotify.client", "Spotify"),
         ("/Users/a/Library/Application Support/Steam/steamapps", "Steam"), (r"C:\Users\a\AppData\Local\Docker\wsl", "Docker"), ("/Users/a/Movies/v1.2.3 cut", "v1.2.3 cut"), ("/Users/a/dev", "dev"),

@@ -8,7 +8,7 @@ const G = 1024 ** 3;
 const DATA = 'C:\\Users\\ada\\AppData';
 let key = 9000;
 const program = (name: string, maker: string | null, version: string | null, gb: number, path = `C:\\Program Files\\${name}`, locked: AppInfo['locked'] = null): AppInfo => ({
-  id: `m64\\${name}`, name, maker, version, used: null, locked,
+  id: `m64\\${name}`, name, maker, version, used: null, locked, store: null,
   parts: [{ key: key++, what: 'program', path, size: gb * G, files: 0, risky: false }],
 });
 const rest = (path: string, gb: number): Part => ({ key: key++, what: 'data', path: `${DATA}\\${path}`, size: gb * G, files: 40, risky: true });
@@ -32,7 +32,7 @@ let since = 0;
 export async function windows(cmd: string, a: Record<string, unknown>, tick: (t: unknown) => void, mode: string | null): Promise<unknown> {
   const spent = Date.now() - since;
   switch (cmd) {
-    case 'glance_apps': return list.apps.map((x) => ({ path: x.id, name: x.name }));
+    case 'glance_apps': return list.apps.map((x) => ({ path: x.id, name: x.name, id: '' }));
     case 'list_apps': for (let i = 0; a.fresh && i < 7; i++) { tick({ stage: 0, done: i, total: 7 }); await wait(60); } return structuredClone(list);
     case 'uninstall_app':
       leaving = list.apps.find((x) => x.parts[0]!.key === a.key)!;

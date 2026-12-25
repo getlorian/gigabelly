@@ -3,10 +3,10 @@
   import Bubbles from '../lib/Bubbles.svelte';
   import Page from '../lib/Page.svelte';
   import Segmented from '../lib/Segmented.svelte';
-  import SelectionBar from '../lib/SelectionBar.svelte';
+  import { lookup } from '../lib/about';
   import { api, type Item } from '../lib/api';
-  import { bytes, count, percent, placeName } from '../lib/format';
-  import { refusal, t } from '../lib/i18n';
+  import { bytes, count, pathOf, percent, placeName } from '../lib/format';
+  import { aboutText, refusal, t } from '../lib/i18n';
   import { rise } from '../lib/motion';
   import { app, complain, selection, toggle, unlock } from '../lib/state.svelte';
 
@@ -17,6 +17,8 @@
   });
   let folder = $state.raw<{ here: Item; crumbs: [number, string][]; items: Item[]; more: number } | null>(null);
   let hover = $state(-1);
+  const known = $derived(folder?.here.dir ? lookup(pathOf(folder.here)) : null);
+  const here = $derived(known && aboutText(known));
 
   let request = 0;
   $effect(() => {
@@ -35,7 +37,6 @@
       .catch(complain);
   });
   function enter(id: number) {
-    selection.clear();
     app.mapRoot = id;
   }
   function menu(e: MouseEvent, item = folder?.items.find((i) => i.id === hover)) {
@@ -75,6 +76,7 @@
           </nav>
           <p class="figure sum num">{bytes(folder.here.size)}</p>
           <p class="muted num">{t('files', { n: count(folder.here.files) })}</p>
+          {#if here}<p class="here">{here.what}</p>{/if}
           {#if folder.crumbs.length > 1}<button class="btn back" onclick={() => enter(folder!.crumbs.at(-2)![0])}>{t('m_back')}</button>{/if}
           <ul>
             {#each folder.items as i (i.id)}
@@ -94,7 +96,6 @@
       {/key}
     </div>
   {/if}
-  <SelectionBar />
 </Page>
 
 <style>
@@ -107,6 +108,7 @@
   nav button:hover { color: var(--text); }
   nav button:disabled { color: var(--text); }
   .sum { font-size: var(--question); }
+  .here { margin-top: 10px; font-size: var(--note); }
   .back { align-self: flex-start; margin-top: 12px; }
   ul { list-style: none; margin: 18px 0 0; padding: 0; overflow: auto; min-height: 0; }
   li { display: flex; align-items: center; gap: 11px; content-visibility: auto; contain-intrinsic-size: auto 39px; }

@@ -48,7 +48,7 @@ pub fn erase(items: Vec<Moved>, guard: &Guard, mut tell: impl FnMut(usize)) -> (
 
 fn allowed(m: &Moved, guard: &Guard) -> io::Result<()> {
     // The list is a file on disk, so its paths are not trusted.
-    let bin = m.to.parent().is_some_and(|p| p.iter().any(|c| [".Trash", ".Trashes", "$Recycle.Bin"].iter().any(|b| c.eq_ignore_ascii_case(b))));
+    let bin = m.to.parent().is_some_and(|p| p.iter().any(|c| crate::guard::is_trash(&c.to_string_lossy())));
     let plain = !m.to.components().any(|c| matches!(c, std::path::Component::ParentDir));
     if !bin || !plain || !m.to.is_absolute() {
         return Err(named("erase_place", "not in a trash folder"));

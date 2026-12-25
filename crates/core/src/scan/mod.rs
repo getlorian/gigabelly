@@ -90,6 +90,7 @@ pub fn scan(opts: &ScanOptions, progress: &Progress) -> io::Result<Tree> {
         return Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"));
     }
     let mut tree = ctx.tree.into_inner().unwrap();
+    tree.shared = ctx.volume.shared();
     tree.finish();
     tree.scanned_at = crate::now_secs();
     // Only skipped folders inside this root affect its size.

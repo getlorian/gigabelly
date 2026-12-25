@@ -15,6 +15,13 @@ pub struct Volume {
     seen_links: std::sync::Mutex<std::collections::HashSet<u64>>,
 }
 
+impl Volume {
+    /// Bytes counted more than once. Not known here.
+    pub fn shared(&self) -> u64 {
+        0
+    }
+}
+
 pub fn prepare_process() {}
 pub fn prepare_thread() {}
 

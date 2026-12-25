@@ -1,4 +1,5 @@
 import type { Mood } from '../mascot';
+import type { Known } from './about';
 import type { Item, Kind, Refusal } from './api';
 import { app, jokes, lang, type View } from './state.svelte';
 import { daysLeft, type Point } from './trend';
@@ -48,6 +49,7 @@ const S = {
   forecast_m: ['At this pace the disk is full in about {n} months.', 'Bu hızla disk yaklaşık {n} ay sonra dolar.'],
   forecast_d: ['At this pace the disk is full in about {n} days.', 'Bu hızla disk yaklaşık {n} gün sonra dolar.'],
   who_did: ['Who did it?', 'Kim yaptı?'],
+  eaten_home: ['of your own files, {a} still free', 'senin dosyaların, diskte {a} boş'],
   eaten: ['eaten on {p}, {a} still free', '{p} üzerinde yenmiş, {a} boş'],
   by_type: ['By type', 'Türlere göre'],
   scan_mine: ['Scan my files', 'Dosyalarımı tara'],
@@ -86,6 +88,20 @@ const S = {
   m_back: ['Back', 'Geri'],
   m_empty: ['This folder is empty.', 'Bu klasör boş.'],
   denied: ['{n} folders would not let me in, so the total may be low.', '{n} klasör beni içeri almadı, toplam eksik olabilir.'],
+  gap_ask: ['{a} of the disk is in use. Why the difference?', 'Diskin {a} kadarı dolu. Aradaki fark ne?'],
+  gap_found: ['Files in this scan', 'Bu taramadaki dosyalar'],
+  gap_shared: ['Counted twice', 'İki kez sayılan'],
+  gap_shared_sub: ['The system stores some copies only once, although each one shows its full size. Deleting one of them frees little or nothing.', 'Sistem bazı kopyaları diskte bir kez tutar ama her biri tam boyutuyla görünür. Birini silmek pek yer açmaz.'],
+  gap_unseen: ['Not visible to the scan', 'Taramanın göremediği'],
+  gap_unseen_sub: ['The system’s own area and its backups on this disk. Their separate sizes are not known.', 'Sistemin kendi alanı ve bu diskte tuttuğu yedekler. Ayrı ayrı boyutları bilinmiyor.'],
+  gap_denied: ['Also {n} folders that would not let me in.', 'Bir de beni içeri almayan {n} klasör.'],
+  gap_skipped: ['Also what you chose to leave out.', 'Bir de taramadan çıkardıkların.'],
+  gap_outside: ['Outside of this scan', 'Bu taramanın dışında'],
+  gap_unseen_home: ['Only your own files were scanned. The rest is apps, the system and anything else on the disk.', 'Yalnızca senin dosyaların tarandı. Geri kalanı uygulamalar, sistem ve diskteki diğer şeyler.'],
+  gap_whole: ['Scan the whole disk', 'Tüm diski tara'],
+  gap_spare: ['Cleared when needed', 'Gerekince boşalacak'],
+  gap_spare_sub: ['The system counts this as free. It clears it by itself when space runs low.', 'Sistem burayı boş sayar. Yer azalınca kendisi temizler.'],
+  gap_used: ['In use on the disk', 'Diskte dolu olan'],
   denied_fix: ['Grant Full Disk Access', 'Tam Disk Erişimi ver'],
   need_scan: ['Nothing scanned yet.', 'Henüz tarama yapılmadı.'],
   yet: ['Do not believe him. Let’s take a look.', 'Ona inanma. Bir bakalım.'],
@@ -131,6 +147,17 @@ const S = {
   careful_sub: ['Only you know whether you still need these.', 'Hâlâ gerekli mi, bunu yalnızca sen bilirsin.'],
   info_sub: ['Large, but must be cleaned with their own tool.', 'Büyükler ama kendi araçlarıyla temizlenmeliler.'],
   select_all_safe: ['Select everything that rebuilds itself', 'Kendini yenileyenlerin hepsini seç'],
+  problem: ['Report a problem', 'Sorun bildir'],
+  problem_copied: ['Copied, paste it there', 'Kopyalandı, oraya yapıştır'],
+  problem_sub: ['Copies the version, your system and the last error code, then opens GitHub. File names are never copied.', 'Sürümü, sistemini ve son hata kodunu kopyalar, sonra GitHub’ı açar. Dosya adları kopyalanmaz.'],
+  about: ['What is this?', 'Bu ne?'],
+  about_owner: ['Belongs to', 'Kime ait?'],
+  about_unknown: ['No idea. I swallowed it without chewing. If you don’t know it either, leave it.', 'Bilmiyorum, çiğnemeden yutmuşum. Sen de tanımıyorsan dokunma.'],
+  about_unknown_plain: ['GigaBelly does not know this one. If you don’t know it either, leave it.', 'GigaBelly bunu tanımıyor. Sen de tanımıyorsan dokunma.'],
+  about_inside: ['It is inside {a}', 'Şunun içinde: {a}'],
+  about_locked: ['Cannot be removed here: {a}', 'Buradan silinemez: {a}'],
+  about_ok: ['Got it', 'Anladım'],
+  if_removed: ['If you remove it', 'Silersen ne olur?'],
   places: ['{n} places', '{n} yerde'],
   maybe_ate: ['Okay, maybe I ate a little.', 'Tamam, belki azıcık yemiş olabilirim.'],
   untouched: ['Not changed for', 'Şu süredir değişmemiş:'],
@@ -141,6 +168,8 @@ const S = {
   room_title: ['How much space to free', 'Ne kadar yer açılsın'],
   room_all: ['Everything', 'Hepsi'],
   room_trash: ['{a} is already waiting in the trash. That space comes back once you empty it.', 'Çöpte zaten {a} bekliyor. Boşaltınca o yer geri gelir.'],
+  trash_waits: ['{a} waiting in the trash', 'Çöpte {a} bekliyor'],
+  trash_waits_sub: ['The space comes back once you empty it.', 'Boşaltınca o yer geri gelir.'],
   room_trash_go: ['Go to the trash', 'Çöpe git'],
   room_short: ['The safe things are not enough', 'Güvenle silinecekler yetmiyor'],
   room_none: ['Nothing here is safe to pick for you', 'Senin yerine seçebileceğim bir şey yok'],
@@ -202,7 +231,7 @@ const S = {
   report_json: ['For scripts and monitoring', 'Betikler ve izleme araçları için'],
   report_private: ['Hide my user name in paths', 'Yollarda kullanıcı adımı gizle'],
   report_saved: ['Saved.', 'Kaydedildi.'],
-  report_cli: ['On servers, the belly command gives the same report without a window:', 'Sunucularda belly komutu aynı raporu penceresiz verir:'],
+  report_cli: ['On servers, the belly command gives the same report without a window. It is a separate download on the release page:', 'Sunucularda belly komutu aynı raporu penceresiz verir. Sürüm sayfasından ayrıca indirilir:'],
   save: ['Save', 'Kaydet'],
   award: ['Achievement unlocked', 'Başarım açıldı'],
   secret: ['Secret', 'Gizli'],
@@ -225,10 +254,15 @@ const S = {
   up_check: ['Check now', 'Şimdi bak'],
   up_none: ['This is the latest version.', 'En yeni sürüm bu.'],
   up_new: ['Version {v} is out', '{v} sürümü çıktı'],
-  up_get: ['Get it', 'İndir'],
+  up_get: ['Update', 'Güncelle'],
+  up_go: ['Update to {v}', '{v} sürümüne güncelle'],
+  up_loading: ['Downloading, {p}', 'İndiriliyor, {p}'],
+  up_wait: ['Waiting for the current job', 'Süren işin bitmesi bekleniyor'],
+  up_install: ['Installing, will reopen', 'Kuruluyor, yeniden açılacak'],
+  up_done: ['Updated to {v}', '{v} sürümüne güncellendi'],
   up_later: ['Later', 'Sonra'],
   w_update: ['GigaBelly {v} is out', 'GigaBelly {v} çıktı'],
-  w_update_body: ['Open the app to get it.', 'İndirmek için uygulamayı aç.'],
+  w_update_body: ['Open the app to update.', 'Güncellemek için uygulamayı aç.'],
   p_mascot: ['Mascot', 'Maskot'],
   auto: ['System', 'Sistem'],
   dark: ['Dark', 'Koyu'],
@@ -239,7 +273,7 @@ const S = {
   nibble: ['Gentle', 'Nazik'],
   normal: ['Normal', 'Normal'],
   feast: ['Full speed', 'Tam hız'],
-  privacy: ['GigaBelly has no account and no telemetry. It goes online only to look for a new version. Your files and their names never leave this computer.', 'GigaBelly’de hesap ve telemetri yok. İnternete yalnızca yeni sürüme bakmak için çıkar. Dosyaların ve adları bu bilgisayardan çıkmaz.'],
+  privacy: ['GigaBelly has no account and no telemetry. It goes online only to look for a new version, and to download it when you click Update. Your files and their names never leave this computer.', 'GigaBelly’de hesap ve telemetri yok. İnternete yalnızca yeni sürüme bakmak ve Güncelle’ye basarsan onu indirmek için çıkar. Dosyaların ve adları bu bilgisayardan çıkmaz.'],
   restart: ['Try again', 'Yeniden dene'],
   tagline: ['Your storage. His lunch.', 'Senin diskin. Onun öğle yemeği.'],
   checking: ['Taking another look', 'Bir daha bakılıyor'],
@@ -318,6 +352,15 @@ const S = {
   a_nosize: ['size unknown', 'boyutu bilinmiyor'],
   a_orphans_sub_win: ['Programs you removed left these. If you plan to install one again, leave its things here.', 'Kaldırdığın programlardan kaldı. Birini yeniden kuracaksan eşyası dursun.'],
   a_store: ['Apps from the Microsoft Store are not listed here.', 'Microsoft Store uygulamaları burada görünmez.'],
+  s_note: ['from {s}', '{s} üzerinden'],
+  s_ask: ['{s} installed this, so {s} has to remove it. I will open {s} and wait here.', 'Bunu {s} kurmuş, kaldırması gereken de o. Ben {s} uygulamasını açıp burada beklerim.'],
+  s_warn: ['Its files ({a}) do not go to the trash, so I cannot bring them back. Saved games inside its folder may go too.', 'Dosyaları ({a}) çöpe gitmez, yani geri getiremem. Klasörünün içindeki oyun kayıtları da gidebilir.'],
+  s_start: ['Open {s}', '{s} uygulamasını aç'],
+  s_wait: ['Waiting for {s}', '{s} bekleniyor'],
+  s_wait_sub: ['Confirm there if it asks. If it only opened, find {n} in your library and uninstall it. You can also close this.', 'Sorarsa orada onayla. Yalnızca açıldıysa kütüphanende {n} öğesini bulup kaldır. Burayı kapatabilirsin de.'],
+  s_again: ['Open {s} again', '{s} uygulamasını yeniden aç'],
+  s_left: ['Gone, but its shortcut is still here.', 'Gitti ama kısayolu duruyor.'],
+  refill: ['Last cleaned {d}. {a} is back.', 'Son temizlik: {d}. {a} geri geldi.'],
   u_version: ['version {v}', 'sürüm {v}'],
   u_ask: ['This opens the program’s own uninstaller. Follow its steps. I will wait here and then show you what it left behind.', 'Programın kendi kaldırıcısı açılır. Adımlarını izle. Ben burada beklerim, sonra geride ne bıraktığını gösteririm.'],
   u_start: ['Open the uninstaller', 'Kaldırıcıyı aç'],
@@ -338,8 +381,8 @@ const S = {
   drop: ['Drop it. Let me have a taste.', 'Bırak, bir tadına bakayım.'],
   drop_plain: ['Drop the folder to scan it', 'Taramak için klasörü bırak'],
   p_watch: ['Keep an eye on the disk', 'Diske göz kulak ol'],
-  p_watch_sub: ['Stays in the menu bar after you close the window, and starts with the computer.', 'Pencereyi kapatınca menü çubuğunda kalır, bilgisayarla birlikte açılır.'],
-  p_watch_sub_win: ['Stays next to the clock after you close the window, and starts with the computer.', 'Pencereyi kapatınca saatin yanında kalır, bilgisayarla birlikte açılır.'],
+  p_watch_sub: ['Stays in the menu bar after you close the window, tells you when space runs low, and starts with the computer.', 'Pencereyi kapatınca menü çubuğunda kalır, yer azalınca haber verir, bilgisayarla birlikte açılır.'],
+  p_watch_sub_win: ['Stays next to the clock after you close the window, tells you when space runs low, and starts with the computer.', 'Pencereyi kapatınca saatin yanında kalır, yer azalınca haber verir, bilgisayarla birlikte açılır.'],
   p_every: ['Scan by itself', 'Kendi kendine tarasın'],
   p_every_sub: ['The place you scanned last. Only while the window is closed, and not on battery.', 'En son taradığın yeri. Yalnızca pencere kapalıyken, pildeyken değil.'],
   p_alert: ['Tell me when the disk is', 'Disk şu kadar dolunca haber ver'],
@@ -352,6 +395,25 @@ const S = {
   p_keep_seen: ['I have checked, carry on', 'Baktım, devam et'],
   p_keep_skip: ['not scanned either', 'taranmıyor da'],
   remove: ['Remove from the list', 'Listeden çıkar'],
+  g_free: ['free', 'boş'],
+  g_read: ['looked at', 'tarandı'],
+  g_full: ['{p} full', '{p} dolu'],
+  g_scanned: ['scanned {d}', '{d} tarandı'],
+  g_never: ['nothing scanned yet', 'henüz taranmadı'],
+  g_reading: ['Belly is looking around', 'Belly etrafa bakıyor'],
+  g_reading_plain: ['Scanning', 'Taranıyor'],
+  g_spare: ['{a} can go right away', '{a} hemen açılabilir'],
+  g_look: ['Review', 'Göz at'],
+  g_more: ['Since the previous scan', 'Önceki taramadan beri'],
+  g_again: ['Scan', 'Tara'],
+  g_stop: ['Stop', 'Durdur'],
+  g_apps: ['Apps', 'Uygulama'],
+  g_trash: ['Trash', 'Çöp'],
+  g_bin: ['Bin', 'Çöp'],
+  g_open: ['Open', 'Aç'],
+  w_full_more: ['About {a} can go right away.', 'Yaklaşık {a} hemen açılabilir.'],
+  w_full_trash: ['{a} is waiting in the trash.', 'Çöpte {a} bekliyor.'],
+  w_scan: ['Scan with GigaBelly', 'GigaBelly ile tara'],
   w_open: ['Open GigaBelly', 'GigaBelly’yi aç'],
   w_quit: ['Quit', 'Çık'],
   w_percent: ['{p}%', '%{p}'],
@@ -408,6 +470,7 @@ export const kindName = (k: Kind) => pick(KINDS[k]);
 
 const REFUSALS: Record<Refusal, Pair> = {
   system: ['Part of the operating system', 'İşletim sisteminin parçası'],
+  in_trash: ['Already in the trash', 'Zaten çöpte'],
   essential: ['Other things depend on this folder', 'Bu klasöre başka şeyler bağlı'],
   secrets: ['Contains keys or passwords', 'Anahtar ya da parola içerir'],
   inside_package: ['Part of an app or library, remove the whole thing instead', 'Bir uygulamanın parçası, silinecekse bütünü silinmeli'],
@@ -430,36 +493,155 @@ export const failure = (e: string) => {
   return k in REFUSALS ? refusal(k as Refusal) : brief(e);
 };
 
-const RULES: Record<string, readonly [Pair, Pair]> = {
-  node_modules: [['node_modules', 'node_modules'], ['Heavier than a black hole. npm install brings it back.', 'Kara delikten ağır. npm install ile geri gelir.']],
-  recent_projects: [['Projects you are working on', 'Üzerinde çalıştığın projeler'], ['Changed in the last two weeks. You would have to install and build them again.', 'Son iki haftada değişmiş. Silersen yeniden kurup derlemen gerekir.']],
-  build_output: [['Build output', 'Derleme çıktıları'], ['Yesterday’s builds, still warm.', 'Dünkü derlemeler, hâlâ ılık.']],
-  pods: [['CocoaPods', 'CocoaPods'], ['pod install brings them back.', 'pod install ile geri gelir.']],
-  venv: [['Python environments', 'Python ortamları'], ['Make sure you have a requirements file.', 'requirements dosyan var mı, bir bak.']],
-  terraform: [['Terraform folders', 'Terraform klasörleri'], ['May hold local state settings.', 'Yerel state ayarı içerebilir.']],
-  pkg_cache: [['Package manager caches', 'Paket yöneticisi önbellekleri'], ['Every version of everything, just in case.', 'Her şeyin her sürümü, lazım olur diye.']],
-  pnpm_store: [['pnpm store', 'pnpm deposu'], ['Shared with your projects, so deleting it frees little. Run: pnpm store prune', 'Projelerinle ortak, silmek az yer açar. Çalıştır: pnpm store prune']],
-  maven: [['Maven repository', 'Maven deposu'], ['May include packages you installed by hand.', 'Elle kurduğun paketler de olabilir.']],
-  xcode_derived: [['Xcode DerivedData', 'Xcode DerivedData'], ['Have you tried deleting DerivedData? Yes. Everyone has.', 'DerivedData’yı silmeyi denedin mi? Evet. Herkes denedi.']],
-  xcode_devices: [['Xcode device support', 'Xcode cihaz desteği'], ['Symbols for iPhones you may no longer own.', 'Belki artık sende olmayan iPhone’ların sembolleri.']],
-  xcode_archives: [['Xcode archives', 'Xcode arşivleri'], ['Needed to read crash reports of released apps.', 'Yayınlanan sürümlerin çökme raporlarını okumak için gerekir.']],
-  simulators: [['iOS simulators', 'iOS simülatörleri'], ['Run: xcrun simctl delete unavailable', 'Çalıştır: xcrun simctl delete unavailable']],
-  docker: [['Docker', 'Docker'], ['A computer in his belly. Run: docker system prune', 'Karnında bir bilgisayar var. Çalıştır: docker system prune']],
-  android_avd: [['Android emulators', 'Android emülatörleri'], ['Includes the data inside each device.', 'Her cihazın içindeki veriler de gider.']],
-  ai_models: [['Local AI models', 'Yerel yapay zekâ modelleri'], ['He calls it general knowledge. Big download to get back.', 'O buna genel kültür diyor. Geri indirmesi uzun sürer.']],
-  app_cache: [['App caches', 'Uygulama önbellekleri'], ['Just crumbs, he says. Quit the apps first.', '“Kırıntı onlar” diyor. Önce uygulamaları kapat.']],
-  logs: [['Logs and crash dumps', 'Günlükler ve çökme kayıtları'], ['Nobody has ever read these.', 'Bunları bugüne kadar kimse okumadı.']],
-  temp: [['Temporary files', 'Geçici dosyalar'], ['Temporary since 2019.', '2019’dan beri geçici.']],
-  installers: [['Old installers', 'Eski kurulum dosyaları'], ['Used once, kept forever.', 'Bir kez kullanıldı, sonsuza dek saklandı.']],
-  phone_backup: [['iPhone backups', 'iPhone yedekleri'], ['Possibly your only backup. Look twice.', 'Tek yedeğin olabilir. İki kez bak.']],
-  hibernate: [['Hibernation file', 'Hazırda bekletme dosyası'], ['Run as admin: powercfg /h off', 'Yönetici olarak çalıştır: powercfg /h off']],
-  windows_old: [['Previous Windows', 'Önceki Windows'], ['Remove it with Disk Cleanup.', 'Disk Temizleme ile kaldır.']],
-  win_update: [['Windows Update files', 'Windows Update dosyaları'], ['Remove them with Disk Cleanup.', 'Disk Temizleme ile kaldır.']],
+interface Rule {
+  name: Pair;
+  /** What it is, for someone who has never heard of it. */
+  what: Pair;
+  /** What happens if it is removed, or how to remove it with its own tool. */
+  after: Pair;
+  joke?: Pair;
+}
+export const RULES: Record<string, Rule> = {
+  node_modules: {
+    name: ['node_modules', 'node_modules'],
+    what: ['Ready-made code your projects downloaded.', 'Projelerinin internetten indirdiği hazır kodlar.'],
+    after: ['The project does not run until you type npm install in its folder. That downloads them again.', 'Klasöründe npm install yazana kadar proje çalışmaz. O komut hepsini yeniden indirir.'],
+    joke: ['Heavier than a black hole.', 'Kara delikten ağır.'],
+  },
+  recent_projects: {
+    name: ['Projects you are working on', 'Üzerinde çalıştığın projeler'],
+    what: ['Downloaded or generated files of projects changed in the last two weeks.', 'Son iki haftada değişen projelerin indirilmiş ya da üretilmiş dosyaları.'],
+    after: ['Your own code stays, but you have to install and build again before you can go on.', 'Kendi kodun kalır ama devam etmeden önce yeniden kurup derlemen gerekir.'],
+  },
+  build_output: {
+    name: ['Build output', 'Derleme çıktıları'],
+    what: ['Files made from your code when you build or run a project.', 'Projeyi derlerken ya da çalıştırırken kodundan üretilen dosyalar.'],
+    after: ['Your code stays. The next build makes them again and takes longer.', 'Kodun kalır. Sonraki derleme bunları yeniden üretir, o yüzden uzun sürer.'],
+    joke: ['Yesterday’s builds, still warm.', 'Dünkü derlemeler, hâlâ ılık.'],
+  },
+  pods: {
+    name: ['CocoaPods', 'CocoaPods'],
+    what: ['Libraries your iPhone and Mac projects downloaded.', 'iPhone ve Mac projelerinin indirdiği kütüphaneler.'],
+    after: ['The project does not build until you type pod install in its folder.', 'Klasöründe pod install yazana kadar proje derlenmez.'],
+  },
+  venv: {
+    name: ['Python environments', 'Python ortamları'],
+    what: ['A separate Python for one project, with the packages it needs.', 'Tek bir projeye özel Python ve ihtiyaç duyduğu paketler.'],
+    after: ['You have to set it up again. Without a list such as requirements.txt you may not remember what was in it.', 'Yeniden kurman gerekir. requirements.txt gibi bir liste yoksa içinde ne olduğunu hatırlamayabilirsin.'],
+  },
+  ide_history: {
+    name: ['Code editor caches with local history', 'Yerel geçmişi olan kod düzenleyici önbellekleri'],
+    what: ['The index of an editor such as IntelliJ, PyCharm or Android Studio, together with its local history.', 'IntelliJ, PyCharm, Android Studio gibi bir düzenleyicinin dizini ve yanında tuttuğu yerel geçmiş.'],
+    after: ['The index is made again. The local history is not: older versions of files you never committed are lost.', 'Dizin yeniden oluşur ama yerel geçmiş geri gelmez. Commit etmediğin dosyaların eski halleri kaybolur.'],
+  },
+  terraform: {
+    name: ['Terraform folders', 'Terraform klasörleri'],
+    what: ['Plugins and settings Terraform keeps next to a project.', 'Terraform’un proje yanında tuttuğu eklentiler ve ayarlar.'],
+    after: ['terraform init downloads the plugins again. Settings kept only here, such as the chosen workspace, are lost.', 'terraform init eklentileri yeniden indirir. Seçili çalışma alanı gibi yalnızca burada duran ayarlar gider.'],
+  },
+  pkg_cache: {
+    name: ['Package manager caches', 'Paket yöneticisi önbellekleri'],
+    what: ['Copies of packages that tools like npm, pip or Cargo downloaded before.', 'npm, pip, Cargo gibi araçların daha önce indirdiği paketlerin kopyaları.'],
+    after: ['They are downloaded again when a project needs them. You need internet for that.', 'Bir projeye gerektiğinde yeniden indirilir. Bunun için internet gerekir.'],
+    joke: ['Every version of everything, just in case.', 'Her şeyin her sürümü, lazım olur diye.'],
+  },
+  pnpm_store: {
+    name: ['pnpm store', 'pnpm deposu'],
+    what: ['Packages pnpm shares between your projects.', 'pnpm’in projelerin arasında paylaştırdığı paketler.'],
+    after: ['Deleting it frees little, because your projects use the same files. To remove only what is unused, run: pnpm store prune', 'Silmek az yer açar, çünkü projelerin aynı dosyaları kullanıyor. Yalnızca kullanılmayanları silmek için çalıştır: pnpm store prune'],
+  },
+  maven: {
+    name: ['Maven repository', 'Maven deposu'],
+    what: ['Java libraries your projects downloaded.', 'Java projelerinin indirdiği kütüphaneler.'],
+    after: ['Most are downloaded again. Packages you installed by hand do not come back.', 'Çoğu yeniden indirilir. Elle kurduğun paketler geri gelmez.'],
+  },
+  xcode_derived: {
+    name: ['Xcode DerivedData', 'Xcode DerivedData'],
+    what: ['Files Xcode makes while it builds your apps.', 'Xcode’un uygulamalarını derlerken ürettiği dosyalar.'],
+    after: ['Your projects stay. Xcode makes them again, so the next build takes longer.', 'Projelerin kalır. Xcode bunları yeniden üretir, o yüzden sonraki derleme uzun sürer.'],
+    joke: ['Have you tried deleting DerivedData? Yes. Everyone has.', 'DerivedData’yı silmeyi denedin mi? Evet. Herkes denedi.'],
+  },
+  xcode_devices: {
+    name: ['Xcode device support', 'Xcode cihaz desteği'],
+    what: ['Files Xcode copied from each iPhone, Watch or Apple TV you connected.', 'Xcode’un bağladığın her iPhone, Watch ve Apple TV’den kopyaladığı dosyalar.'],
+    after: ['Xcode copies them again when you connect the device. Crash reports from system versions you no longer have get harder to read.', 'Cihazı bağlayınca Xcode yeniden kopyalar. Artık sende olmayan sistem sürümlerinin çökme raporlarını okumak zorlaşır.'],
+  },
+  xcode_archives: {
+    name: ['Xcode archives', 'Xcode arşivleri'],
+    what: ['The versions of your apps you packed for release.', 'Uygulamalarının yayınlamak için paketlediğin sürümleri.'],
+    after: ['They do not come back. Without them you cannot read crash reports of those versions.', 'Geri gelmezler. Bunlar olmadan o sürümlerin çökme raporlarını okuyamazsın.'],
+  },
+  simulators: {
+    name: ['iOS simulators', 'iOS simülatörleri'],
+    what: ['Pretend iPhones and iPads that Xcode runs on your Mac.', 'Xcode’un Mac’inde çalıştırdığı sanal iPhone ve iPad’ler.'],
+    after: ['Remove them with Xcode’s own tool. For those that no longer work, run: xcrun simctl delete unavailable', 'Xcode’un kendi aracıyla silinmeli. Artık çalışmayanlar için çalıştır: xcrun simctl delete unavailable'],
+  },
+  docker: {
+    name: ['Docker', 'Docker'],
+    what: ['The virtual disk where Docker keeps its images, containers and data.', 'Docker’ın imajlarını, konteynerlerini ve verilerini tuttuğu sanal disk.'],
+    after: ['Deleting it would erase your databases in there too. To remove what is unused, run: docker system prune', 'Silinirse içindeki veritabanların da gider. Kullanılmayanları silmek için çalıştır: docker system prune'],
+  },
+  android_avd: {
+    name: ['Android emulators', 'Android emülatörleri'],
+    what: ['Pretend Android phones for testing apps.', 'Uygulama denemek için kullanılan sanal Android telefonlar.'],
+    after: ['The devices are gone, with the apps and data inside. You can create new, empty ones.', 'Cihazlar içlerindeki uygulama ve verilerle birlikte gider. Yeni ve boş olanlarını oluşturabilirsin.'],
+  },
+  ai_models: {
+    name: ['Local AI models', 'Yerel yapay zekâ modelleri'],
+    what: ['Models that apps like Ollama or LM Studio downloaded to run on your computer.', 'Ollama, LM Studio gibi uygulamaların bilgisayarında çalıştırmak için indirdiği modeller.'],
+    after: ['The model stops working until you download it again, which can take long. Models you made yourself do not come back.', 'Yeniden indirene kadar model çalışmaz, indirmesi uzun sürebilir. Kendi yaptığın modeller geri gelmez.'],
+  },
+  app_cache: {
+    name: ['App caches', 'Uygulama önbellekleri'],
+    what: ['Copies apps keep so they open faster, such as pictures they already loaded.', 'Uygulamaların hızlı açılmak için sakladığı kopyalar. Daha önce yüklenen görseller gibi.'],
+    after: ['Your documents and accounts stay. Apps may be slower the first time while they load things again. Quit them first.', 'Belgelerin ve hesapların kalır. Uygulamalar ilk açılışta biraz yavaş olabilir, çünkü bunları yeniden yükler. Önce uygulamaları kapat.'],
+    joke: ['Just crumbs, I swear.', 'Kırıntı onlar, yemin ederim.'],
+  },
+  logs: {
+    name: ['Logs and crash dumps', 'Günlükler ve çökme kayıtları'],
+    what: ['Notes apps write about what they did and why they crashed.', 'Uygulamaların ne yaptığına ve neden çöktüğüne dair tuttuğu notlar.'],
+    after: ['Apps keep working as before. You only miss them if you are looking into a problem right now.', 'Uygulamalar aynen çalışır. Yalnızca şu an bir sorunu araştırıyorsan lazım olur.'],
+    joke: ['Nobody has ever read these.', 'Bunları bugüne kadar kimse okumadı.'],
+  },
+  temp: {
+    name: ['Temporary files', 'Geçici dosyalar'],
+    what: ['Files programs needed for a moment and did not clean up.', 'Programların bir anlığına kullanıp arkasında bıraktığı dosyalar.'],
+    after: ['Usually nothing changes. Files from the last two days are left out, because they may still be in use.', 'Genelde hiçbir şey değişmez. Son iki günün dosyaları hâlâ kullanılıyor olabilir diye listede yok.'],
+    joke: ['Temporary since 2019.', '2019’dan beri geçici.'],
+  },
+  installers: {
+    name: ['Old installers', 'Eski kurulum dosyaları'],
+    what: ['Files in Downloads that you use to install an app or a system.', 'İndirilenler’de duran, uygulama ya da sistem kurmaya yarayan dosyalar.'],
+    after: ['Apps you already installed keep working. To install again, you have to download the file again.', 'Kurduğun uygulamalar çalışmaya devam eder. Yeniden kurmak istersen dosyayı tekrar indirmen gerekir.'],
+    joke: ['Used once, kept forever.', 'Bir kez kullanıldı, sonsuza dek saklandı.'],
+  },
+  phone_backup: {
+    name: ['iPhone backups', 'iPhone yedekleri'],
+    what: ['Copies of your iPhone or iPad saved on this computer.', 'iPhone’unun ya da iPad’inin bu bilgisayara alınmış yedekleri.'],
+    after: ['You can no longer restore the device from this backup. If you have no other, keep it.', 'Cihazını bu yedekten geri yükleyemezsin. Başka yedeğin yoksa silme.'],
+  },
+  hibernate: {
+    name: ['Hibernation file', 'Hazırda bekletme dosyası'],
+    what: ['Windows saves your open work here when the computer hibernates.', 'Bilgisayar hazırda bekletilirken Windows açık işlerini buraya kaydeder.'],
+    after: ['To remove it, turn hibernation off. That also turns off fast startup. Run as admin: powercfg /h off', 'Silmek için hazırda bekletmeyi kapatman gerekir. Hızlı başlatma da kapanır. Yönetici olarak çalıştır: powercfg /h off'],
+  },
+  windows_old: {
+    name: ['Previous Windows', 'Önceki Windows'],
+    what: ['The Windows you had before the last big update.', 'Son büyük güncellemeden önceki Windows’un.'],
+    after: ['Without it you cannot go back to that version. Remove it with Disk Cleanup.', 'Silersen o sürüme geri dönemezsin. Disk Temizleme ile kaldır.'],
+  },
+  win_update: {
+    name: ['Windows Update files', 'Windows Update dosyaları'],
+    what: ['Updates Windows has downloaded.', 'Windows’un indirdiği güncellemeler.'],
+    after: ['Windows downloads again what it still needs. Remove them with Disk Cleanup.', 'Windows hâlâ gerekenleri yeniden indirir. Disk Temizleme ile kaldır.'],
+  },
 };
 export const ruleText = (r: string) => {
   const x = RULES[r];
-  return x ? { name: pick(x[0]), note: pick(x[1]) } : { name: r, note: '' };
+  return x ? { name: pick(x.name), what: pick(x.what), after: pick(x.after), joke: x.joke && pick(x.joke) } : { name: r, what: '', after: '', joke: undefined };
 };
+
+export const aboutText = (k: Known) => ('rule' in k ? ruleText(k.rule) : { what: pick(k.what), after: pick(k.after) });
 
 const MOODS: [number, Pair][] = [
   [100, ['Worth it.', 'Değdi.']],

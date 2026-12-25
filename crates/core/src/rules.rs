@@ -108,6 +108,34 @@ fn matches(tree: &Tree, home: &Path, pattern: &str) -> Vec<NodeId> {
     }
 }
 
+/// Splits a folder in `Library/Caches` if it also holds something that does not come back:
+/// the local history of JetBrains IDEs and Android Studio, or the environments of Poetry.
+fn app_cache(tree: &Tree, id: NodeId, add: &mut impl FnMut(&'static str, Menu, Risk, NodeId)) {
+    let special = |c| {
+        if tree.child_named(c, "LocalHistory").is_some() {
+            Some("ide_history")
+        } else {
+            tree.child_named(c, "virtualenvs").map(|_| "venv")
+        }
+    };
+    match special(id) {
+        // An IDE keeps an index of the history next to it, so its folder stays whole.
+        Some("ide_history") => add("ide_history", Dev, Careful, id),
+        Some(_) => {
+            for c in tree.children(id) {
+                if tree.name(c) == "virtualenvs" {
+                    tree.children(c).for_each(|env| add("venv", Dev, Careful, env));
+                } else {
+                    add("app_cache", Junk, Safe, c);
+                }
+            }
+        }
+        // The folder of a maker, such as `JetBrains` or `Google`, with one folder per program.
+        None if tree.children(id).any(|c| special(c).is_some()) => tree.children(id).for_each(|c| app_cache(tree, c, add)),
+        None => add("app_cache", Junk, Safe, id),
+    }
+}
+
 const MIN: u64 = 1_000_000;
 /// Build files of a project changed within this time are not offered as safe.
 const ACTIVE: u64 = 14 * 86_400;
@@ -151,7 +179,11 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
                 if active {
                     add("recent_projects", Dev, Careful, c);
                 } else if !apple && !fresh {
-                    add(rule, menu, risk, c);
+                    if rel == "Library/Caches/*" {
+                        app_cache(tree, c, &mut add);
+                    } else {
+                        add(rule, menu, risk, c);
+                    }
                 }
             }
         }

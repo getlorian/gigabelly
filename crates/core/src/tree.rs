@@ -81,6 +81,10 @@ pub struct RawEntry {
 /// Arena tree. Children of a directory are contiguous and always come after
 /// their parent, so totals are one reverse pass and no node needs a Vec.
 pub struct Tree {
+    /// Bytes counted more than once, because copies on APFS share their data.
+    pub shared: u64,
+    /// Set for a scan of a whole disk or the home folder.
+    pub balance: Option<crate::balance::Balance>,
     pub root_path: PathBuf,
     /// When the scan finished, Unix seconds. Also distinguishes scans.
     pub scanned_at: u64,
@@ -92,7 +96,7 @@ pub struct Tree {
 
 impl Tree {
     pub fn new(root_path: PathBuf) -> Self {
-        let mut t = Tree { root_path, scanned_at: 0, skipped: vec![], nodes: Vec::with_capacity(1 << 16), names: String::with_capacity(1 << 20) };
+        let mut t = Tree { root_path, scanned_at: 0, skipped: vec![], shared: 0, balance: None, nodes: Vec::with_capacity(1 << 16), names: String::with_capacity(1 << 20) };
         let label = t.root_path.to_string_lossy().into_owned();
         t.push(ROOT, &RawEntry { name: label, size: 0, mtime: 0, flags: F_DIR });
         t
@@ -282,7 +286,13 @@ impl Tree {
         out
     }
 
+    /// A trash folder below the root. Lists of what could go leave its contents out.
+    fn is_trash(&self, id: NodeId, n: &Node) -> bool {
+        id != ROOT && n.is_dir() && crate::guard::is_trash(self.name(id))
+    }
+
     /// Returns all nodes matching the filter, largest first. An empty filter matches nothing.
+    /// What is in the trash is left out.
     pub fn search(&self, q: &Filter) -> Vec<NodeId> {
         let needle = fold(q.text.trim()).into_owned();
         let mut found = Vec::new();
@@ -291,7 +301,7 @@ impl Tree {
         }
         self.walk(ROOT, &mut |i, n| {
             // A child is never larger than its folder, so the subtree can be pruned.
-            if n.size < q.min_size {
+            if n.size < q.min_size || self.is_trash(i, n) {
                 return false;
             }
             // Date filters skip folders, whose date is only that of the newest item inside.
@@ -312,11 +322,14 @@ impl Tree {
         found
     }
 
-    /// Returns the largest plain files, largest first, using a bounded heap.
+    /// Returns the largest plain files outside of the trash, largest first, using a bounded heap.
     pub fn biggest(&self, limit: usize, keep: impl Fn(NodeId, &Node) -> bool) -> Vec<NodeId> {
         use std::{cmp::Reverse, collections::BinaryHeap};
         let mut heap: BinaryHeap<Reverse<(u64, NodeId)>> = BinaryHeap::with_capacity(limit + 1);
         self.walk(ROOT, &mut |i, n| {
+            if self.is_trash(i, n) {
+                return false;
+            }
             if n.is_plain_file() && n.size > 0 {
                 let full = heap.len() >= limit;
                 if (!full || heap.peek().is_some_and(|m| n.size > m.0 .0)) && keep(i, n) {

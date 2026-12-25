@@ -1,10 +1,10 @@
 <script lang="ts">
+  import ProblemButton from './ProblemButton.svelte';
   import { ACHIEVEMENTS } from './achievements';
-  import { api } from './api';
-  import { t } from './i18n';
+    import { t } from './i18n';
   import { follow, toast } from './motion';
-  import { app, attempt, dismiss, go, lang, unkeep } from './state.svelte';
-  import { explain, fixName, repair, type Fix } from './trouble';
+  import { app, attempt, dismiss, go, lang, unkeep, update } from './state.svelte';
+  import { explain, fixName, repair, unexpected, type Fix } from './trouble';
 
   // Shows one toast at a time, so that stacked toasts do not cover buttons.
   const now = $derived(app.toasts[0]);
@@ -25,7 +25,7 @@
     if (app.perch === card) app.perch = null;
   }
   /** The system settings pages exist only on macOS. */
-  const canFix = (f?: Fix) => !!f && (app.boot?.os === 'macos' || f === 'rescan' || f === 'trash' || f === 'keep' || f === 'apps');
+  const canFix = (f?: Fix) => !!f && (app.boot?.os === 'macos' || f === 'rescan' || f === 'trash' || f === 'keep' || f === 'apps' || f === 'releases');
   function mend(f: Fix, key: number) {
     dismiss(key);
     held = false;
@@ -48,11 +48,16 @@
         <span class="said" in:follow|global={1}>{t(k.skip ? 'kept_skip' : 'kept', { n: k.path.split(/[\\/]/).pop()! })}</span>
         <button class="btn" onclick={() => { held = false; dismiss(x.key); unkeep(k.path); }}>{t('undo_keep')}</button>
       </div>
+    {:else if x.updated}
+      <button class="toast" {@attach perch} transition:toast|global onoutrostart={(o) => leave(o.currentTarget)} onclick={() => dismiss(x.key)}>
+        <svg in:follow|global={0} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" style="fill:var(--pickle)" /><path d="M7 12.5l3.5 3.5L17 9" /></svg>
+        <span in:follow|global={1}>{t('up_done', { v: x.updated })}</span>
+      </button>
     {:else if x.update}
       <div class="toast" role="group" {@attach perch} transition:toast|global onoutrostart={(o) => leave(o.currentTarget)} onmouseenter={() => (held = true)} onmouseleave={() => (held = false)}>
         <svg in:follow|global={0} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" style="fill:var(--pickle)" /><path d="M12 7v9M8 12.5l4 4 4-4" /></svg>
         <span class="said" in:follow|global={1}>{t('up_new', { v: x.update })}</span>
-        <button class="btn main" onclick={() => { held = false; dismiss(x.key); attempt(api.openReleases()); }}>{t('up_get')}</button>
+        <button class="btn main" onclick={() => { held = false; dismiss(x.key); update(); }}>{t('up_get')}</button>
         <button class="btn" onclick={() => { held = false; dismiss(x.key); }}>{t('up_later')}</button>
       </div>
     {:else}
@@ -66,6 +71,7 @@
           <p class="help" in:follow|global={2}>{e.help}</p>
           <div class="acts" in:follow|global={3}>
             {#if e.fix && canFix(e.fix)}<button class="btn main" onclick={() => mend(e.fix!, x.key)}>{fixName(e.fix)}</button>{/if}
+            {#if unexpected(x.error)}<ProblemButton />{/if}
             <button class="btn" onclick={() => { held = false; dismiss(x.key); }}>{t('ok')}</button>
           </div>
         </div>
@@ -84,7 +90,7 @@
   .trouble { width: 360px; max-width: calc(100vw - 28px); align-items: flex-start; gap: 14px; padding: 16px 18px 16px 16px; border-radius: 20px; }
   .help { margin-top: 3px; font-size: var(--note); color: var(--muted); text-wrap: pretty; }
   .acts { display: flex; gap: 8px; margin-top: 12px; }
-  .acts .btn { font-size: var(--note); padding: 5px 14px; }
+  .acts :global(.btn) { font-size: var(--note); padding: 5px 14px; }
   .said { overflow-wrap: anywhere; }
   .toast > .btn { font-size: var(--note); padding: 5px 13px; flex: none; }
   small { display: block; color: var(--muted); font-size: var(--small); }

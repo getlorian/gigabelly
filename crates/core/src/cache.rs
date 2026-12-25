@@ -1,6 +1,7 @@
 //! Stores the last scan locally so the app can show it at startup. A file that
 //! fails validation is ignored.
 
+use crate::balance::Balance;
 use crate::kind::Kind;
 use crate::tree::{Node, Tree, F_DIR, ROOT};
 use std::io::{self, BufRead, BufReader, Cursor, Read, Seek, SeekFrom, Write};
@@ -75,6 +76,12 @@ pub fn encode(t: &Tree) -> io::Result<Vec<u8>> {
     // Names are stored in node order, so name offsets are not saved.
     z.write_all(&raw)?;
     z.write_all(t.names.as_bytes())?;
+    // Added later. A file that ends here is from an older version.
+    if let Some(b) = &t.balance {
+        raw.clear();
+        [b.found, b.shared, b.unseen, b.spare, b.used].into_iter().for_each(|v| put(&mut raw, v));
+        z.write_all(&raw)?;
+    }
     let mut out = z.finish().map_err(io::Error::other)?;
     let sum = blake3::hash(&out[HEAD..]);
     out[MAGIC.len()..HEAD].copy_from_slice(sum.as_bytes());
@@ -131,7 +138,7 @@ fn read(mut file: impl Read + Seek) -> Option<Tree> {
         name_off = name_off.checked_add(name_len.into())?;
     }
     let mut names = Vec::with_capacity((name_off as usize).min(most));
-    b.take(u64::from(name_off) + 1).read_to_end(&mut names).ok()?;
+    b.by_ref().take(u64::from(name_off)).read_to_end(&mut names).ok()?;
     let mut names = String::from_utf8(names).ok()?;
     names.shrink_to_fit();
     if names.len() != name_off as usize {
@@ -143,7 +150,9 @@ fn read(mut file: impl Read + Seek) -> Option<Tree> {
             n.kind = Kind::of_file(name);
         }
     }
-    Some(Tree { root_path, scanned_at, skipped, nodes, names })
+    let mut next = || take(b);
+    let balance = next().and_then(|found| Some(Balance { found, shared: next()?, unseen: next()?, spare: next()?, used: next()? }));
+    Some(Tree { root_path, scanned_at, skipped, shared: balance.map_or(0, |b| b.shared), balance, nodes, names })
 }
 
 pub fn load(file: &Path) -> Option<Tree> {

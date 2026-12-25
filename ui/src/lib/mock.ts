@@ -1,5 +1,5 @@
 /** Mock data for `npm run ui`. Never part of a production build. */
-import type { Apps, Army, Keep, Part, Query, What, Boot, Disk, Item, Job, Room, Kind, Looks, Overview, Settings, Suggestion } from './api';
+import type { Apps, Army, Keep, Part, Query, What, Boot, Disk, Glimpse, Item, Job, Room, Kind, Looks, Overview, Settings, Suggestion, Basket } from './api';
 
 const q = new URLSearchParams(location.hash.slice(1));
 const G = 1e9;
@@ -28,13 +28,14 @@ const suspects = [
   mk('node_modules', `${H}/dev/tiny-button`, 61.4, 'folder'), files[0]!, files[1]!, mk('Caches', `${H}/Library`, 33.8, 'folder', 1, 'essential'), files[2]!, mk('Downloads', H, 27.3, 'folder', 1, 'essential'),
 ];
 const kinds = ([['media', 214], ['code', 171], ['archive', 122], ['image', 84], ['app', 71], ['other', 52], ['doc', 21]] as [Kind, number][]).map(([kind, s]) => ({ kind, size: s * G, files: s * 900 }));
-const overview: Overview = { scan: Math.round(now - Number(q.get('age') ?? 0) * 3600), root: '/', whole_disk: true, size: 735 * G, files: 3_412_889, folders: 512_204, denied: 214, disk, kinds, suspects };
+const overview: Overview = { scan: Math.round(now - Number(q.get('age') ?? 0) * 3600), root: q.has('home') ? H : '/', whole_disk: !q.has('home'), size: 735 * G, files: 3_412_889, folders: 512_204, denied: 214, skipped: 0, balance: null, disk, kinds, suspects };
+overview.balance = { found: overview.size, shared: 96 * G, unseen: used - 735 * G + 96 * G + 31 * G, spare: 31 * G, used };
 
 const top = [
   mk('Movies', H, 214, 'folder', 9), mk('dev', H, 141, 'folder', 1), mk('Library', H, 122, 'folder', 0, 'essential'), mk('Documents', H, 61, 'folder', 3, 'essential'),
   mk('Pictures', H, 44, 'folder', 30, 'essential'), files[3]!, mk('Downloads', H, 27.3, 'folder', 1, 'essential'), files[4]!,
 ];
-const sug = (rule: string, menu: 'dev' | 'junk', risk: Suggestion['risk'], d: Item[]): Suggestion => ({ rule, menu, risk, size: d.reduce((s, i) => s + i.size, 0), items: d.map((i) => i.id), details: d });
+const sug = (rule: string, menu: 'dev' | 'junk', risk: Suggestion['risk'], d: Item[]): Suggestion => ({ rule, menu, risk, size: d.reduce((s, i) => s + i.size, 0), items: d.map((i) => i.id), details: d, refill: rule === 'app_cache' ? { size: 4.1 * G, since: now - 24 * day } : null });
 const suggestions = [
   sug('node_modules', 'dev', 'safe', [suspects[0]!, mk('node_modules', `${H}/dev/blog`, 1.3, 'folder')]), sug('xcode_derived', 'dev', 'safe', [mk('DerivedData', `${H}/Library/Developer/Xcode`, 38, 'folder')]),
   sug('ai_models', 'dev', 'careful', [mk('models', `${H}/.lmstudio`, 71, 'folder')]), sug('docker', 'dev', 'info', [mk('vms', `${H}/Library/Containers/com.docker.docker/Data`, 41.6, 'folder')]),
@@ -85,13 +86,15 @@ const part = (what: What, path: string, gb: number, risky = false): Part => ({ k
 const L = `${H}/Library`;
 const apps: Apps = {
   apps: [
-    { id: 'com.valve.steam', name: 'Steam', maker: null, version: null, used: now - 12 * day, locked: null, parts: [part('app', '/Applications/Steam.app', 0.9), part('data', `${L}/Application Support/Steam`, 88, true), part('cache', `${L}/Caches/Steam`, 0.2)] },
-    { id: 'com.spotify.client', name: 'Spotify', maker: null, version: null, used: now - day, locked: null, parts: [part('app', '/Applications/Spotify.app', 0.45), part('cache', `${L}/Caches/com.spotify.client`, 5.9), part('data', `${L}/Application Support/Spotify`, 0.9, true), part('state', `${L}/Saved Application State/com.spotify.client.savedState`, 0.0001)] },
-    { id: 'com.apple.imovieapp', name: 'iMovie', maker: null, version: null, used: now - 700 * day, locked: 'admin', parts: [part('app', '/Applications/iMovie.app', 3.9)] },
-    { id: 'org.old.thing', name: 'Old Thing', maker: null, version: null, used: null, locked: null, parts: [part('app', '/Applications/Old Thing.app', 0.3)] },
+    { id: 'com.valve.steam', name: 'Steam', maker: null, version: null, store: null, used: now - 12 * day, locked: null, parts: [part('app', '/Applications/Steam.app', 0.9), part('data', `${L}/Application Support/Steam`, 88, true), part('cache', `${L}/Caches/Steam`, 0.2)] },
+    { id: 'com.spotify.client', name: 'Spotify', maker: null, version: null, store: null, used: now - day, locked: null, parts: [part('app', '/Applications/Spotify.app', 0.45), part('cache', `${L}/Caches/com.spotify.client`, 5.9), part('data', `${L}/Application Support/Spotify`, 0.9, true), part('state', `${L}/Saved Application State/com.spotify.client.savedState`, 0.0001)] },
+    { id: 'Steam:7', name: 'Blockfall Online', maker: null, version: null, store: 'Steam', used: now - 200 * day, locked: null, parts: [part('program', `${L}/Application Support/Steam/steamapps/common/Blockfall Online`, 64), part('app', `${H}/Applications/Blockfall Online.app`, 0.0001)] },
+    { id: 'com.apple.imovieapp', name: 'iMovie', maker: null, version: null, store: null, used: now - 700 * day, locked: 'admin', parts: [part('app', '/Applications/iMovie.app', 3.9)] },
+    { id: 'org.old.thing', name: 'Old Thing', maker: null, version: null, store: null, used: null, locked: null, parts: [part('app', '/Applications/Old Thing.app', 0.3)] },
   ],
   orphans: [{ id: 'com.forgotten.editor', parts: [part('data', `${L}/Application Support/com.forgotten.editor`, 1.4, true), part('cache', `${L}/Caches/com.forgotten.editor`, 0.6, true)] }],
 };
+let since = 0;
 const keep: Keep[] = q.has('keep') ? [{ path: `${H}/Documents/Thesis`, skip: false }, { path: `${H}/Movies/Wedding`, skip: true }] : [];
 const all = () => [...files, ...top, ...suspects, ...suggestions.flatMap((s) => s.details), ...armies.flatMap((a) => a.files), ...looks.flatMap((a) => a.files)];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -117,12 +120,17 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     if (r !== undefined) return r;
   }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.12.6', now, rescued: q.has('rescued'), update: q.has('update') ? '0.13.0' : null } satisfies Boot;
+    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.13.0', now, rescued: q.has('rescued'), update: q.has('update') ? '0.14.0' : null, updated: q.has('updated') } satisfies Boot;
     case 'list_disks': return disks;
+    case 'versions': return 'GigaBelly 0.13.0\nmacos 26.4 (aarch64)';
     case 'places': return Array.from({ length: q.has('places') ? 3 : 1 }, (_, i) => ({ id: overview.scan - i * 7000, root: ['/', '/Volumes/Backup', '/Users/ada'][i]!, size: [735, 1310, 402][i]! * G, online: i !== 1 })).reverse();
     // `#ask=1` shows the question about permissions, `#update=1` a newer version.
     case 'access': return { full: !q.has('ask'), asked: !q.has('ask'), pieces: ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Library', '*'], only: null };
     case 'check_update': await wait(500); return null;
+    case 'install_update':
+      for (let i = 0; i <= 100; i += 4) { await wait(60); tick({ download: i }); }
+      tick('wait'); await wait(900); tick('install'); await wait(900);
+      return;
     case 'unlock': return true;
     case 'tally': return;
     case 'cancel': stop = true; return;
@@ -156,7 +164,25 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     case 'undo_list': return past;
     case 'accept_keep': return;
     case 'undo_batch': past = past.filter((u) => u.ts !== a.ts); await wait(300); return q.has('taken') ? { count: 1, bytes: freed, failed: [{ path: `${H}/Library/Caches/Google`, error: 'undo_taken: x' }] } : { count: 2, bytes: freed, failed: [] };
-    case 'glance_apps': return apps.apps.map((x) => ({ path: x.parts[0]!.path, name: x.name }));
+    case 'uninstall_app': since = Date.now(); await wait(300); if (q.get('uninstall') === 'missing') throw 'no_store'; return true;
+    case 'uninstall_state': { const gone = Date.now() - since > 5000; return { gone, open: !gone }; }
+    case 'uninstall_rest': { const g = apps.apps.find((x) => x.store)!; apps.apps = apps.apps.filter((x) => x !== g); return g.parts.slice(1); }
+    case 'glance': {
+      const seen = q.has('scan');
+      return {
+        settings, os: q.get('os') ?? 'macos', disk: disks[0]!, others: q.has('disks') ? disks.slice(1, 3) : [], busy: false,
+        scanned: seen ? now - 2 * day : null, size: 500 * G, more: seen ? 14.2 * G : 0, spare: seen ? 18.4 * G : null,
+        grown: seen ? [['Docker', 8.1 * G], ['Xcode', 3.6 * G], ['Downloads', 1.2 * G]] : [],
+      } satisfies Glimpse;
+    }
+    case 'glance_scan': {
+      for (let i = 1; i <= 100; i++) {
+        (tick as (n: unknown) => void)(i * 5 * G);
+        await wait(60);
+      }
+      return;
+    }
+    case 'glance_apps': return [...apps.apps.map((x) => ({ path: x.store ? x.id : x.parts[0]!.path, name: x.name, id: '' })), { path: '/Applications/Spotify.app', name: 'Spotify', id: 'com.spotify.client' }];
     case 'app_icon': return badge(a.path as string);
     case 'list_apps': for (let i = 0; a.fresh && i < 10; i++) { tick({ stage: 0, done: i, total: 10 }); await wait(Number(q.get('slow') ?? 50)); } return apps;
     case 'plan_apps': {
@@ -167,6 +193,10 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     case 'keep': { const i = all().find((x) => x.id === a.id)!; keep.push({ path: `${i.place}/${i.name}`, skip: a.skip as boolean }); return [...keep]; }
     case 'unkeep': keep.splice(keep.findIndex((k) => k.path === a.path), 1); return [...keep];
     case 'local_snapshots': return 12;
+    case 'basket': {
+      const items = all().filter((x, i, l) => (a.ids as number[]).includes(x.id) && l.findIndex((y) => y.id === x.id) === i).sort((x, y) => y.size - x.size);
+      return { items, size: items.reduce((s, i) => s + i.size, 0), gone: [] } satisfies Basket;
+    }
     case 'make_plan': {
       await wait(Number(q.get('slow') ?? 0));
       pending = a.ids as number[];

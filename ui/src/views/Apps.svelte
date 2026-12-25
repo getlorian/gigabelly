@@ -28,7 +28,7 @@
   let request = 0;
   let again = $state(0);
   /** An uninstaller may have finished while another window was in front. */
-  const returned = () => { if (onWindows() && list && !app.leaving && !app.plan) again++; };
+  const returned = () => { if ((onWindows() || list?.apps.some((a) => a.store)) && list && !app.leaving && !app.plan) again++; };
   $effect(() => {
     void app.rev;
     void again;
@@ -46,7 +46,7 @@
   });
 
   const sum = (p: Part[]) => p.reduce((s, x) => s + x.size, 0);
-  /** Path of an app, or the id of a Windows program, which may have no known folder. */
+  /** Path of an app, or the id of one that something else removes. It may have no known folder. */
   const placeOf = (a: AppInfo) => (a.parts[0]!.what === 'program' ? a.id : a.parts[0]!.path);
   interface Card { path: string; name: string; size: number; info: AppInfo | null }
   const cards = $derived.by<Card[]>(() => {
@@ -57,6 +57,11 @@
     return all.sort((a, b) => (list && sort === 'size' && b.size - a.size)
       || (list && sort === 'used' && (a.info!.used ?? 1e12) - (b.info!.used ?? 1e12))
       || a.name.localeCompare(b.name));
+  });
+  /** The data of a store can contain the apps it manages. They count once. */
+  const total = $derived.by(() => {
+    const rooms = (list?.apps ?? []).filter((a) => !a.store).flatMap((a) => a.parts.map((p) => `${p.path}/`));
+    return cards.reduce((s, c) => (c.info?.store && rooms.some((r) => c.info!.parts[0]!.path.startsWith(r)) ? s : s + c.size), 0);
   });
   // Makes "siir" match "Şiir".
   const plain = (s: string) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('ı', 'i');
@@ -172,10 +177,10 @@
     const b = card?.getBoundingClientRect();
     from = b ? { x: b.left + b.width / 2, y: b.top + 56 } : { x: innerWidth / 2, y: innerHeight / 2 };
     app.leaving = {
-      name, parts, path: a && placeOf(a), locked: a?.locked ?? null, left: !a && onWindows(),
-      note: !a ? t('a_orphans') : onWindows() ? [a.maker, a.version && t('u_version', { v: a.version })].filter(Boolean).join(', ') : a.used ? t('a_used', { d: date(a.used) }) : t('a_unknown'),
+      name, parts, path: a && placeOf(a), locked: a?.locked ?? null, left: !a && onWindows(), store: a?.store,
+      note: !a ? t('a_orphans') : a.store ? [t('s_note', { s: a.store }), a.used && t('a_used', { d: date(a.used) })].filter(Boolean).join(', ') : onWindows() ? [a.maker, a.version && t('u_version', { v: a.version })].filter(Boolean).join(', ') : a.used ? t('a_used', { d: date(a.used) }) : t('a_unknown'),
       // Leftovers of removed apps are not preselected; the user decides.
-      picked: new SvelteSet(a && !a.locked ? parts.filter((p) => !p.risky && p.what !== 'program').map((p) => p.key) : []),
+      picked: new SvelteSet(a && !a.locked ? (a.store ? [] : parts).filter((p) => !p.risky && p.what !== 'program').map((p) => p.key) : []),
     };
   }
 </script>
@@ -194,7 +199,7 @@
   <div class="scroll">
     {#if cards.length}
       <p class="muted num sum">
-        {#if list}{t('a_total', { n: count(cards.length), a: bytes(cards.reduce((s, c) => s + c.size, 0)) })}
+        {#if list}{t('a_total', { n: count(cards.length), a: bytes(total) })}
         {:else}{t('a_measuring', { n: tick?.done ?? 0, m: tick?.total || cards.length })}{/if}
       </p>
       <ul class="grid" in:rise bind:this={grid}>
@@ -215,7 +220,7 @@
               <span class="cut name">{c.name}</span>
               {#if c.info}
                 {#if c.size || !onWindows()}<span class="num size" in:dim>{bytes(c.size)}</span>{/if}
-                <span class="cut age" in:dim>{!onWindows() ? since(c.info.used) : c.size ? c.info.maker : t('a_nosize')}</span>
+                <span class="cut age" in:dim>{onWindows() && !c.size ? t('a_nosize') : (!onWindows() && since(c.info.used)) || c.info.store || c.info.maker}</span>
               {/if}
             </button>
             {/if}

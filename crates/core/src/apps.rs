@@ -7,9 +7,10 @@
 use crate::diet::Loose;
 use crate::guard::{Guard, Refusal, Stamp};
 use crate::programs::{self, Entry};
-use crate::Appetite;
+use crate::stores::{self, Managed, Store};
+use crate::{scan, Appetite, Progress, ScanOptions};
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 static KEY: AtomicU32 = AtomicU32::new(1);
@@ -21,8 +22,8 @@ pub(crate) fn next_key() -> u32 {
 #[serde(rename_all = "lowercase")]
 pub enum What {
     App,
-    /// A Windows program. Only its own uninstaller may remove it, so it can never be
-    /// part of a plan. Its path may be empty.
+    /// A Windows program, or an app managed by a store. Only its uninstaller or its store
+    /// may remove it, so it can never be part of a plan. Its path may be empty.
     Program,
     Cache,
     Logs,
@@ -65,6 +66,10 @@ pub struct App {
     /// Registry entry of a Windows program.
     #[serde(skip)]
     pub entry: Option<Entry>,
+    /// The store that has to remove it.
+    pub store: Option<Store>,
+    #[serde(skip)]
+    pub managed: Option<Managed>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -112,8 +117,15 @@ impl Apps {
                 orphans.push(Orphan { id: a.name.clone(), parts: programs::leftovers(e, guard, appetite), of: a.entry.take() });
                 return false;
             }
+            if let Some(m) = &a.managed {
+                if !m.gone() {
+                    return true;
+                }
+                // Only shortcuts to it can be left.
+                a.parts.retain(|p| p.what != What::Program);
+            }
             a.parts.retain(there);
-            if a.parts.first().is_some_and(|p| p.what == What::App) {
+            if a.managed.is_none() && a.parts.first().is_some_and(|p| p.what == What::App) {
                 return true;
             }
             // The app was removed but some of its data was deliberately kept.
@@ -137,12 +149,34 @@ impl Apps {
     }
 }
 
+/// The entry of an app that a store manages. `more` are shortcuts to it.
+fn managed(m: &Managed, more: Vec<Part>, guard: &Guard, appetite: Appetite) -> App {
+    let measure = |dir: &PathBuf| scan(&ScanOptions::new(dir, appetite), &Progress::default()).map_or((0, 0), |t| (t.node(0).size, t.node(0).files));
+    let (size, files) = std::iter::once(&m.folder).chain(&m.extra).filter(|d| d.is_dir()).map(measure).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+    let own = Part { key: next_key(), path: m.folder.clone(), what: What::Program, size, files, risky: false, stamp: Stamp::default(), app: None };
+    App {
+        id: m.key(), name: m.name.clone(), used: m.used, maker: None, version: None, entry: None,
+        locked: held(m, guard).then_some(Refusal::Kept),
+        parts: std::iter::once(own).chain(more).collect(),
+        store: Some(m.store), managed: Some(m.clone()),
+    }
+}
+/// Whether it is on the user's own list. Other refusals are about the trash, which is not used.
+pub fn held(m: &Managed, guard: &Guard) -> bool {
+    guard.check_location(&m.folder) == Err(Refusal::Kept)
+}
+fn glimpse(m: &Managed) -> Glance {
+    Glance { path: m.key().into(), name: m.name.clone(), id: String::new() }
+}
+
 /// An installed app before its size is measured.
 #[derive(Clone, Debug, Serialize)]
 pub struct Glance {
-    /// The `id` of the entry for a Windows program.
+    /// The `id` of the entry for a Windows program or a managed app.
     pub path: PathBuf,
     pub name: String,
+    /// Bundle id. Empty on Windows.
+    pub id: String,
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -155,20 +189,35 @@ pub fn glance() -> Vec<Glance> {
 }
 
 #[cfg(windows)]
-pub use crate::programs::{glance, list};
+pub fn list(guard: &Guard, appetite: Appetite, tell: &dyn Fn(u64, u64)) -> Apps {
+    let mut all = programs::list(guard, appetite, tell);
+    let known: Vec<PathBuf> = all.apps.iter().filter_map(|a| Some(a.parts.first()?.path.clone())).collect();
+    all.apps.extend(unlisted(&known).iter().map(|m| managed(m, vec![], guard, appetite)));
+    all
+}
+#[cfg(windows)]
+pub fn glance() -> Vec<Glance> {
+    let mut all = programs::glance();
+    all.extend(unlisted(&[]).iter().filter(|m| !all.iter().any(|g| g.name.eq_ignore_ascii_case(&m.name))).map(glimpse).collect::<Vec<_>>());
+    all
+}
+/// Managed apps that are not in one of these folders of registered programs.
+#[cfg(windows)]
+fn unlisted(known: &[PathBuf]) -> Vec<Managed> {
+    let same = |a: &Path, b: &Path| a.to_string_lossy().replace('/', "\\").eq_ignore_ascii_case(&b.to_string_lossy());
+    stores::installed().into_iter().filter(|m| !known.iter().any(|k| same(&m.folder, k))).collect()
+}
 
 #[cfg(target_os = "macos")]
-pub use mac::{glance, list};
+pub use mac::{face, glance, list, Face};
 
 #[cfg(target_os = "macos")]
 mod mac {
     use super::*;
     use crate::guard::home;
-    use crate::{scan, Progress, ScanOptions};
     use std::collections::{BTreeMap, HashSet};
     use std::os::unix::ffi::OsStrExt;
     use std::os::unix::fs::MetadataExt;
-    use std::path::Path;
     use std::process::Command;
 
     /// Per-app folders in `~/Library`: folder, kind, risky flag, name suffix to strip.
@@ -195,8 +244,51 @@ mod mac {
     }
 
     pub fn glance() -> Vec<Glance> {
-        home().map(|h| installed(&h)).unwrap_or_default().into_iter().map(|f| Glance { name: title(&f.path), path: f.path }).collect()
+        let games = stores::installed();
+        let apps = home().map(|h| installed(&h)).unwrap_or_default().into_iter().filter(|f| !starts(&f.path, &games));
+        apps.map(|f| Glance { name: title(&f.path), path: f.path, id: f.id }).chain(games.iter().map(glimpse)).collect()
     }
+
+    /// Where the icon of an app comes from.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Face {
+        App(PathBuf),
+        /// A portrait cover picture.
+        Cover(PathBuf),
+    }
+    /// `app` is the path of an app or the key of a managed one. Shortcuts that Steam creates
+    /// all carry the icon of Steam, so the picture of their game is used instead.
+    pub fn face(app: &Path) -> Option<Face> {
+        let steam = |id: &str| stores::steam_cover(&stores::steam_folder()?, id).map(Face::Cover);
+        let managed = |key: &str| {
+            let m = stores::installed().into_iter().find(|m| m.key() == key)?;
+            bundle_in(&m.folder, 2).map(Face::App).or_else(|| if m.store == Store::Steam { steam(&m.id) } else { None })
+        };
+        if !app.is_absolute() {
+            return managed(app.to_str()?);
+        }
+        let game = shortcut(app).and_then(|id| managed(&format!("{:?}:{id}", Store::Steam)).or_else(|| steam(&id)));
+        Some(game.unwrap_or_else(|| Face::App(app.into())))
+    }
+    /// Id of the Steam game this app only starts.
+    fn shortcut(app: &Path) -> Option<String> {
+        stores::steam_target(&std::fs::read_to_string(app.join("Contents/MacOS/run.sh")).ok()?)
+    }
+    /// Shortcuts to installed games are shown as part of the game.
+    fn starts(app: &Path, managed: &[Managed]) -> bool {
+        shortcut(app).is_some_and(|id| managed.iter().any(|m| m.store == Store::Steam && m.id == id))
+    }
+    /// The first app with an icon of its own, nearest folders first.
+    fn bundle_in(dir: &Path, depth: usize) -> Option<PathBuf> {
+        let mut inside = folders(dir);
+        inside.sort();
+        let drawn = |p: &&PathBuf| is_app(p) && info(p).is_some_and(|i| i.contains_key("CFBundleIconFile") || i.contains_key("CFBundleIconName"));
+        if let Some(app) = inside.iter().find(drawn) {
+            return Some(app.clone());
+        }
+        inside.iter().filter(|p| depth > 0 && !is_app(p)).find_map(|p| bundle_in(p, depth - 1))
+    }
+
     fn title(app: &Path) -> String {
         app.file_stem().unwrap_or_default().to_string_lossy().into_owned()
     }
@@ -204,7 +296,9 @@ mod mac {
     /// `tell` receives the number of apps measured so far and the total.
     pub fn list(guard: &Guard, appetite: Appetite, tell: &dyn Fn(u64, u64)) -> Apps {
         let Some(home) = home() else { return Apps::default() };
-        let found = installed(&home);
+        let games = stores::installed();
+        let (shortcuts, found): (Vec<_>, Vec<_>) = installed(&home).into_iter().partition(|f| starts(&f.path, &games));
+        let total = (found.len() + games.len()) as u64;
         let ids: Vec<String> = found.iter().map(|f| f.id.clone()).filter(|i| !i.is_empty()).collect();
         let rooms = rooms(&home.join("Library"));
         let used = last_used(&found);
@@ -214,7 +308,7 @@ mod mac {
             .zip(used)
             .enumerate()
             .filter_map(|(i, (f, used))| {
-                tell(i as u64, found.len() as u64);
+                tell(i as u64, total);
                 let mut parts = vec![part(&f.path, What::App, false, None, appetite)?];
                 // Another installed copy still uses this data.
                 let twin = found.iter().any(|o| o.path != f.path && o.id == f.id);
@@ -240,9 +334,17 @@ mod mac {
                     version: None,
                     parts,
                     entry: None,
+                    store: None,
+                    managed: None,
                 })
             })
             .collect();
+        for (i, m) in games.iter().enumerate() {
+            tell((found.len() + i) as u64, total);
+            let mine = shortcuts.iter().filter(|s| starts(&s.path, std::slice::from_ref(m)));
+            let more = mine.filter_map(|s| part(&s.path, What::App, false, None, appetite)).collect();
+            apps.push(managed(m, more, guard, appetite));
+        }
         apps.sort_by_key(|a| std::cmp::Reverse(a.parts.iter().map(|p| p.size).sum::<u64>()));
         let orphans = orphans(guard, &found, &rooms, appetite);
         Apps { apps, orphans }
@@ -473,7 +575,7 @@ mod tests {
     fn programs_never_enter_a_plan() {
         let d = tempfile::tempdir().unwrap();
         let part = |what| Part { key: next_key(), path: d.path().into(), what, size: 1, files: 1, risky: false, stamp: Stamp::of(d.path()).unwrap(), app: None };
-        let app = |what, entry| App { id: "x".into(), name: "x".into(), used: None, locked: None, maker: None, version: None, parts: vec![part(what), part(What::Data)], entry };
+        let app = |what, entry| App { id: "x".into(), name: "x".into(), used: None, locked: None, maker: None, version: None, parts: vec![part(what), part(What::Data)], entry, store: None, managed: None };
         let mut list = Apps { apps: vec![app(What::Program, Some(Entry::default())), app(What::App, None)], orphans: vec![] };
         let keys: Vec<u32> = list.parts().map(|p| p.key).collect();
         assert_eq!((list.pick(&keys).len(), list.pick(&keys[..1]).len(), list.pick(&[]).len()), (3, 0, 0));

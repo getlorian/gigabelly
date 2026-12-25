@@ -1,7 +1,6 @@
 <script lang="ts">
   import RuleRow from '../lib/RuleRow.svelte';
   import Page from '../lib/Page.svelte';
-  import SelectionBar from '../lib/SelectionBar.svelte';
   import { api, type Suggestion } from '../lib/api';
   import { bytes, count } from '../lib/format';
   import { expand, rise } from '../lib/motion';
@@ -64,7 +63,6 @@
     {/each}
     {#if copies}<div class="copies" in:rise><p>{t('snapshots', { n: count(copies) })}</p><p class="muted">{t('snapshots_sub')}</p></div>{/if}
   </div>
-  <SelectionBar />
 </Page>
 
 <style>

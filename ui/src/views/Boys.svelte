@@ -3,7 +3,6 @@
   import ItemRow from '../lib/ItemRow.svelte';
   import KindPicker from '../lib/KindPicker.svelte';
   import Page from '../lib/Page.svelte';
-  import SelectionBar from '../lib/SelectionBar.svelte';
   import { api, type Item, type Kind } from '../lib/api';
   import { tj } from '../lib/i18n';
   import { rise } from '../lib/motion';
@@ -20,7 +19,7 @@
   });
 
   // Picking a file at least half the size of the largest one makes Belly react to its weight.
-  let picked = 0;
+  let picked = selection.size;
   $effect(() => {
     const biggest = list?.items[0]?.size ?? Infinity;
     const sizes = [...selection.values()];
@@ -49,5 +48,4 @@
       {/key}
     {/if}
   </div>
-  <SelectionBar />
 </Page>

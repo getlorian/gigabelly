@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Page from '../lib/Page.svelte';
+  import ProblemButton from '../lib/ProblemButton.svelte';
   import Segmented from '../lib/Segmented.svelte';
+  import UpdateButton from '../lib/UpdateButton.svelte';
   import { t } from '../lib/i18n';
   import { expand } from '../lib/motion';
   import { shortPath } from '../lib/format';
@@ -82,10 +84,12 @@
         </div>
       {/each}
     </div>
+    {@render line(t('problem'), t('problem_sub'), problem)}
+    {#snippet problem()}<ProblemButton />{/snippet}
     <p class="muted foot">{t('privacy')}</p>
     <p>{t('tagline')}</p>
     <p class="muted num version">GigaBelly {app.boot!.version}
-      {#if app.boot!.update}<button class="btn main" onclick={() => attempt(api.openReleases())}>{t('up_new', { v: app.boot!.update })}</button>
+      {#if app.boot!.update}<UpdateButton class="btn main" />
       {:else if latest}<span>{t('up_none')}</span>
       {:else}<button class="btn" disabled={asking} onclick={look}>{t('up_check')}</button>{/if}
     </p>

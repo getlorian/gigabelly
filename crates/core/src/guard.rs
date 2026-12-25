@@ -13,6 +13,8 @@ pub enum Refusal {
     System,
     /// A folder other things depend on, such as home, Documents or `~/Library`.
     Essential,
+    /// Already in the trash.
+    InTrash,
     /// Keys and credentials.
     Secrets,
     /// Inside an app or photo library. The package can only be removed as a whole.
@@ -76,6 +78,11 @@ const PACKAGES: &[&str] = &[
     ".app", ".framework", ".bundle", ".photoslibrary", ".musiclibrary", ".tvlibrary", ".fcpbundle",
     ".logicx", ".band", ".imovielibrary", ".sparsebundle", ".plugin", ".kext", ".xcarchive",
 ];
+
+/// Folders that hold what was moved to the trash, on any disk.
+pub fn is_trash(name: &str) -> bool {
+    [".Trash", ".Trashes", "$Recycle.Bin"].iter().any(|b| name.eq_ignore_ascii_case(b))
+}
 
 pub fn is_package(name: &str) -> bool {
     let n = name.to_lowercase();
@@ -167,6 +174,9 @@ impl Guard {
         }
         if path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
             return Err(Refusal::NotOurs);
+        }
+        if path.iter().any(|c| is_trash(&c.to_string_lossy())) {
+            return Err(Refusal::InTrash);
         }
         // An ancestor of a protected path is also protected.
         if let Some((_, r)) = self.sealed.iter().find(|(s, _)| inside(s, &k)) {
@@ -336,6 +346,9 @@ mod tests {
             ("/Applications/X.app/Contents/big.bin", Refusal::InsidePackage),
             ("/Users/ada/Pictures/P.photoslibrary/originals/1.heic", Refusal::InsidePackage),
             ("/Users/ada/x/../.ssh", Refusal::NotOurs),
+            ("/Users/ada/.Trash", Refusal::InTrash),
+            ("/Users/ada/.Trash/film.mov", Refusal::InTrash),
+            ("/Volumes/USB/.Trashes/501/film.mov", Refusal::InTrash),
         ] {
             assert_eq!(g().check_location(Path::new(p)), Err(r), "{p}");
         }

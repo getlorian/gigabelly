@@ -2,7 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 
 export type Kind = 'other' | 'media' | 'code' | 'archive' | 'doc' | 'app' | 'image' | 'folder';
 export type Refusal =
-  | 'system' | 'essential' | 'secrets' | 'inside_package' | 'changed' | 'gone' | 'last_copy' | 'not_ours' | 'kept' | 'running' | 'admin' | 'no_remove' | 'fixed' | 'too_big' | 'no_copy';
+  | 'system' | 'in_trash' | 'essential' | 'secrets' | 'inside_package' | 'changed' | 'gone' | 'last_copy' | 'not_ours' | 'kept' | 'running' | 'admin' | 'no_remove' | 'fixed' | 'too_big' | 'no_copy';
 
 export interface Disk { name: string; mount: string; fs: string; total: number; free: number; used: number; removable: boolean }
 export interface Settings {
@@ -25,6 +25,22 @@ export interface Boot {
   rescued: boolean;
   /** Newer version, if one has been found. */
   update: string | null;
+  /** The app has just been updated. */
+  updated: boolean;
+}
+/** `download` is a percentage. `wait`: a running job has to finish first. */
+export type UpdateStep = { download: number } | 'wait' | 'install';
+/** What the main window is asked to open from outside. */
+export type Visit = 'check' | 'room' | 'weight' | 'prefs' | 'apps' | 'toilet' | 'again' | 'dropped';
+/** Contents of the small window. `more` is the growth since the scan before, `grown` what grew most. */
+export interface Glimpse {
+  settings: Settings; os: string; disk: Disk | null; others: Disk[]; more: number; grown: [name: string, bytes: number][];
+  /** Time and size of the last scan. */
+  scanned: number | null; size: number;
+  /** A scan, search or cleanup is running. */
+  busy: boolean;
+  /** Bytes that can be removed safely, if that is worth mentioning. */
+  spare: number | null;
 }
 /** A saved scan. `id` is its scan number. */
 export interface Place { id: number; root: string; size: number; online: boolean }
@@ -34,14 +50,22 @@ export interface Item {
   id: number; name: string; place: string; size: number; files: number; mtime: number;
   kind: Kind; dir: boolean; locked: Refusal | null;
 }
+/** The selection without items inside other selected ones. `gone` can no longer be selected. */
+export interface Basket { items: Item[]; size: number; gone: number[] }
 export interface Overview {
   /** Scan time. Also identifies the scan that the item ids belong to. */
   scan: number;
   root: string; whole_disk: boolean; size: number; files: number; folders: number; denied: number;
+  /** Number of folders left out on request. */
+  skipped: number;
+  /** Adds up: found - shared + unseen - spare = used. For a whole disk or the home folder, at the time of the scan. */
+  balance: { found: number; shared: number; unseen: number; spare: number; used: number } | null;
   disk: Disk | null; kinds: { kind: Kind; size: number; files: number }[]; suspects: Item[];
 }
 export interface Suggestion {
   rule: string; menu: 'dev' | 'junk'; risk: 'safe' | 'careful' | 'info'; size: number; items: number[]; details: Item[];
+  /** What came back since the last cleanup, whose time is `since`. */
+  refill: { size: number; since: number } | null;
 }
 export interface Army { size: number; waste: number; files: Item[] }
 /** `unread`: HEIC photos that could not be opened and compared. */
@@ -58,10 +82,12 @@ export type Groups = 'none' | 'clones' | 'looks';
 export interface Query { text: string; kind: Kind | null; min_mb: number; days: number }
 export type What = 'app' | 'program' | 'cache' | 'logs' | 'state' | 'data' | 'agent';
 export interface Part { key: number; path: string; what: What; size: number; files: number; risky: boolean }
-/** For a Windows program, `path` is its id. */
-export interface Glance { path: string; name: string }
-export interface AppInfo { id: string; name: string; used: number | null; locked: Refusal | null; maker: string | null; version: string | null; parts: Part[] }
-/** State of a started Windows uninstaller. `open` is false too if it continues in another process. */
+/** For a Windows program or an app managed by a store, `path` is its id. */
+export interface Glance { path: string; name: string; id: string }
+export interface AppInfo { id: string; name: string; used: number | null; locked: Refusal | null; maker: string | null; version: string | null; parts: Part[];
+  /** Name of the store that has to remove it. */
+  store: string | null }
+/** State of a started uninstaller or store. `open` is false too if it continues in another process. */
 export interface Removal { gone: boolean; open: boolean }
 export interface Apps { apps: AppInfo[]; orphans: { id: string; parts: Part[] }[] }
 export interface Weigh {
@@ -144,10 +170,17 @@ export const api = {
   unkeep: (path: string) => call<Keep[]>('unkeep', { path }),
   acceptKeep: () => call<void>('accept_keep'),
   localSnapshots: () => call<number>('local_snapshots'),
+  takeVisit: () => call<Visit | null>('take_visit'),
+  glance: () => call<Glimpse>('glance'),
+  glanceFit: (height: number, open: boolean) => call<void>('glance_fit', { height, open }),
+  glanceScan: (onTick: (bytes: number) => void) => call<void>('glance_scan', {}, onTick),
+  glanceClose: () => call<void>('glance_close'),
+  glanceGo: (page: Visit) => call<void>('glance_go', { page }),
   setTexts: (texts: Record<string, string>) => call<void>('set_texts', { texts }),
   setWatch: (on: boolean) => call<void>('set_watch', { on }),
   executePlan: (token: string, onTick: (t: [number, number]) => void) => call<Outcome>('execute_plan', { token }, onTick),
   reveal: (id: number) => call<void>('reveal', { id }),
+  basket: (ids: number[], scan: number) => call<Basket>('basket', { ids, scan }),
   toiletSize: () => call<number | null>('toilet_size'),
   toiletMixed: () => call<boolean>('toilet_mixed'),
   toiletOpen: () => call<void>('toilet_open'),
@@ -166,6 +199,9 @@ export const api = {
   access: () => call<Access>('access'),
   setPieces: (only: string[] | null) => call<void>('set_pieces', { only }),
   checkUpdate: () => call<string | null>('check_update'),
+  openIssues: () => call<void>('open_issues'),
+  versions: () => call<string>('versions'),
+  installUpdate: (onTick: (step: UpdateStep) => void) => call<void>('install_update', {}, onTick),
   openReleases: () => call<void>('open_releases'),
   openPrivacySettings: (page: 'disk' | 'finder') => call<void>('open_privacy_settings', { page }),
 };

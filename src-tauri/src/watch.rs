@@ -2,32 +2,78 @@
 //! while the window is hidden, all off by default, and the daily update check.
 
 use crate::commands::Belly;
+use crate::{glance, notices};
 use crate::store::Every;
 use crate::update;
-use belly_core::{disks, now_secs, power, report::human};
-use serde::Deserialize;
+use belly_core::{disks, now_secs, power, report::human, trash};
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_notification::NotificationExt;
 
 const TRAY: &str = "belly";
 const ROUND: Duration = Duration::from_secs(600);
 /// Minimum growth in bytes that triggers a notification.
 const FEAST: u64 = 10_000_000_000;
+/// Smallest amount in bytes that is worth offering for removal.
+pub const WORTH: u64 = 1_000_000_000;
+
+/// What the window opens when it is asked for from outside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Visit {
+    Check,
+    /// The cleanup list.
+    Room,
+    Weight,
+    Prefs,
+    Apps,
+    Toilet,
+    /// Scans the last place again.
+    Again,
+    /// Scans the folder in `Belly::dropped`.
+    Dropped,
+}
+/// macOS returns a clicked notification by its name.
+#[cfg(any(test, not(windows)))]
+impl Visit {
+    /// The pages a notification can be about.
+    const NOTICES: [(&'static str, Visit); 5] =
+        [("check", Visit::Check), ("room", Visit::Room), ("weight", Visit::Weight), ("prefs", Visit::Prefs), ("toilet", Visit::Toilet)];
+    pub fn name(self) -> &'static str {
+        Self::NOTICES.iter().find(|n| n.1 == self).map_or("check", |n| n.0)
+    }
+    pub fn named(name: &str) -> Option<Visit> {
+        Self::NOTICES.iter().find(|n| n.0 == name).map(|n| n.1)
+    }
+}
+/// Shows the window and lets it open a page. It may still be loading, so it fetches the
+/// request itself.
+pub fn visit(app: &AppHandle, page: Visit) {
+    *app.state::<Arc<Belly>>().visit.lock().unwrap() = Some(page);
+    glance::hide(app);
+    show(app);
+    let _ = app.emit_to("main", "visit", ());
+}
 
 /// `{p}` is a percentage and `{a}` a size.
 #[derive(Clone, Deserialize)]
 pub struct Texts {
+    /// Entry in the context menu of Explorer.
+    scan: String,
     open: String,
     quit: String,
     free: String,
     percent: String,
     full_title: String,
     full_body: String,
+    /// Added to `full_body`. `{a}` is what can be removed safely.
+    full_more: String,
+    /// Added to `full_body`. `{a}` is the size of the trash.
+    full_trash: String,
     /// For disks other than the main one. `{n}` is the name.
     full_other: String,
     full_other_body: String,
@@ -41,16 +87,28 @@ pub struct Texts {
     update_title: String,
     update_body: String,
 }
+impl Texts {
+    /// Applies the language outside of the app.
+    pub fn publish(&self) {
+        #[cfg(windows)]
+        belly_core::explorer::rename(&self.scan);
+        #[cfg(not(windows))]
+        let _ = &self.scan;
+    }
+}
 impl Default for Texts {
     fn default() -> Self {
         let s = String::from;
         Texts {
+            scan: s("Scan with GigaBelly"),
             open: s("Open GigaBelly"),
             quit: s("Quit"),
             free: s("{a} free"),
             percent: s("{p}%"),
             full_title: s("Your disk is {p}% full"),
             full_body: s("{a} is still free."),
+            full_more: s("About {a} can go right away."),
+            full_trash: s("{a} is waiting in the trash."),
             full_other: s("{n} is {p}% full"),
             full_other_body: s("{a} is still free."),
             grew_title: s("Belly has grown"),
@@ -58,7 +116,7 @@ impl Default for Texts {
             grew_most: s("Mostly {n}: {a}."),
             jump_body: s("{a} more since yesterday. A scan shows where it went."),
             update_title: s("GigaBelly {v} is out"),
-            update_body: s("Open the app to get it."),
+            update_body: s("Open the app to update."),
         }
     }
 }
@@ -83,6 +141,28 @@ pub fn hide(app: &AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
+#[cfg(not(windows))]
+fn icon() -> tauri::image::Image<'static> {
+    tauri::include_image!("icons/tray.png")
+}
+/// Black on a light taskbar, white on a dark one.
+#[cfg(windows)]
+fn icon() -> tauri::image::Image<'static> {
+    let black = tauri::include_image!("icons/tray-windows.png");
+    if belly_core::explorer::light_taskbar() {
+        return black;
+    }
+    let white = black.rgba().as_chunks::<4>().0.iter().flat_map(|p| [255, 255, 255, p[3]]).collect();
+    tauri::image::Image::new_owned(white, black.width(), black.height())
+}
+/// Adapts the icon after the taskbar has changed its color.
+#[cfg(windows)]
+pub fn recolor(app: &AppHandle) {
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        let _ = tray.set_icon(Some(icon()));
+    }
+}
+
 /// Updates the menu bar to match the settings and language.
 pub fn refresh(app: &AppHandle) -> tauri::Result<()> {
     let b = app.state::<Arc<Belly>>();
@@ -90,6 +170,7 @@ pub fn refresh(app: &AppHandle) -> tauri::Result<()> {
     let t = b.texts.lock().unwrap().clone();
     if !on {
         app.remove_tray_by_id(TRAY);
+        glance::release(app, true);
         return Ok(());
     }
     let menu = Menu::with_items(app, &[
@@ -100,8 +181,15 @@ pub fn refresh(app: &AppHandle) -> tauri::Result<()> {
         Some(tray) => tray.set_menu(Some(menu))?,
         None => {
             TrayIconBuilder::with_id(TRAY)
-                .icon(tauri::include_image!("icons/tray.png"))
+                // macOS colors a template like the other icons of the menu bar.
+                .icon_templated(icon())
                 .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|tray, e| {
+                    if let TrayIconEvent::Click { rect, button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                        glance::toggle(tray.app_handle(), rect);
+                    }
+                })
                 .on_menu_event(|app, e| match e.id().as_ref() {
                     "open" => show(app),
                     "quit" => app.exit(0),
@@ -121,8 +209,8 @@ pub fn refresh_soon(app: &AppHandle) -> Result<(), String> {
 
 /// macOS runs an app that was never moved from its download location from a
 /// temporary path (App Translocation). A login item pointing there, or into a disk
-/// image, would soon break.
-fn settled() -> bool {
+/// image, would soon break, and an update could not replace the app there.
+pub fn settled() -> bool {
     std::env::current_exe().is_ok_and(|p| {
         let p = p.to_string_lossy().into_owned();
         !(cfg!(target_os = "macos") && (p.contains("/AppTranslocation/") || p.starts_with("/Volumes/")))
@@ -153,11 +241,12 @@ pub fn start(app: &AppHandle) {
         let _ = auto.enable();
     }
     let app = app.clone();
-    let other = app.clone();
+    let (other, small) = (app.clone(), app.clone());
     let belly = app.state::<Arc<Belly>>().inner().clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(60));
         belly.rest();
+        glance::release(&small, false);
     });
     std::thread::spawn(move || {
         // Let the window open first.
@@ -185,23 +274,36 @@ pub fn start(app: &AppHandle) {
 fn fill(text: &str, percent: u64, amount: u64) -> String {
     text.replace("{p}", &percent.to_string()).replace("{a}", &human(amount))
 }
-fn notify(app: &AppHandle, title: String, body: String) {
-    let _ = app.notification().builder().title(title).body(body).show();
+
+/// Free bytes below which a disk is about to fail its programs.
+const LAST: u64 = 5_000_000_000;
+
+/// How urgent a full disk is, from 0 to 3. The first step is the threshold of the user.
+fn urgency(percent: u64, free: u64, line: u8) -> u8 {
+    let line = u64::from(line);
+    if line == 0 || percent < line {
+        0
+    } else if free < LAST {
+        3
+    } else if percent > line.max(94) {
+        2
+    } else {
+        1
+    }
+}
+/// Returns (notify, new state). Notifies once per step, and again only after usage has
+/// dropped below it.
+fn crossed(percent: u64, free: u64, line: u8, last: u8) -> (bool, u8) {
+    let now = urgency(percent, free, line);
+    if now > last {
+        return (true, now);
+    }
+    // Some slack prevents repeated notifications near a step.
+    (false, last.min(urgency(percent + 1, free / 2, line)))
 }
 
-/// Returns (notify, alerted). Notifies once when the threshold is crossed, and
-/// again only after usage has dropped.
-fn crossed(percent: u64, line: u8, alerted: bool) -> (bool, bool) {
-    if line == 0 {
-        return (false, false);
-    }
-    let line = u64::from(line);
-    if percent >= line {
-        (!alerted, true)
-    } else {
-        // 2-point hysteresis prevents repeated notifications near the threshold.
-        (false, alerted && percent + 2 > line)
-    }
+fn percent(d: &disks::Disk) -> u64 {
+    (u128::from(d.used) * 100 / u128::from(d.total.max(1))) as u64
 }
 
 /// `speak` is false during startup, before the UI has sent the language strings.
@@ -209,7 +311,6 @@ fn look_at_disk(app: &AppHandle, speak: bool) {
     let b = app.state::<Arc<Belly>>();
     let all = disks::list();
     let Some((main, others)) = all.split_first() else { return };
-    let percent = |d: &disks::Disk| (u128::from(d.used) * 100 / u128::from(d.total.max(1))) as u64;
     let t = b.texts.lock().unwrap().clone();
     let line = b.store.lock().unwrap().data.settings.alert;
     if let Some(tray) = app.tray_by_id(TRAY) {
@@ -218,6 +319,9 @@ fn look_at_disk(app: &AppHandle, speak: bool) {
         let _ = tray.set_title(full.then(|| fill(&t.percent, percent(main), 0)));
         let _ = tray.set_tooltip(Some(fill(&t.free, percent(main), main.free)));
     }
+    // The event for a new color is missing if only the taskbar has changed.
+    #[cfg(windows)]
+    recolor(app);
     if !speak {
         return;
     }
@@ -230,30 +334,41 @@ fn look_at_disk(app: &AppHandle, speak: bool) {
     let mut tell = vec![];
     {
         let mut s = b.store.lock().unwrap();
-        let before = (s.data.alerted, s.data.alerted_disks.clone());
-        let (now, alerted) = crossed(percent(main), line, s.data.alerted);
-        s.data.alerted = alerted;
-        if now {
-            tell.push((main, t.full_title.clone()));
-        }
-        for d in known {
+        let before = s.data.alerts.clone();
+        for d in std::iter::once(main).chain(known) {
             let id = d.id();
-            let (now, alerted) = crossed(percent(d), line, s.data.alerted_disks.contains(&id));
-            s.data.alerted_disks.retain(|x| *x != id);
-            if alerted {
-                s.data.alerted_disks.push(id);
+            let (now, state) = crossed(percent(d), d.free, line, before.get(&id).copied().unwrap_or(0));
+            if state > 0 {
+                s.data.alerts.insert(id, state);
+            } else {
+                s.data.alerts.remove(&id);
             }
             if now {
-                tell.push((d, t.full_other.replace("{n}", if d.name.is_empty() { &d.mount } else { &d.name })));
+                let other = || t.full_other.replace("{n}", if d.name.is_empty() { &d.mount } else { &d.name });
+                tell.push((d, if d.mount == main.mount { t.full_title.clone() } else { other() }));
             }
         }
-        if before != (s.data.alerted, s.data.alerted_disks.clone()) {
+        if before != s.data.alerts {
             let _ = s.save();
         }
     }
     for (d, title) in tell {
-        let body = if d.mount == main.mount { &t.full_body } else { &t.full_other_body };
-        notify(app, fill(&title, percent(d), d.free), fill(body, percent(d), d.free));
+        let first = d.mount == main.mount;
+        let mut body = fill(if first { &t.full_body } else { &t.full_other_body }, percent(d), d.free);
+        let safe = if first { b.removable(&d.mount).unwrap_or(0) } else { 0 };
+        if safe >= WORTH {
+            body = format!("{body} {}", fill(&t.full_more, 0, safe));
+        }
+        let binned = if first { trash::trash_size().unwrap_or(0) } else { 0 };
+        if binned >= WORTH {
+            body = format!("{body} {}", fill(&t.full_trash, 0, binned));
+        }
+        let page = match (safe >= WORTH, binned >= WORTH) {
+            (true, _) => Visit::Room,
+            (_, true) => Visit::Toilet,
+            _ => Visit::Check,
+        };
+        notices::send(app, &fill(&title, percent(d), d.free), &body, page);
     }
 }
 
@@ -282,7 +397,7 @@ fn look_for_jump(app: &AppHandle, usage: &mut Usage) {
     let never = matches!(b.store.lock().unwrap().data.settings.every, Every::Never);
     if never {
         let t = b.texts.lock().unwrap().clone();
-        notify(app, t.grew_title, fill(&t.jump_body, 0, more));
+        notices::send(app, &t.grew_title, &fill(&t.jump_body, 0, more), Visit::Check);
     } else if !scan_latest(app, |root, _| belongs(root, &d.mount)) {
         // Busy or on battery. Try again in the next round.
         return;
@@ -290,7 +405,7 @@ fn look_for_jump(app: &AppHandle, usage: &mut Usage) {
     usage.0.clear();
 }
 /// Whether `root` is on the disk mounted at `mount`, and not on one mounted below it.
-fn belongs(root: &std::path::Path, mount: &str) -> bool {
+pub fn belongs(root: &std::path::Path, mount: &str) -> bool {
     disks::list().iter().filter(|d| root.starts_with(&d.mount)).max_by_key(|d| d.mount.len()).is_some_and(|d| d.mount == mount)
 }
 
@@ -330,11 +445,11 @@ fn check_for_update(app: &AppHandle) {
     };
     if first && hidden(app) {
         let t = b.texts.lock().unwrap().clone();
-        notify(app, t.update_title.replace("{v}", &version), t.update_body);
+        notices::send(app, &t.update_title.replace("{v}", &version), &t.update_body, Visit::Prefs);
     }
 }
 
-fn hidden(app: &AppHandle) -> bool {
+pub fn hidden(app: &AppHandle) -> bool {
     app.get_webview_window("main").is_none_or(|w| !w.is_visible().unwrap_or(true))
 }
 
@@ -366,10 +481,10 @@ fn scan_latest(app: &AppHandle, wanted: impl Fn(&std::path::Path, u64) -> bool) 
         let t = b.texts.lock().unwrap().clone();
         let mut body = fill(&t.grew_body, 0, more);
         // Only the name of the folder or app: notifications can be seen by others.
-        if let Some((name, size)) = most {
+        if let Some((name, size)) = most.into_iter().next() {
             body = format!("{body} {}", fill(&t.grew_most, 0, size).replace("{n}", &name));
         }
-        notify(app, fill(&t.grew_title, 0, more), body);
+        notices::send(app, &fill(&t.grew_title, 0, more), &body, Visit::Weight);
     }
     true
 }
@@ -379,12 +494,35 @@ mod tests {
     use super::*;
     #[test]
     fn rings_once() {
-        assert_eq!(crossed(89, 90, false), (false, false));
-        assert_eq!(crossed(90, 90, false), (true, true));
-        assert_eq!(crossed(91, 90, true), (false, true));
-        assert_eq!(crossed(89, 90, true), (false, true));
-        assert_eq!(crossed(88, 90, true), (false, false));
-        assert_eq!(crossed(99, 0, true), (false, false));
+        const GB: u64 = 1_000_000_000;
+        assert_eq!(crossed(89, 50 * GB, 90, 0), (false, 0));
+        assert_eq!(crossed(90, 50 * GB, 90, 0), (true, 1));
+        assert_eq!(crossed(91, 50 * GB, 90, 1), (false, 1));
+        assert_eq!(crossed(89, 50 * GB, 90, 1), (false, 1));
+        assert_eq!(crossed(88, 50 * GB, 90, 1), (false, 0));
+        assert_eq!(crossed(99, 1, 0, 1), (false, 0));
+    }
+    #[test]
+    fn rings_again_when_it_gets_worse() {
+        const GB: u64 = 1_000_000_000;
+        assert_eq!(crossed(95, 25 * GB, 90, 1), (true, 2));
+        assert_eq!(crossed(94, 30 * GB, 90, 2), (false, 2));
+        assert_eq!(crossed(93, 35 * GB, 90, 2), (false, 1));
+        assert_eq!(crossed(99, 4 * GB, 90, 2), (true, 3));
+        assert_eq!(crossed(98, 8 * GB, 90, 3), (false, 3));
+        assert_eq!(crossed(97, 12 * GB, 90, 3), (false, 2));
+        // A threshold of 95 is the first step, not the second.
+        assert_eq!(crossed(95, 25 * GB, 95, 0), (true, 1));
+        // A small disk with room left is not urgent.
+        assert_eq!(crossed(50, 4 * GB, 90, 0), (false, 0));
+    }
+    #[test]
+    fn notices_name_their_page() {
+        for (name, page) in Visit::NOTICES {
+            assert_eq!((page.name(), Visit::named(name)), (name, Some(page)));
+        }
+        // These start a scan, which a notification must not do.
+        assert_eq!((Visit::named("again"), Visit::named("dropped")), (None, None));
     }
     #[test]
     fn notices_a_jump() {

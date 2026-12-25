@@ -1,0 +1,17 @@
+; "Scan with GigaBelly" in the context menu of folders and disks, for the current user.
+; The app translates the label when it starts, see explorer.rs.
+!macro GIGABELLY_MENU CLASS
+  WriteRegStr HKCU "Software\Classes\${CLASS}\shell\GigaBelly" "" "Scan with GigaBelly"
+  WriteRegStr HKCU "Software\Classes\${CLASS}\shell\GigaBelly" "Icon" "$INSTDIR\${MAINBINARYNAME}.exe"
+  WriteRegStr HKCU "Software\Classes\${CLASS}\shell\GigaBelly\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+!macroend
+
+!macro NSIS_HOOK_POSTINSTALL
+  !insertmacro GIGABELLY_MENU "Directory"
+  !insertmacro GIGABELLY_MENU "Drive"
+!macroend
+
+!macro NSIS_HOOK_POSTUNINSTALL
+  DeleteRegKey HKCU "Software\Classes\Directory\shell\GigaBelly"
+  DeleteRegKey HKCU "Software\Classes\Drive\shell\GigaBelly"
+!macroend

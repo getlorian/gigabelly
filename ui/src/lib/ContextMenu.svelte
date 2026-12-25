@@ -20,6 +20,8 @@
   const path = me.place + (me.place.endsWith('/') || me.place.endsWith('\\') ? '' : mac ? '/' : '\\') + me.name;
   const free = !me.locked;
   const actions: ([string, string, () => unknown] | null)[] = [
+    [t('about'), '', () => (app.about = me)],
+    null,
     ...(mac ? [[t('preview'), t('key_space'), () => attempt(api.preview(me.id))] as [string, string, () => unknown]] : []),
     [t('reveal'), '', () => attempt(api.reveal(me.id))],
     ...(me.dir ? [[t('show_map'), '', () => openInMap(me.id)] as [string, string, () => unknown]] : []),

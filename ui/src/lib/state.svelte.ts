@@ -1,6 +1,7 @@
+import { note } from './trouble';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { listen } from '@tauri-apps/api/event';
-import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Target, type Tick } from './api';
+import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Target, type Tick, type UpdateStep } from './api';
 import type { Pool } from './dive';
 import { checkDisk, cleaned, scanned, started } from './progress';
 import { ACHIEVEMENTS, type AchievementId } from './achievements';
@@ -12,6 +13,8 @@ export interface Leaving {
   name: string; path?: string; note: string; locked: Refusal | null; parts: Part[]; picked: SvelteSet<number>;
   /** The parts were left behind by a Windows program that is already gone. */
   left?: boolean;
+  /** Name of the store that has to remove it. */
+  store?: string | null;
 }
 /** Something thrown to Belly. `x` and `y` are the center of its origin. */
 export interface Bait { path: string; name: string; x: number; y: number }
@@ -19,6 +22,8 @@ export const app = $state({
   boot: null as Boot | null,
   view: 'check' as View,
   overview: null as Overview | null,
+  /** Progress of a running update. Stays at the last step until the app restarts. */
+  updating: null as UpdateStep | null,
   scanning: false,
   tick: null as Tick | null,
   /** Incremented when the scanned tree changes, so that open views reload. */
@@ -39,7 +44,7 @@ export const app = $state({
   /** Point the mascot looks at. */
   gaze: null as { x: number; y: number; close: boolean } | null,
   snack: null as Bait | null,
-  /** A Windows program that has just been removed by its uninstaller. */
+  /** An app that has just been removed by its uninstaller or its store. */
   eaten: null as { path: string; name: string } | null,
   /** A very big file has just been picked. */
   heavy: false,
@@ -64,16 +69,18 @@ export const app = $state({
   planning: false,
   /** The previous scan is being loaded. */
   recalling: false,
-  /** Which groups on the current page must keep one member. */
+  /** Kind of the groups shown last on the page for duplicates. */
   groups: 'none' as Groups,
   /** The hovered or focused row. The space bar previews it. */
   hot: null as Item | null,
   menu: null as { x: number; y: number; item: Item } | null,
+  /** Item explained in the "What is this?" sheet. */
+  about: null as Item | null,
   /** Incremented by the search shortcut. */
   find: 0,
   /** A folder is being dragged over the window. */
   hover: false,
-  toasts: [] as { key: number; id?: AchievementId; error?: string; kept?: Keep; update?: string }[],
+  toasts: [] as { key: number; id?: AchievementId; error?: string; kept?: Keep; update?: string; updated?: string }[],
   systemDark: matchMedia('(prefers-color-scheme: dark)').matches,
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => (app.systemDark = e.matches));
@@ -105,16 +112,35 @@ export const selectedSize = () => {
   for (const v of selection.values()) s += v;
   return s;
 };
-export function toggle(item: Item) {
+/** Items selected on the page for duplicates. One member of each group has to stay, also if they are removed from another page. */
+const grouped = new Set<number>();
+export function pick(item: Item) {
   if (item.locked) return;
-  if (!selection.delete(item.id)) selection.set(item.id, item.size);
+  selection.set(item.id, item.size);
+  if (app.view === 'clones') grouped.add(item.id);
+}
+export function toggle(item: Item) {
+  if (!selection.delete(item.id)) pick(item);
+}
+/** Deselects the duplicates. The engine only knows the groups of the last search. */
+export function dropGrouped() {
+  for (const id of grouped) selection.delete(id);
+  grouped.clear();
+}
+/** Deselects what was removed or is protected now. */
+async function prune() {
+  if (!selection.size || !app.overview) return;
+  const b = await api.basket([...selection.keys()], app.overview.scan).catch(console.warn);
+  b?.gone.forEach((id) => selection.delete(id));
+}
+/** Bytes in the trash. Without permission to read it, only what this app put there. */
+export async function trashSize() {
+  const size = await api.toiletSize().catch(() => null);
+  return size ?? (await api.undoList().catch(() => [])).reduce((s, u) => s + u.bytes, 0);
 }
 
 export function go(view: View) {
-  if (view !== app.view) {
-    selection.clear();
-    app.hot = null;
-  }
+  if (view !== app.view) app.hot = null;
   app.view = view;
 }
 export function openInMap(id: number) {
@@ -123,7 +149,7 @@ export function openInMap(id: number) {
 }
 
 let toastKey = 0;
-function toast(t: { id?: AchievementId; error?: string; kept?: Keep; update?: string }) {
+function toast(t: { id?: AchievementId; error?: string; kept?: Keep; update?: string; updated?: string }) {
   // Several parts of a page may hit the same error. It is shown once.
   if (t.error && app.toasts.some((x) => x.error === t.error)) return;
   const key = ++toastKey;
@@ -138,8 +164,20 @@ function announce(version: string) {
   app.boot!.update = version;
   toast({ update: version });
 }
+/** Installs the newest version. The app restarts at the end. */
+export async function update() {
+  if (app.updating !== null) return;
+  app.updating = { download: 0 };
+  try {
+    await api.installUpdate((step) => (app.updating = step));
+  } catch (e) {
+    app.updating = null;
+    complain(e);
+  }
+}
 export function complain(e: unknown) {
   console.warn(e);
+  note(e);
   toast({ error: String(e) });
 }
 
@@ -171,11 +209,7 @@ export async function boot() {
   else if (app.boot.rescued) complain('rescued');
   if (inApp) {
     listen<boolean>('hover', (e) => (app.hover = e.payload && !busy()));
-    listen('dropped', () => {
-      if (busy()) return;
-      go('check');
-      scan({ type: 'dropped' });
-    });
+    listen('visit', visit);
     // A scan ran while the window was closed. The old ids are invalid.
     listen('rescanned', () => attempt(reload().then(scanned)));
     listen<string>('update', (e) => announce(e.payload));
@@ -188,13 +222,29 @@ export async function boot() {
     } finally {
       app.recalling = false;
     }
+    // The app may have been started by a notification or a context menu.
+    visit();
   }
+  if (app.boot.updated) toast({ updated: app.boot.version });
   if (app.boot.update) announce(app.boot.update);
   if (import.meta.env.DEV && !inApp) {
     const { scenario } = await import('./mock');
     if (scenario.scanned) app.overview = await api.overview();
     if (scenario.view) app.view = scenario.view as View;
   }
+}
+
+/** Opens what was asked for from outside: the menu bar, a notification or a context menu. */
+async function visit() {
+  // While the last scan is loading, the request waits. `boot` asks again.
+  if (app.recalling) return;
+  const page = await attempt(api.takeVisit());
+  if (!page || busy()) return;
+  app.leaving = app.about = app.menu = null;
+  if (page === 'weight' || page === 'prefs' || page === 'apps' || page === 'toilet') return go(page);
+  go('check');
+  if (page === 'dropped' || (page === 'again' && app.overview)) scan({ type: page });
+  else if (page === 'room' && app.overview) openRoom();
 }
 
 export interface RoomState { bytes: number; data: Room | null; on: SvelteSet<number> }
@@ -209,6 +259,7 @@ export const onWindows = () => app.boot?.os === 'windows';
 
 async function reload() {
   selection.clear();
+  grouped.clear();
   app.menu = app.hot = null;
   // Moving does not depend on the ids of the old scan once it runs.
   if (!app.progress) app.leaving = app.plan = app.room = null;
@@ -268,11 +319,19 @@ async function plan(ask: () => Promise<Plan>) {
   app.planning = false;
   app.plan = p ?? null;
 }
+/** The groups that the items of the current plan belong to. */
+let planned: Groups = 'none';
 export function openPlan(ids: number[]) {
   const scan = app.overview?.scan;
-  if (ids.length && scan !== undefined) return plan(() => api.makePlan(ids, app.groups, scan));
+  if (!ids.length || scan === undefined) return;
+  const groups = (planned = app.view === 'clones' || ids.some((i) => grouped.has(i)) ? app.groups : 'none');
+  return plan(() => api.makePlan(ids, groups, scan));
 }
-export const planApps = (keys: number[]) => (keys.length ? plan(() => api.planApps(keys)) : undefined);
+export function planApps(keys: number[]) {
+  if (!keys.length) return;
+  planned = 'none';
+  return plan(() => api.planApps(keys));
+}
 
 /** Whether the cleanup removed the app itself and not only some of its parts. */
 export const tookApp = (l: Leaving, o: Outcome) =>
@@ -282,6 +341,7 @@ export const tookApp = (l: Leaving, o: Outcome) =>
 export async function moved() {
   app.mapRoot = 0;
   if (app.overview) app.overview = (await attempt(api.overview())) ?? app.overview;
+  await prune();
   app.rev++;
 }
 
@@ -290,9 +350,9 @@ export async function executePlan() {
   app.progress = [0, 0];
   try {
     app.outcome = await api.executePlan(app.plan.token, (t) => { app.progress = t; });
-    selection.clear();
+    app.outcome.moved.forEach((id) => selection.delete(id));
     app.boot!.saved.cleaned += app.outcome.bytes;
-    cleaned(app.outcome, app.view, app.groups, !!app.leaving && tookApp(app.leaving, app.outcome));
+    cleaned(app.outcome, app.view, planned, !!app.leaving && tookApp(app.leaving, app.outcome));
   } catch (e) {
     complain(e);
     app.plan = null;
@@ -331,7 +391,7 @@ export async function keep(item: Item, skip: boolean) {
   if (!list) return;
   app.boot!.saved.keep = list;
   // The item, or a folder containing it, may be selected.
-  selection.clear();
+  await prune();
   toast({ kept: list.at(-1)! });
   app.rev++;
 }

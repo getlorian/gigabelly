@@ -27,8 +27,20 @@ export const date = (ts: number) =>
   new Date(ts * 1000).toLocaleDateString(dateLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
 export const dateTime = (ts: number) =>
   new Date(ts * 1000).toLocaleString(dateLocale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+/** A day relative to today, such as "yesterday" or "3 days ago". */
+export const daysAgo = (ts: number) => {
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  // Rounded, because a day can have 23 or 25 hours.
+  const days = Math.round((midnight(new Date(ts * 1000)) - midnight(new Date())) / 86_400_000);
+  return new Intl.RelativeTimeFormat(lang(), { numeric: days < -1 ? 'always' : 'auto' }).format(Math.min(0, days), 'day');
+};
 /** Shortens a home directory path: `/Users/ada/dev` becomes `~/dev`. */
 export const shortPath = (p: string) => p.replace(/^(\/Users\/[^/]+|\/home\/[^/]+|[A-Z]:\\Users\\[^\\]+)(?=[\\/]|$)/, '~');
+/** Full path of an item, with the separator of its system. */
+export const pathOf = (i: { place: string; name: string }) => {
+  const sep = i.place.includes('\\') ? '\\' : '/';
+  return i.place + (i.place && !i.place.endsWith(sep) ? sep : '') + i.name;
+};
 /** Name of a disk. Windows disks are also told apart by their letter. */
 export const diskName = (d: { name: string; mount: string }) => {
   const letter = /^[A-Z]:/.exec(d.mount)?.[0];

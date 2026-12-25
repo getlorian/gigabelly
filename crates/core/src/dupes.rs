@@ -1,7 +1,7 @@
 //! Duplicate finder: size, then first and last 16 KB, then full BLAKE3. Each
 //! stage only reads files that matched in the previous one.
 
-use crate::guard::{is_package, Guard};
+use crate::guard::{is_package, is_trash, Guard};
 use crate::tree::{Node, NodeId, Tree, F_SKIPPED, ROOT};
 use rayon::prelude::*;
 use serde::Serialize;
@@ -49,7 +49,8 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
             return id == ROOT
                 || !(n.flags & F_SKIPPED != 0
                     || is_package(name)
-                    || matches!(name, "node_modules" | ".git" | ".Trash" | "$Recycle.Bin"));
+                    || matches!(name, "node_modules" | ".git")
+                    || is_trash(name));
         }
         if n.is_plain_file() && n.size >= min_size {
             nodes.push(id);

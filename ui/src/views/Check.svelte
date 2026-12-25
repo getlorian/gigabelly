@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing';
   import { Tween } from 'svelte/motion';
+  import Balance from '../lib/Balance.svelte';
   import Dangle from '../lib/Dangle.svelte';
   import FileIcon from '../lib/FileIcon.svelte';
   import ItemRow from '../lib/ItemRow.svelte';
@@ -12,7 +13,7 @@
   import { expand, numberMs, rise } from '../lib/motion';
   import { ledge } from '../lib/season.svelte';
   import { bait } from '../lib/whims.svelte';
-  import { ALL, app, attempt, fullness, go, jokes, mainDisk, onMac, openInMap, openPlace, openRoom, scan } from '../lib/state.svelte';
+  import { ALL, app, attempt, fullness, go, jokes, mainDisk, onMac, openInMap, openPlace, openRoom, scan, trashSize } from '../lib/state.svelte';
 
   const o = $derived(app.overview);
   /** The mascot's place is out of view / the mascot is shown by `Dangle` instead. */
@@ -46,6 +47,7 @@
   const stage = $derived(app.scanning ? 'scan' : app.recalling ? 'recall' : scope ? 'scope' : !o || picking ? 'pick' : 'result');
   let seconds = $state(0);
   let winSize = $state(0);
+  let binned = $state(0);
   let past = $state.raw<Weigh['points']>([]);
   /** What grew most since the previous scan. */
   let grown = $state.raw<Weigh['changes']>([]);
@@ -69,6 +71,7 @@
       if (d && app.boot) app.boot.disks = d;
     });
     if (!app.overview) return;
+    trashSize().then((n) => (binned = n));
     attempt(api.places()).then((p) => { spots = (p ?? []).sort((a, b) => a.root.localeCompare(b.root)); });
     attempt(api.makeRoom(ALL)).then((r) => { winSize = r?.size ?? 0; });
     attempt(api.history()).then((h) => { past = h?.points ?? []; grown = (h?.changes ?? []).filter((c) => c.after - c.before > 5e8).slice(0, 3); });
@@ -141,8 +144,9 @@
           </div>
         {/if}
         <p class="big-number num">{big[0]}<small>{big[1]}</small></p>
-        <p class="lead muted">{kind ? kindName(kind.kind) : t('eaten', { a: bytes(o.disk?.free ?? 0), p: placeName(o.root) })}</p>
+        <p class="lead muted">{kind ? kindName(kind.kind) : shortPath(o.root) === '~' ? t('eaten_home', { a: bytes(o.disk?.free ?? 0) }) : t('eaten', { a: bytes(o.disk?.free ?? 0), p: placeName(o.root) })}</p>
         {#if old}<p class="when muted">{t('scanned_at', { d: dateTime(o.scan) })} <button class="link" onclick={() => scan({ type: 'again' })}>{t('refresh')}</button></p>{/if}
+        <Balance {o} onwhole={() => o.disk && start({ type: 'disk', mount: o.disk.mount })} />
 
         <div class={['bar', { focus }]} role="group" aria-label={t('by_type')}>
           {#each o.kinds as k (k.kind)}
@@ -167,7 +171,14 @@
             </div>
           </div>
         {/if}
-
+        {#if binned > 1e8}
+          <div class="hold" transition:expand>
+            <div class="binned">
+              <div class="grow"><b>{t('trash_waits', { a: bytes(binned) })}</b><p class="muted">{t('trash_waits_sub')}</p></div>
+              <button class="btn" onclick={() => go('toilet')}>{t('room_trash_go')}</button>
+            </div>
+          </div>
+        {/if}
 
         <h2 class="head">{tj('who_did', 'suspects_plain')}</h2>
         <ul class="group" {@attach ledge}>
@@ -228,6 +239,9 @@
   /* Full height of the box with an even green border; the corner radii are concentric. */
   .win .btn { background: #141414; color: #f7f4ed; border-radius: 19px; padding: 0 28px; }
   .win .btn:hover { background: #2e2e2b; }
+  .binned { display: flex; align-items: center; gap: 20px; margin-top: 12px; padding: 12px 14px 12px 22px; border-radius: 22px; background: var(--card); }
+  .binned b { font-weight: 600; }
+  .binned p { font-size: var(--note); }
   .head { align-self: flex-start; margin: 34px 0 10px 4px; }
   .when { font-size: var(--small); margin-top: 6px; }
   .foot { font-size: var(--small); text-align: center; margin-top: 16px; }
