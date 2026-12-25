@@ -54,7 +54,7 @@ export async function windows(cmd: string, a: Record<string, unknown>, tick: (t:
       const it = list.orphans.flatMap((x) => x.parts).filter((p) => (a.keys as number[]).includes(p.key));
       const total = it.reduce((s, i) => s + i.size, 0);
       list.orphans = list.orphans.map((o) => ({ ...o, parts: o.parts.filter((p) => !it.includes(p)) })).filter((o) => o.parts.length);
-      return { token: 'x', items: it.map((p) => ({ id: null, path: p.path, size: p.size, files: p.files, dir: true, kind: 'folder' as Kind, changed: false, cloud: null })), blocked: [], total, files: 9 } satisfies Plan;
+      return { token: 'x', items: it.map((p) => ({ id: null, path: p.path, size: p.size, files: p.files, dir: true, kind: 'folder' as Kind, changed: false, cloud: null, sensitive: null })), blocked: [], total, files: 9 } satisfies Plan;
     }
     default: return undefined;
   }

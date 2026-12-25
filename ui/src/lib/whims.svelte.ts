@@ -6,7 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import { inApp } from './api';
 import { clock, shift, wish } from './clock';
 import { prefersReducedMotion } from 'svelte/motion';
-import { jokes } from './state.svelte';
+import { app, jokes } from './state.svelte';
 import type { Mood } from '../mascot';
 
 export const whim = $state({
@@ -140,8 +140,11 @@ export function watchClock() {
     if (whim.mood === 'dozing') feel('woken', 3.5);
   };
   const opened = performance.now();
+  /** The first scan ran in this session. Its result is not covered by the show. */
+  let novice = false;
   const tick = setInterval(() => {
     const d = clock();
+    if (app.scanning && !app.overview) novice = true;
     if (!jokes() || document.hidden) return;
     // Uses local time.
     const year = d.getFullYear();
@@ -151,9 +154,10 @@ export function watchClock() {
       party = true;
       feel('countdown');
     }
-    // A user who missed midnight gets the show on the first visit that week.
+    // A user who missed midnight gets the show on the first visit that week, but not
+    // before the app has been used for a scan.
     const first = d.getMonth() === 0 && d.getDate() <= LATE;
-    if (first && whim.mood !== 'newyear' && free && seen() !== String(year) && (party || performance.now() - opened > 2500)) {
+    if (first && whim.mood !== 'newyear' && free && seen() !== String(year) && (party || (app.overview && !novice && performance.now() - opened > 2500))) {
       remember(year);
       party = true;
       feel('newyear', prefersReducedMotion.current ? 8 : 0);

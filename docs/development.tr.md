@@ -47,11 +47,13 @@ Yazı boyutları da oradaki dokuz basamaklı ölçekten seçilir.
 
 `ui/src/mascot/` içine `MascotProps` alan bir bileşen yaz (`fullness`, `mood`, `pokes`), `index.ts` içindeki `MASCOTS` listesine bir satır ekle. Birden fazla maskot varsa ayarlarda seçim kendiliğinden görünür.
 
-Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bir tepki ya da sahne eklemek için listeye bir öğe eklemek yeter. Berenin fiziği `hat.ts`, tutup fırlatma `ui/src/lib/fling.ts`, silme düğmesine ve senin yokluğuna tepkisi `ui/src/lib/whims.svelte.ts` içinde. Kışın yağan karın tarihleri `ui/src/lib/season.svelte.ts` içindeki `FROM` ve `TO`, karın davranışı `snow.ts` içinde. Yılbaşı gösterisinin zamanlaması `ui/src/mascot/moves.ts` içindeki `SHOW`; denemek için `npm run ui` adresine `#now=2027-01-01T10:00:00` ekle.
+Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bir tepki ya da sahne eklemek için listeye bir öğe eklemek yeter. Berenin fiziği `hat.ts`, tutup fırlatma `ui/src/lib/fling.ts`, silme düğmesine ve senin yokluğuna tepkisi `ui/src/lib/whims.svelte.ts` içinde. Kışın yağan karın tarihleri `ui/src/lib/season.svelte.ts` içindeki `FROM` ve `TO`, karın davranışı `snow.ts` içinde. Yılbaşı gösterisinin zamanlaması `ui/src/mascot/moves.ts` içindeki `SHOW`; her yıl oynar: gece yarısı ya da en az bir tarama varsa 1-7 Ocak arasındaki ilk açılışta. Havai fişekler o yılı yazar. Denemek için `npm run ui` adresine `#scan&now=2030-01-01T10:00:00` ekle, yıl istediğin gibi olabilir.
 
 ### README görselleri
 
 `docs/` içindeki resimler uygulamadaki Belly'den üretilir (`ui/src/art/Art.svelte`). Yenilemek için `npm run ui` açıkken `tools/record-art.sh` çalıştır. Yalnızca Mac'te.
+
+Ekran görüntüleri (`map`, `diet`, `confirm`) önizlemenin uydurma verilerini gösterir, pencere 1180'e 780 nokta. Örneğin `#scan&view=map&lang=tr` adresini kar kapalıyken aç.
 
 ### Üçüncü taraf lisansları
 
@@ -103,6 +105,7 @@ Her sürümde:
 13. Çalışan bir programın önbelleği silinmez. Son iki haftada değişmiş bir projenin derleme dosyaları asla güvenli diye sunulmaz. İçinde geri gelmeyen bir şey de olan önbellekler, örneğin JetBrains düzenleyicilerinin yerel geçmişi, hiçbir zaman güvenli diye önerilmez.
 14. Başka diske taşırken önce kopyalanır, kopya o diskten geri okunup aslıyla karşılaştırılır. Aslı ancak ondan sonra çöpe gider. Öteki diskte hiçbir şeyin üstüne yazılmaz, yarıda kalan kopya aslına dokunmaz (`relocate.rs`). Uygulama verileri, gizli klasörler, ağ diskleri ve yalnızca bulutta duran dosyalar taşınmaz.
 15. Öteki diskteki kopya doğrulanamıyorsa "Yalnızca buradan attıklarım" aslını silmez.
+16. `sensitive.rs` içinde yeri yazılı tarayıcı profilleri, parola kasaları ve kripto cüzdanları silinebilir, ama onayda ayrıca belirtilir. Profilin içindeki önbellekler için uyarı çıkmaz.
 
 ## Bu bilgisayarda saklananlar
 

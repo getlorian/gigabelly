@@ -29,6 +29,7 @@ pub mod room;
 pub mod rules;
 pub mod running;
 pub mod scan;
+pub mod sensitive;
 pub mod similar;
 pub mod stores;
 pub mod trash;

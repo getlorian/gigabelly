@@ -2,6 +2,24 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.13.1 (25 Aralık 2026)
+
+Paketler: `GigaBelly_0.13.1_universal.dmg` ve `belly_0.13.1_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.13.1_x64-setup.exe`, imzasız
+
+**Eklendi**
+- Tarayıcı profili, parola yöneticisi ya da kripto cüzdanı çöpe atılmak üzereyse onay penceresi ayrıca uyarıyor: çöp boşaltılınca geri dönüşü yok. Profilin içindeki önbellekler için uyarı çıkmıyor
+- README'de uygulamanın ekran görüntüleri var
+
+**Değişti**
+- Yılbaşı gösterisi, uygulamayı yeni kuran birinin ilk taramasının önüne geçmiyor. Tarama yaptıktan sonraki ilk açılışta oynuyor. Gösteri her yıl çalışıyor ve o yılı yazıyor
+
+**Düzeltildi**
+- Onay penceresi ekrandan uzun olunca alttaki düğmelere ulaşılamıyordu. Artık kayıyor
+
+**Henüz denenmedi**
+- Hassas veri uyarısı önizlemede uydurma verilerle, yer tanıma otomatik testle denendi. Gerçek bir tarayıcı profiliyle denenmedi
+- Bir başka klasörün içinde kalan parola kasası dosyaları (`.kdbx`) aranmıyor, yalnızca dosyanın kendisi seçilince uyarı çıkıyor
+
 ## 0.13.0 (25 Aralık 2026)
 
 Paketler: `GigaBelly_0.13.0_universal.dmg` ve `belly_0.13.0_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.13.0_x64-setup.exe`, imzasız

@@ -120,7 +120,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     if (r !== undefined) return r;
   }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.13.0', now, rescued: q.has('rescued'), update: q.has('update') ? '0.14.0' : null, updated: q.has('updated') } satisfies Boot;
+    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.13.1', now, rescued: q.has('rescued'), update: q.has('update') ? '0.14.0' : null, updated: q.has('updated') } satisfies Boot;
     case 'list_disks': return disks;
     case 'versions': return 'GigaBelly 0.13.0\nmacos 26.4 (aarch64)';
     case 'places': return Array.from({ length: q.has('places') ? 3 : 1 }, (_, i) => ({ id: overview.scan - i * 7000, root: ['/', '/Volumes/Backup', '/Users/ada'][i]!, size: [735, 1310, 402][i]! * G, online: i !== 1 })).reverse();
@@ -188,7 +188,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     case 'plan_apps': {
       const it = [...apps.apps, ...apps.orphans].flatMap((x) => x.parts).filter((p) => (a.keys as number[]).includes(p.key));
       freed = it.reduce((s, i) => s + i.size, 0);
-      return { token: 'x', items: it.map((p) => ({ id: null, path: p.path, size: p.size, files: p.files, dir: true, kind: 'folder' as Kind, changed: false, cloud: null })), blocked: [], total: freed, files: 9 };
+      return { token: 'x', items: it.map((p) => ({ id: null, path: p.path, size: p.size, files: p.files, dir: true, kind: 'folder' as Kind, changed: false, cloud: null, sensitive: null })), blocked: [], total: freed, files: 9 };
     }
     case 'keep': { const i = all().find((x) => x.id === a.id)!; keep.push({ path: `${i.place}/${i.name}`, skip: a.skip as boolean }); return [...keep]; }
     case 'unkeep': keep.splice(keep.findIndex((k) => k.path === a.path), 1); return [...keep];
@@ -202,7 +202,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
       pending = a.ids as number[];
       freed = all().filter((x, i, l) => pending.includes(x.id) && l.findIndex((y) => y.id === x.id) === i).reduce((s, i) => s + i.size, 0);
       const it = all().filter((x, i, l) => pending.includes(x.id) && l.findIndex((y) => y.id === x.id) === i);
-      return { token: 'x', items: it.map((i) => ({ id: i.id, path: `${i.place}/${i.name}`, size: i.size, files: i.files, dir: i.dir, kind: i.kind, changed: q.has('age') && i.dir, cloud: q.get('cloud') === 'all' || (q.has('cloud') && i.kind === 'media') ? 'iCloud' : null })), blocked: [{ path: `${H}/.ssh`, reason: 'secrets' }], total: it.reduce((s, i) => s + i.size, 0), files: it.reduce((s, i) => s + i.files, 0) };
+      return { token: 'x', items: it.map((i, n) => ({ id: i.id, path: `${i.place}/${i.name}`, size: i.size, files: i.files, dir: i.dir, kind: i.kind, changed: q.has('age') && i.dir, cloud: q.get('cloud') === 'all' || (q.has('cloud') && i.kind === 'media') ? 'iCloud' : null, sensitive: q.has('private') ? (['browser', 'passwords', 'wallet'] as const)[n] ?? null : null })), blocked: [{ path: `${H}/.ssh`, reason: 'secrets' }], total: it.reduce((s, i) => s + i.size, 0), files: it.reduce((s, i) => s + i.files, 0) };
     }
     case 'execute_plan': { await wait(400); const ts = Math.round(Date.now() / 1000); past = [{ ts, count: 2, bytes: freed }, ...past]; return { count: 2, undo: ts, moved: pending, bytes: freed, files: 10, failed: [] }; }
     case 'toilet_size': return trash;

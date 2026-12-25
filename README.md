@@ -32,6 +32,21 @@ Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>G
   </tr>
 </table>
 
+## A look inside
+
+<img src="docs/map-en.webp" alt="Belly Map: folders as circles, the largest one in orange, with a list of sizes next to it">
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/diet-en.webp" alt="Belly Diet: caches and logs that rebuild themselves, and old installers and iPhone backups to check first"></td>
+    <td width="50%"><img src="docs/confirm-en.webp" alt="The confirmation lists three files, 130 GB in total, and asks whether to move them to the trash"></td>
+  </tr>
+  <tr>
+    <td valign="top">What rebuilds itself is kept apart from what only you can judge.</td>
+    <td valign="top">You see every file before it goes.</td>
+  </tr>
+</table>
+
 ## What's on the menu
 
 | Page | What you get |
@@ -56,6 +71,7 @@ He eats everything, but he has manners.
 - **Trash first.** Files are only deleted for good when you press Flush and confirm.
 - **System files are off limits.** So are your keys and everything on your own "Hands off" list.
 - **One copy always stays** when you clean up duplicates.
+- **He warns you about what can't be replaced.** Browser profiles, password managers and crypto wallets he recognizes are pointed out before you confirm.
 - **He warns you about the cloud.** Removing something from iCloud, Dropbox, OneDrive or Google Drive also removes it from your other devices. You are told before you confirm.
 - **What's on your disk stays between you two.** No tracking. The app goes online for one thing only: its own updates. It asks GitHub once a day whether there is a newer version, which you can turn off, and downloads it only when you click Update.
 

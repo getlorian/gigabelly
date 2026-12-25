@@ -47,11 +47,13 @@ Font sizes come from the nine-step scale in the same place.
 
 Write a component in `ui/src/mascot/` that takes `MascotProps` and add a line to `MASCOTS` in `index.ts`. With more than one mascot, a choice appears in the settings.
 
-Belly's behavior is in the lists of `ui/src/mascot/moves.ts`. A new reaction or scene is a new entry in a list. The physics of the hat are in `hat.ts`, picking up and throwing in `ui/src/lib/fling.ts`, and reactions to delete buttons and to your absence in `ui/src/lib/whims.svelte.ts`. The dates of the winter snow are `FROM` and `TO` in `ui/src/lib/season.svelte.ts`, its behavior is in `snow.ts`. The timing of the New Year show is `SHOW` in `moves.ts`. To see it, add `#now=2027-01-01T10:00:00` to the address of `npm run ui`.
+Belly's behavior is in the lists of `ui/src/mascot/moves.ts`. A new reaction or scene is a new entry in a list. The physics of the hat are in `hat.ts`, picking up and throwing in `ui/src/lib/fling.ts`, and reactions to delete buttons and to your absence in `ui/src/lib/whims.svelte.ts`. The dates of the winter snow are `FROM` and `TO` in `ui/src/lib/season.svelte.ts`, its behavior is in `snow.ts`. The timing of the New Year show is `SHOW` in `moves.ts`. It plays every year: at midnight, or on the first visit from January 1 to 7 once there is a scan. The fireworks spell the current year. To see it, add `#scan&now=2030-01-01T10:00:00` to the address of `npm run ui`. Any year works.
 
 ### README images
 
 The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svelte`). To renew them, run `tools/record-art.sh` while `npm run ui` is open. macOS only.
+
+The screenshots (`map`, `diet`, `confirm`) show the made-up data of the preview, in a window of 1180 by 780 points. Open for example `#scan&view=map&lang=en`, with the snow turned off.
 
 ### Third-party licenses
 
@@ -103,6 +105,7 @@ For each release:
 13. The cache of a running program is not removed. Build files of a project changed in the last two weeks are never offered as safe. Caches that also hold something that does not come back, such as the local history of JetBrains IDEs, are never offered as safe either.
 14. Moving to another disk copies first, reads the copy back from that disk and compares it. Only then does the original go to the trash. Nothing on the other disk is overwritten, and an interrupted copy leaves the original in place (`relocate.rs`). App data, hidden folders, network drives and files that are only in the cloud are left out.
 15. While the copy on the other disk cannot be checked, the original is not erased by "Only what I removed here".
+16. Browser profiles, password vaults and crypto wallets in the places listed in `sensitive.rs` can be removed, but the confirmation points them out. Caches inside a profile are not reported.
 
 ## Data stored on this computer
 
