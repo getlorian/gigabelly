@@ -2,7 +2,9 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
-## Yayımlanmadı
+## 0.13.2 (26 Aralık 2026)
+
+Paketler: `GigaBelly_0.13.2_universal.dmg` ve `belly_0.13.2_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.13.2_x64-setup.exe` ve `belly_0.13.2_windows.zip`, imzasız. Linux için `belly_0.13.2_linux_x86_64.tar.gz` ve `belly_0.13.2_linux_aarch64.tar.gz`, yalnızca `belly` komutu
 
 **Eklendi**
 - Seçilen klasörün içinde parola kasası (`.kdbx`, `.opvault`, `.agilekeychain`) ya da `wallet.dat` varsa onay penceresi uyarıyor ve dosyanın adını yazıyor. Önceden yalnızca dosyanın kendisi seçilince uyarıyordu
