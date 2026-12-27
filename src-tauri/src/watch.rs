@@ -145,22 +145,10 @@ pub fn hide(app: &AppHandle) {
 fn icon() -> tauri::image::Image<'static> {
     tauri::include_image!("icons/tray.png")
 }
-/// Black on a light taskbar, white on a dark one.
+/// The icon of the app, which is readable on light and dark taskbars.
 #[cfg(windows)]
 fn icon() -> tauri::image::Image<'static> {
-    let black = tauri::include_image!("icons/tray-windows.png");
-    if belly_core::explorer::light_taskbar() {
-        return black;
-    }
-    let white = black.rgba().as_chunks::<4>().0.iter().flat_map(|p| [255, 255, 255, p[3]]).collect();
-    tauri::image::Image::new_owned(white, black.width(), black.height())
-}
-/// Adapts the icon after the taskbar has changed its color.
-#[cfg(windows)]
-pub fn recolor(app: &AppHandle) {
-    if let Some(tray) = app.tray_by_id(TRAY) {
-        let _ = tray.set_icon(Some(icon()));
-    }
+    tauri::include_image!("icons/32x32.png")
 }
 
 /// Updates the menu bar to match the settings and language.
@@ -319,9 +307,6 @@ fn look_at_disk(app: &AppHandle, speak: bool) {
         let _ = tray.set_title(full.then(|| fill(&t.percent, percent(main), 0)));
         let _ = tray.set_tooltip(Some(fill(&t.free, percent(main), main.free)));
     }
-    // The event for a new color is missing if only the taskbar has changed.
-    #[cfg(windows)]
-    recolor(app);
     if !speak {
         return;
     }

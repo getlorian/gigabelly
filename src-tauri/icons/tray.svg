@@ -1,4 +1,4 @@
-<!-- Source of tray.png (36 x 36, drawing 34 wide) and tray-windows.png (32 x 32, drawing 31 wide).
+<!-- Source of tray.png (36 x 36, drawing 34 wide), the menu bar icon on macOS.
      One color. The hat is set apart by its opacity, and the eyes are cut out and larger than
      on Belly, so that they are readable at 16 pixels. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="40 90 1190 1060">

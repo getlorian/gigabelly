@@ -31,18 +31,6 @@ pub fn rename(label: &str) {
     }
 }
 
-/// Whether the taskbar is light. It has a setting of its own, apart from the one for apps.
-#[cfg(windows)]
-pub fn light_taskbar() -> bool {
-    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
-    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-    let (mut light, mut bytes) = (0u32, 4u32);
-    // SAFETY: both strings end with a zero, and `bytes` is the size of `light`.
-    let e = unsafe { RegGetValueW(HKEY_CURRENT_USER, key.as_ptr(), wide("SystemUsesLightTheme").as_ptr(), RRF_RT_REG_DWORD, std::ptr::null_mut(), (&raw mut light).cast(), &mut bytes) };
-    e == 0 && light != 0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

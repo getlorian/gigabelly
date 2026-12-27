@@ -2,6 +2,19 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
+## 0.13.3 (deneme, yayımlanmadı)
+
+Paket: `GigaBelly_0.13.3_x64-setup.exe`, yalnızca Windows, imzasız
+
+**Değişti**
+- Windows'ta saatin yanındaki simge artık turuncu uygulama simgesi. Önceden tek renk siyah ya da beyazdı
+
+**Düzeltildi**
+- Windows'ta o simgeden açılan küçük pencere gri görünüyordu. Rengi arkadaki masaüstünden geliyordu, saydamlık kapalıyken de düz griydi. Artık camın rengini uygulama kendisi çiziyor
+
+**Henüz denenmedi**
+- Yeni görünüm Mac'te önizlemede, gri bir arka planın önünde denendi. Gerçek bir Windows bilgisayarda denenmedi
+
 ## 0.13.2 (26 Aralık 2026)
 
 Paketler: `GigaBelly_0.13.2_universal.dmg` ve `belly_0.13.2_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.13.2_x64-setup.exe` ve `belly_0.13.2_windows.zip`, imzasız. Linux için `belly_0.13.2_linux_x86_64.tar.gz` ve `belly_0.13.2_linux_aarch64.tar.gz`, yalnızca `belly` komutu

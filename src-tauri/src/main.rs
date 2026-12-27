@@ -74,10 +74,6 @@ fn main() {
             Ok(())
         })
         .on_window_event(|w, e| {
-            #[cfg(windows)]
-            if let WindowEvent::ThemeChanged(_) = e {
-                watch::recolor(w.app_handle());
-            }
             if w.label() == glance::LABEL {
                 if let WindowEvent::Focused(false) = e {
                     glance::hide(w.app_handle());

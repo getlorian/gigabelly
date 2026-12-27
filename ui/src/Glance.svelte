@@ -149,9 +149,20 @@
   /* Tiles are a second, thinner layer on the glass: a translucent fill with a bright upper edge. */
   :global(:root) { --pane: rgb(255 255 255 / 0.42); --pane-on: rgb(255 255 255 / 0.68); --rim: rgb(255 255 255 / 0.65); --veil: rgb(255 255 255 / 0.1); --quiet: rgb(20 16 10 / 0.66); --track: rgb(0 0 0 / 0.1); }
   :global(:root[data-theme='dark']) { --pane: rgb(255 255 255 / 0.08); --pane-on: rgb(255 255 255 / 0.15); --rim: rgb(255 255 255 / 0.16); --veil: rgb(0 0 0 / 0.16); --quiet: rgb(255 255 255 / 0.68); --track: rgb(255 255 255 / 0.13); }
-  /* Acrylic is more transparent than the glass of macOS and needs a stronger tint for the text. */
-  :global(:root[data-os='windows']) { --veil: rgb(247 244 237 / 0.5); }
-  :global(:root[data-os='windows'][data-theme='dark']) { --veil: rgb(20 20 20 / 0.5); }
+  /* Acrylic takes its color from whatever is behind the window, and is plain gray when Windows
+     has transparency turned off. The page brings its own colors and lets only a little through. */
+  :global(:root[data-os='windows']) {
+    --pane: rgb(255 255 255 / 0.5); --pane-on: rgb(255 255 255 / 0.78); --rim: rgb(255 255 255 / 0.95);
+    --veil: radial-gradient(300px 230px at 12% 4%, color-mix(in srgb, var(--orange) 46%, transparent), transparent),
+      radial-gradient(260px 240px at 104% 58%, rgb(255 190 92 / 0.5), transparent),
+      radial-gradient(280px 200px at 8% 108%, color-mix(in srgb, var(--orange) 30%, transparent), transparent), rgb(253 245 234 / 0.88);
+  }
+  :global(:root[data-os='windows'][data-theme='dark']) {
+    --pane: rgb(255 235 220 / 0.09); --pane-on: rgb(255 235 220 / 0.17); --rim: rgb(255 226 206 / 0.26);
+    --veil: radial-gradient(300px 230px at 12% 4%, color-mix(in srgb, var(--orange) 42%, transparent), transparent),
+      radial-gradient(260px 240px at 104% 58%, rgb(214 122 34 / 0.3), transparent),
+      radial-gradient(280px 200px at 8% 108%, color-mix(in srgb, var(--orange) 24%, transparent), transparent), rgb(30 21 17 / 0.88);
+  }
   @media (prefers-reduced-transparency: reduce) { :global(:root[data-theme]) { --veil: var(--bg); } }
   :global(body) { background: none; overflow: hidden; }
 
