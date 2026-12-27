@@ -34,6 +34,14 @@ ${belly}
 </svg>
 `);
 }
+/** Belly alone, as large as fits. The hat is lighter than usual, to stand out on a dark taskbar. */
+function drawTray(file) {
+  const belly = render(Belly, { props: { fullness: 0.8, mood: 'snacking', tiny: true } }).body.replace(/<!--.*?-->/gs, '').trim()
+    .replace(/^<svg [^>]*>/, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="53 45 1160 1160">')
+    .replace(/<ellipse data-ground[^>]*>(<\/ellipse>)?/, '')
+    .replace(/<linearGradient id="[^"]*-(dome|cuff)".*?<\/linearGradient>/gs, (hat) => hat.replace(/(?<=stop-color="#)\w{6}/g, (shade) => shade.replace(/../g, (c) => (parseInt(c, 16) + 52).toString(16))));
+  writeFileSync(file, `${belly}\n`);
+}
 const tauriIcon = (source, ...rest) => execFileSync('npx', ['tauri', 'icon', source, ...rest], { cwd: at('..'), stdio: 'ignore', shell: process.platform === 'win32' });
 
 draw(`${icons}/source.svg`, { edge: 100, width: 720, tiny: false });
@@ -41,6 +49,9 @@ draw(`${icons}/source-small.svg`, { edge: 56, width: 930, tiny: true });
 // All sizes for macOS and Windows. The phone icons it also generates are removed.
 tauriIcon('src-tauri/icons/source.svg');
 tauriIcon('src-tauri/icons/source-small.svg', '-o', 'ui/node_modules/.icon/small');
+drawTray(`${out}/tray.svg`);
+tauriIcon('ui/node_modules/.icon/tray.svg', '-o', 'ui/node_modules/.icon/tray', '-p', '32');
+copyFileSync(`${out}/tray/32x32.png`, `${icons}/tray-windows.png`);
 for (const phone of ['android', 'ios']) rmSync(`${icons}/${phone}`, { recursive: true, force: true });
 
 // Sizes up to 64 px use the simpler, larger drawing.

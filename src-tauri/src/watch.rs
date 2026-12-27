@@ -145,10 +145,10 @@ pub fn hide(app: &AppHandle) {
 fn icon() -> tauri::image::Image<'static> {
     tauri::include_image!("icons/tray.png")
 }
-/// The icon of the app, which is readable on light and dark taskbars.
+/// In color, readable on light and dark taskbars. Made by ui/icon.mjs.
 #[cfg(windows)]
 fn icon() -> tauri::image::Image<'static> {
-    tauri::include_image!("icons/32x32.png")
+    tauri::include_image!("icons/tray-windows.png")
 }
 
 /// Updates the menu bar to match the settings and language.

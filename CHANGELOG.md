@@ -2,12 +2,12 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
 
-## 0.13.3 (deneme, yayımlanmadı)
+## 0.13.4 (deneme, yayımlanmadı)
 
-Paket: `GigaBelly_0.13.3_x64-setup.exe`, yalnızca Windows, imzasız
+Paket: `GigaBelly_0.13.4_x64-setup.exe`, yalnızca Windows, imzasız
 
 **Değişti**
-- Windows'ta saatin yanındaki simge artık turuncu uygulama simgesi. Önceden tek renk siyah ya da beyazdı
+- Windows'ta saatin yanındaki simge artık turuncu Belly. Önceden tek renk siyah ya da beyazdı
 
 **Düzeltildi**
 - Windows'ta o simgeden açılan küçük pencere gri görünüyordu. Rengi arkadaki masaüstünden geliyordu, saydamlık kapalıyken de düz griydi. Artık camın rengini uygulama kendisi çiziyor
