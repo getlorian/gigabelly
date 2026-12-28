@@ -52,9 +52,11 @@ fn latest_tag(page: &str) -> Result<Option<String>, String> {
 }
 
 /// Progress of an update, for the window.
-#[derive(Clone, Copy, PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Step {
+    /// The version that will be installed. It may be newer than the one announced earlier.
+    Version(String),
     /// Percent downloaded.
     Download(u8),
     /// Waits for a running scan, cleanup or move.
@@ -70,6 +72,7 @@ pub async fn install(app: AppHandle, belly: Arc<Belly>, tell: impl Fn(Step) + Se
     let updater = app.updater_builder().configure_client(|c| c.user_agent("GigaBelly").connect_timeout(Duration::from_secs(15)).read_timeout(Duration::from_secs(30)));
     let release = updater.build().map_err(failed)?.check().await.map_err(failed)?.ok_or("update_not_installed: no package")?;
 
+    tell(Step::Version(release.version.clone()));
     tell(Step::Download(0));
     let (mut done, mut shown) = (0, 0);
     let progress = |n: usize, total: Option<u64>| {

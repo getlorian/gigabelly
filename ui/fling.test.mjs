@@ -13,6 +13,18 @@ const homes = { corner: { x: 76, y: 640, w: 92 }, page: { x: 620, y: 44, w: 176 
 let failed = 0;
 const check = (name, ok, more = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name} ${more}`); };
 for (const [where, home] of Object.entries(homes)) {
+  for (const wait of [0, 0.5]) {
+    const f = new Fling();
+    f.enter(home, wait);
+    let t = 0, first = 0, low = 0;
+    for (; t < 9 && f.phase === 'flying'; t += 1 / 240) {
+      f.step(1 / 240, home, room);
+      if (!first && f.jolt.n) first = t;
+      low = Math.max(low, f.spot.y - Fling.middle(home).y);
+    }
+    const off = Math.hypot(f.spot.x - Fling.middle(home).x, f.spot.y - Fling.middle(home).y);
+    check(`${where}: falls in after ${wait} s`, f.phase === 'rest' && t < 4 && off < 1.5 && low < 10, `lands at ${first.toFixed(2)} s, stands at ${t.toFixed(2)} s, ${off.toFixed(1)} px off, ${low.toFixed(1)} px too low`);
+  }
   const hand = { x: home.x + home.w / 2, y: home.y + home.w / 2 };
   const tug = new Fling();
   tug.grab(hand, home);

@@ -28,6 +28,11 @@ function app_isWin() {
 }
 
 const S = {
+  hello: ['Hi, I’m Belly.', 'Merhaba, ben Belly.'],
+  hello_what: ['I show you what fills your disk and help you clear out what you don’t need.', 'Diskini neyin doldurduğunu gösterir, gereksizleri atmana yardım ederim.'],
+  hello_safe: ['I remove nothing without asking. Your files never leave this computer.', 'Sormadan hiçbir şey silmem. Dosyaların bu bilgisayardan çıkmaz.'],
+  hello_go: ['Let’s go', 'Başlayalım'],
+  hello_later: ['You can change these later in the settings.', 'Bunları sonra ayarlardan değiştirebilirsin.'],
   who: ['Who ate my storage?', 'Diskimi kim yedi?'],
   who_plain: ['Find out what uses your disk', 'Diskini neyin doldurduğunu gör'],
   scan: ['Scan', 'Tara'],
@@ -282,10 +287,10 @@ const S = {
   p_updates_sub: ['Asks GitHub once a day for the latest version number. Nothing about you or your files is sent, and nothing is installed by itself.', 'Günde bir kez GitHub’a son sürüm numarasını sorar. Sana ya da dosyalarına dair bir şey göndermez, kendi kendine kurulum yapmaz.'],
   up_check: ['Check now', 'Şimdi bak'],
   up_none: ['This is the latest version.', 'En yeni sürüm bu.'],
-  up_new: ['Version {v} is out', '{v} sürümü çıktı'],
+  up_new: ['A new version is out', 'Yeni sürüm çıktı'],
   up_get: ['Update', 'Güncelle'],
-  up_go: ['Update to {v}', '{v} sürümüne güncelle'],
-  up_loading: ['Downloading, {p}', 'İndiriliyor, {p}'],
+  up_go: ['Update GigaBelly', 'GigaBelly’yi güncelle'],
+  up_loading: ['Downloading {v}, {p}', '{v} indiriliyor, {p}'],
   up_wait: ['Waiting for the current job', 'Süren işin bitmesi bekleniyor'],
   up_install: ['Installing, will reopen', 'Kuruluyor, yeniden açılacak'],
   up_done: ['Updated to {v}', '{v} sürümüne güncellendi'],

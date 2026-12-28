@@ -122,14 +122,15 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     if (r !== undefined) return r;
   }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, last_open: now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.13.1', now, rescued: q.has('rescued'), update: q.has('update') ? '0.14.0' : null, updated: q.has('updated') } satisfies Boot;
+    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, last_open: q.has('first') ? 0 : now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.13.1', now, rescued: q.has('rescued'), update: q.has('update') ? '0.14.0' : null, updated: q.has('updated') } satisfies Boot;
     case 'list_disks': return disks;
     case 'versions': return 'GigaBelly 0.13.0\nmacos 26.4 (aarch64)';
     case 'places': return Array.from({ length: q.has('places') ? 3 : 1 }, (_, i) => ({ id: overview.scan - i * 7000, root: ['/', '/Volumes/Backup', '/Users/ada'][i]!, size: [735, 1310, 402][i]! * G, online: i !== 1 })).reverse();
-    // `#ask=1` shows the question about permissions, `#update=1` a newer version.
+    // `#ask=1` shows the question about permissions, `#update=1` a newer version, `#first=1` the first start.
     case 'access': return { full: !q.has('ask'), asked: !q.has('ask'), pieces: ['Desktop', 'Documents', 'Downloads', 'Pictures', 'Movies', 'Music', 'Library', '*'], only: null };
     case 'check_update': await wait(500); return null;
     case 'install_update':
+      tick({ version: '0.14.1' });
       for (let i = 0; i <= 100; i += 4) { await wait(60); tick({ download: i }); }
       tick('wait'); await wait(900); tick('install'); await wait(900);
       return;

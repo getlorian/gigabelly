@@ -81,12 +81,12 @@ Rather have plain names and no jokes? Both can be changed in the settings. Belly
 
 He eats everything, but he has manners.
 
-- **Trash first.** Files are only deleted for good when you press Flush and confirm.
-- **System files are off limits.** So are your keys and everything on your own "Hands off" list.
-- **One copy always stays** when you clean up duplicates.
-- **He warns you about what can't be replaced.** Browser profiles, password managers and crypto wallets he recognizes are pointed out before you confirm.
-- **He warns you about the cloud.** Removing something from iCloud, Dropbox, OneDrive or Google Drive also removes it from your other devices. You are told before you confirm.
-- **What's on your disk stays between you two.** No tracking. The app goes online for one thing only: its own updates. It asks GitHub once a day whether there is a newer version, which you can turn off, and downloads it only when you click Update.
+- Files go to the trash. They are only deleted for good when you press Flush and confirm.
+- System files and your keys are off limits. So is anything you put on the "Hands off" list.
+- When you clean up duplicates, one copy always stays.
+- If a folder holds a browser profile, a password manager, a crypto wallet or a git project you haven't pushed, he says so before you confirm.
+- Deleting something from iCloud, Dropbox, OneDrive or Google Drive also deletes it from your other devices. He reminds you of that too.
+- Nothing about your files leaves the computer. The app only goes online for its own updates: it asks GitHub once a day for the latest version (you can turn that off) and downloads it when you click Update.
 
 ## Get GigaBelly
 

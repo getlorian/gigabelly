@@ -56,7 +56,7 @@
     {:else if x.update}
       <div class="toast" role="group" {@attach perch} transition:toast|global onoutrostart={(o) => leave(o.currentTarget)} onmouseenter={() => (held = true)} onmouseleave={() => (held = false)}>
         <svg in:follow|global={0} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" style="fill:var(--pickle)" /><path d="M12 7v9M8 12.5l4 4 4-4" /></svg>
-        <span class="said" in:follow|global={1}>{t('up_new', { v: x.update })}</span>
+        <span class="said" in:follow|global={1}>{t('up_new')}</span>
         <button class="btn main" onclick={() => { held = false; dismiss(x.key); update(); }}>{t('up_get')}</button>
         <button class="btn" onclick={() => { held = false; dismiss(x.key); }}>{t('up_later')}</button>
       </div>

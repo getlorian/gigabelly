@@ -93,6 +93,15 @@ export class Fling {
     this.#dent = { x: 0, y: 0 };
     this.#go('flying');
   }
+  /** Falls from above the window and comes to rest at home. Stays out of view for `wait` seconds. */
+  enter(home: Box, wait = 0) {
+    const to = Fling.middle(home);
+    this.at = { x: to.x, y: -home.w * 0.7 };
+    this.v = { x: 0, y: (-GRAVITY * wait) / 2 };
+    this.#go('flying');
+    this.#enters = true;
+  }
+  #enters = false;
   move(hand: Spot) { this.#hand = hand; }
   drop() {
     if (this.phase === 'stuck') this.#go('rest');
@@ -113,7 +122,7 @@ export class Fling {
   /** Where to draw the center of the body. */
   get spot(): Spot { return { x: this.at.x - this.#dent.x, y: this.at.y - this.#dent.y }; }
 
-  #go(p: Phase) { this.phase = p; this.#c = 0; this.#air = 0; }
+  #go(p: Phase) { this.#enters = false; this.phase = p; this.#c = 0; this.#air = 0; }
   #bump(x: number, y: number, w: number) { this.jolt = { x: x / w, y: y / w, n: this.jolt.n + 1 }; }
 
   step(dt: number, home: Box, room: { w: number; h: number }) {
@@ -122,6 +131,8 @@ export class Fling {
     if (this.phase === 'stuck') this.#stuck(home);
     else if (this.phase === 'held') this.#hang(dt, home.w, room);
     else if (this.phase === 'home') this.#leap(dt, home, room);
+    // The floor is at home, and there is no ceiling yet.
+    else if (this.#enters) this.#fly(dt, home.w, { w: room.w, h: Fling.middle(home).y + REACH.down * home.w });
     else this.#fly(dt, home.w, room);
     if (Math.abs(this.tilt) > OVER && this.phase !== 'stuck') this.spin -= ((this.tilt - clamp(this.tilt, OVER)) * 700 + this.spin * 9) * dt;
     this.spin = clamp(this.spin, 13);
@@ -193,7 +204,7 @@ export class Fling {
     const down = w * Math.hypot(REACH.side * sin, REACH.down * cos);
     const over = {
       x: at.x < side ? at.x - side : Math.max(0, at.x - (room.w - side)),
-      y: at.y < REACH.up * w ? at.y - REACH.up * w : Math.max(0, at.y - (room.h - down)),
+      y: !this.#enters && at.y < REACH.up * w ? at.y - REACH.up * w : Math.max(0, at.y - (room.h - down)),
     };
     // Released partly outside the window: move back in without gaining speed.
     const most = 0.32 * w;
@@ -233,7 +244,8 @@ export class Fling {
     // Falling lengthens the body, the floor flattens it, walls squeeze it upwards.
     this.stretch = over.y ? -Math.abs(pressed) : Math.abs(this.#dent.x) / w * 0.9 + clamp((Math.abs(v.y) - Math.abs(v.x) * 0.6) / 8000, 0.2);
     const quiet = over.y > 0 && Math.hypot(v.x, v.y) < 45 && Math.abs(this.tilt) < 0.14 && Math.abs(this.spin) < 0.9;
-    if (this.phase === 'flying' && (quiet || this.#c > 7)) this.#go('dazed');
+    if (this.#enters && quiet) this.#settle();
+    else if (this.phase === 'flying' && (quiet || this.#c > 7)) this.#go('dazed');
     else if (this.phase === 'dazed' && this.#c > DAZED) this.#go('home');
   }
 
@@ -270,7 +282,12 @@ export class Fling {
     this.at = { ...to };
     this.v = { x: 0, y: 0 };
     this.#c = 0;
-    if (this.#to) return;
+    if (!this.#to) this.#settle();
+  }
+  #settle() {
+    this.at = this.spot;
+    this.v = { x: 0, y: 0 };
+    this.#dent = { x: 0, y: 0 };
     this.tilt = this.spin = this.stretch = 0;
     this.flex = { mid: 0, tip: 0, pivot: 0 };
     this.#flexV = { mid: 0, tip: 0 };

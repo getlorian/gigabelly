@@ -4,7 +4,7 @@
  * Inside an {#if} that opens together with an enclosing block, a transition only
  * plays with `|global`.
  */
-import { backOut, cubicIn, cubicOut, quintOut } from 'svelte/easing';
+import { backOut, cubicIn, cubicInOut, cubicOut, quintOut } from 'svelte/easing';
 import { prefersReducedMotion } from 'svelte/motion';
 import { fade, fly, scale, slide } from 'svelte/transition';
 
@@ -32,4 +32,11 @@ export const land = (_: Element, i: number) => ({
   delay: ms(80 + i * 60), duration: ms(420), easing: backOut,
   css: (t: number) => `opacity:${Math.min(1, Math.max(0, t * 2))};transform:translateY(${(1 - t) * 10}px) scale(${0.8 + 0.2 * t})`,
 });
+/** Closes in a circle around the element matching `into`. */
+export const swallow = (el: Element, { into }: { into: string }) => {
+  const b = el.querySelector(into)!.getBoundingClientRect();
+  const [x, y] = [b.left + b.width / 2, b.top + b.height / 2];
+  const far = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  return { duration: ms(620), easing: cubicInOut, css: (t: number) => `clip-path:circle(${t * far}px at ${x}px ${y}px)` };
+};
 export const numberMs = () => ms(420);

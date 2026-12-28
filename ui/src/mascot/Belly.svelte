@@ -146,15 +146,15 @@
   let stood = 0;
 
   /** State of the hat after being launched off screen: rising, or waiting above. */
-  let gone: '' | 'rises' | 'waits' = '';
+  let gone: '' | 'rises' | 'waits' = untrack(() => (mood === 'arriving' ? 'waits' : ''));
   function doff() {
     if (!loose) return;
     loose = { ...loose, vx: -170, vy: -3700, va: -95, on: false };
     gone = 'rises';
   }
-  function don(n: Values) {
+  function don(n: Values, high = SKY) {
     if (!gone) return;
-    loose = { x: seat(shape(n)).x, y: -SKY, a: -14, vx: 0, vy: 1100, va: 25, on: false };
+    loose = { x: seat(shape(n)).x, y: -high, a: -14, vx: 0, vy: 1100, va: 25, on: false };
     gone = '';
   }
 
@@ -195,7 +195,7 @@
       lure: (much) => (lured = much),
       feed: () => feed(n),
       doff,
-      don: () => don(n),
+      don: (high) => don(n, high),
       slip: (much) => (slips = much),
       carry: (big) => (carried = big),
     };
@@ -372,13 +372,14 @@
    * only repaints inside the box of a moving SVG, regardless of `overflow`.
    */
   const SKY = 3300;
-  const AIR = $derived({ left: 450, top: mood === 'newyear' ? SKY + 300 : 900, right: 650, bottom: 140 });
+  const AIR = $derived({ left: 450, top: mood === 'newyear' || mood === 'arriving' || mood === 'feasting' ? SKY + 300 : 900, right: 650, bottom: 140 });
   const SHEET = $derived({ x: PAGE.x - AIR.left, y: PAGE.y - AIR.top, w: PAGE.w + AIR.left + AIR.right, h: PAGE.h + AIR.top + AIR.bottom });
   const wide = (v: number) => `${(v / PAGE.w) * 100}%`;
   // Negative margins cancel the extra size, so the layout only sees PAGE.
   const fit = $derived(`width:${wide(SHEET.w)};margin:${[AIR.top, AIR.right, AIR.bottom, AIR.left].map((v) => wide(-v)).join(' ')}`);
 
-  let loose = $state.raw<Hat | null>(null);
+  // Far out of view if the hat arrives later.
+  let loose = $state.raw<Hat | null>(untrack(() => (gone ? { x: 600, y: -9 * SKY, a: 0, vx: 0, vy: 0, va: 0, on: false } : null)));
   let head: Head | null = null;
   /** The hat holds on more firmly while the body is carried or thrown. */
   const HELD_GRIP = 6;
@@ -386,7 +387,7 @@
   let up = 0;
   function wearHat(n: Values, dt: number) {
     // The hat returns whenever the show ends, even if interrupted.
-    if (gone && now.mood !== 'newyear') don(n);
+    if (gone && now.mood !== 'newyear' && now.mood !== 'arriving') don(n);
     if (gone && loose) {
       head = seat(shape(n));
       up = 0;

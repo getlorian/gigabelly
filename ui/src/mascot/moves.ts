@@ -46,7 +46,8 @@ export interface Stage {
   slip: (much: number) => void;
   /** Launches the hat into the sky, where it stays until `don` drops it back. */
   doff: () => void;
-  don: () => void;
+  /** `high`: height it falls from, in drawing units. Its fall takes about 1 s per 1450. */
+  don: (high?: number) => void;
   /** Throws a block that arrives after `FLIGHT` seconds. */
   feed: () => void;
 }
@@ -108,7 +109,10 @@ export const SHOW = {
   end: 20.9,
 };
 
-export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 'stuffed' | 'peeking' | 'asking' | 'glad' | 'eager' | 'letdown' | 'sneaking' | 'caught' | 'held' | 'flying' | 'dazed' | 'swallowing' | 'leaping' | 'slipping' | 'posing' | 'found' | 'craving' | 'catching' | 'munching' | 'lifting' | 'duet' | 'blinded' | 'hunting' | 'aloof' | 'dozing' | 'woken' | 'countdown' | 'newyear' | 'hanging' | 'startled' | 'sly', Scene[]> = {
+/** Seconds at which the files thrown by Welcome.svelte reach the bite. */
+export const FEAST = Array.from({ length: 26 }, (_, i) => 0.9 + 1.9 * (i / 25) ** 0.72);
+
+export const SCENES: Record<'arriving' | 'feasting' | 'starving' | 'snacking' | 'guilty' | 'innocent' | 'stuffed' | 'peeking' | 'asking' | 'glad' | 'eager' | 'letdown' | 'sneaking' | 'caught' | 'held' | 'flying' | 'dazed' | 'swallowing' | 'leaping' | 'slipping' | 'posing' | 'found' | 'craving' | 'catching' | 'munching' | 'lifting' | 'duet' | 'blinded' | 'hunting' | 'aloof' | 'dozing' | 'woken' | 'countdown' | 'newyear' | 'hanging' | 'startled' | 'sly', Scene[]> = {
   starving: [
     { name: 'hops for the block, sighs', for: 5.4, play: (s) => {
       if (s.once(1) || s.once(1.55)) jump(s, 0.72);
@@ -442,6 +446,26 @@ export const SCENES: Record<'starving' | 'snacking' | 'guilty' | 'innocent' | 's
       s.to.lean = shakes ? 26 * Math.sin(s.c * 25) : 0;
       eyes(s, s.c < 1.1 ? 0.1 : shakes ? 0.35 : 1.1);
       return s.you;
+    } },
+  ],
+  arriving: [
+    { name: 'lands, and so does the hat', for: 9, play: (s) => {
+      if (s.once(0.05)) s.don(2400);
+      eyes(s, s.c < 0.6 ? 1.2 : 1.05);
+      return s.you;
+    } },
+  ],
+  feasting: [
+    { name: 'eats what falls, holds it in', for: 9, play: (s) => {
+      for (const at of FEAST) if (s.once(at)) {
+        s.kick('tall', -0.9);
+        s.kick('jelly', 240);
+      }
+      const holds = s.c - FEAST.at(-1)! - 0.15;
+      s.to.lean = holds > 0 ? 5 * Math.sin(holds * 34) : 7 * s.you.x;
+      s.to.tall = holds > 0 ? 0.93 : 1.06;
+      eyes(s, 1.18);
+      return holds > 0 ? at(0, 0.1) : s.you;
     } },
   ],
   leaping: [

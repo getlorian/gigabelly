@@ -104,6 +104,8 @@
   <div class={['belly', stage, { away }]} {@attach watchPlace}>
     <Mascot
       toss="page"
+      drop={app.falls ? 0.5 : undefined}
+      onarrive={() => (app.falls = false)}
       mood={app.scanning ? 'scanning' : undefined}
       line={app.scanning ? scanLine(seconds) : quote || moodLine(fullness())}
     />

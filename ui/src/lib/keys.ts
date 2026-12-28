@@ -7,7 +7,7 @@ const typing = (e: Element | null) => !!e?.matches('input:not([type=checkbox]), 
 
 export async function press(e: KeyboardEvent) {
   // The sheet and the menu handle their own keys.
-  if (e.isComposing || app.menu || document.querySelector('dialog[open]')) return;
+  if (e.isComposing || app.welcome || app.menu || document.querySelector('dialog[open]')) return;
   const mod = onMac() ? e.metaKey : e.ctrlKey;
   const here = document.activeElement;
   if (mod && !e.altKey && !e.shiftKey) {

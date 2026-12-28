@@ -30,6 +30,8 @@ export interface Boot {
 }
 /** `download` is a percentage. `wait`: a running job has to finish first. */
 export type UpdateStep = { download: number } | 'wait' | 'install';
+/** The version comes first. It may be newer than the one announced earlier. */
+export type UpdateNews = UpdateStep | { version: string };
 /** What the main window is asked to open from outside. */
 export type Visit = 'check' | 'room' | 'weight' | 'prefs' | 'apps' | 'toilet' | 'again' | 'dropped';
 /** Contents of the small window. `more` is the growth since the scan before, `grown` what grew most. */
@@ -207,7 +209,7 @@ export const api = {
   openIssues: () => call<void>('open_issues'),
   versions: () => call<string>('versions'),
   noteError: (code: string) => call<void>('note_error', { code }),
-  installUpdate: (onTick: (step: UpdateStep) => void) => call<void>('install_update', {}, onTick),
+  installUpdate: (onTick: (news: UpdateNews) => void) => call<void>('install_update', {}, onTick),
   openReleases: () => call<void>('open_releases'),
   openPrivacySettings: (page: 'disk' | 'finder') => call<void>('open_privacy_settings', { page }),
 };

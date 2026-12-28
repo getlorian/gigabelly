@@ -81,12 +81,12 @@ Sade adlar istiyorsan ya da şaka istemiyorsan ikisi de ayarlardan değişir. Be
 
 Her şeyi yer ama terbiyelidir.
 
-- **Önce çöpe.** Dosyalar ancak sen sifonu çekip onaylayınca kalıcı olarak silinir.
-- **Sistem dosyalarına dokunmaz.** Anahtarlarına ve "Dokunulmayacaklar" listene de.
-- **Kopyaları temizlerken bir tanesi hep kalır.**
-- **Yeri dolmayacak şeyler için uyarır.** Tanıdığı tarayıcı profillerini, parola yöneticilerini ve kripto cüzdanlarını onaydan önce ayrıca gösterir.
-- **Bulut için uyarır.** iCloud, Dropbox, OneDrive ya da Google Drive'dan silinen şey diğer cihazlarından da gider. Bunu onaylamadan önce söyler.
-- **Diskinde ne olduğu aranızda kalır.** Takip yok. Uygulama internete tek bir şey için çıkar: kendi güncellemesi. Günde bir kez GitHub’a yeni sürüm var mı diye sorar, istersen kapatırsın. Yeni sürümü yalnızca Güncelle’ye basarsan indirir.
+- Sildiklerin çöpe gider. Ancak sen sifonu çekip onaylayınca kalıcı olarak silinir.
+- Sistem dosyalarına ve anahtarlarına dokunmaz. "Dokunulmayacaklar" listene eklediklerine de.
+- Kopyaları temizlerken bir tanesi hep kalır.
+- Klasörde tarayıcı profili, parola yöneticisi, kripto cüzdanı ya da henüz push'lamadığın bir git projesi varsa onaydan önce söyler.
+- iCloud, Dropbox, OneDrive ya da Google Drive'dan sildiğin şey öbür cihazlarından da silinir. Bunu da hatırlatır.
+- Dosyalarınla ilgili hiçbir şey bilgisayarından çıkmaz. Uygulama yalnızca kendi güncellemesi için internete bağlanır: günde bir kez GitHub'a son sürümü sorar (kapatabilirsin), Güncelle'ye basınca indirir.
 
 ## GigaBelly'yi edin
 

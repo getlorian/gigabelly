@@ -2,6 +2,20 @@
 
 Newest version first. Each entry says what was added, what was fixed and what has not been tried yet. Versions before 0.13 are described [in Turkish](CHANGELOG.md).
 
+## 0.14.1 (28 December 2026)
+
+Packages: `GigaBelly_0.14.1_universal.dmg` and `belly_0.14.1_macos.zip` (Apple silicon and Intel), both signed and notarized by Apple. For Windows `GigaBelly_0.14.1_x64-setup.exe` and `belly_0.14.1_windows.zip`, not signed. For Linux `belly_0.14.1_linux_x86_64.tar.gz` and `belly_0.14.1_linux_aarch64.tar.gz`, only the `belly` command
+
+**Added**
+- A welcome page the first time you open the app. Belly drops in, eats a pile of files and spits them out again, and you pick a theme and a language. If "reduce motion" is on, he just stands there
+
+**Fixed**
+- The update button could say 0.13.4 and then install 0.14.0, because it showed the version from the last daily check. It now shows the number once the download starts
+
+**Not tried yet**
+- The new update button with a real update
+- The welcome page on Windows
+
 ## 0.14.0 (28 December 2026)
 
 Packages: `GigaBelly_0.14.0_universal.dmg` and `belly_0.14.0_macos.zip` (Apple silicon and Intel), both signed and notarized by Apple. For Windows `GigaBelly_0.14.0_x64-setup.exe` and `belly_0.14.0_windows.zip`, not signed. For Linux `belly_0.14.0_linux_x86_64.tar.gz` and `belly_0.14.0_linux_aarch64.tar.gz`, only the `belly` command

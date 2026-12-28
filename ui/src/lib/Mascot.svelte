@@ -9,7 +9,11 @@
   import { fullness, jokes, poke, settings } from './state.svelte';
   import { boredom, partying, stagePlace, stars, whim } from './whims.svelte';
 
-  let { mood, line, full = fullness(), bubble = true, drift, toss, watch, cue }: {
+  let { mood, line, full = fullness(), bubble = true, drift, toss, watch, cue, drop, onarrive }: {
+    /** Falls into the window after this many seconds, also with the mood 'arriving'. */
+    drop?: number;
+    /** The mascot has fallen into the window and stands. */
+    onarrive?: () => void;
     mood?: Mood; line?: string; full?: number; drift?: { x: number; y: number };
     watch?: { x: number; y: number } | null; cue?: Cue;
     /** 'above' places it over the mascot without taking up layout space. */
@@ -38,6 +42,7 @@
     timer = setTimeout(() => (poked = 0), poked >= 10 ? 2500 : 1600);
   }
 
+  let falls = false;
   const body = new Fling();
   const still = { phase: 'rest' as Phase, style: '', pull: { x: 0, y: 0 }, jolt: { x: 0, y: 0, n: 0 }, press: undefined as number | undefined, flex: undefined as { mid: number; tip: number; pivot: number } | undefined };
   let air = $state.raw(still);
@@ -100,6 +105,8 @@
     if (phase === 'rest') {
       air = { ...still, jolt: body.jolt };
       frame = 0;
+      if (falls) onarrive?.();
+      falls = false;
       return;
     }
     // The corner draws its content at a different scale.
@@ -118,7 +125,17 @@
     hand = -1;
     body.recall();
   });
-  onMount(() => () => cancelAnimationFrame(frame));
+  onMount(() => {
+    if (mood === 'arriving' || drop !== undefined) {
+      if (prefersReducedMotion.current) onarrive?.();
+      else {
+        falls = true;
+        body.enter(home(), drop);
+        run(performance.now());
+      }
+    }
+    return () => cancelAnimationFrame(frame);
+  });
 
   // New Year show: moves to the stage and back home, driven by a single spring.
   $effect(() => {
@@ -219,7 +236,7 @@
   });
 
   const HANDLED: Partial<Record<Phase, Mood>> = { stuck: 'held', held: 'held', flying: 'flying', dazed: 'dazed', home: 'leaping' };
-  const handled = $derived(air.phase === 'dazed' && idea === 'aloof' ? 'aloof' : HANDLED[air.phase]);
+  const handled = $derived(mood === 'arriving' && air.phase === 'flying' ? undefined : air.phase === 'dazed' && idea === 'aloof' ? 'aloof' : HANDLED[air.phase]);
   /** A given `mood` takes precedence over idle scenes, except 'eager' while asking. */
   const urge = $derived(!mood || (mood === 'asking' && whim.mood === 'eager') ? (whim.mood ?? (mood ? null : idea)) : null);
   const does = $derived(handled ?? (poked ? 'poked' : (urge ?? mood ?? moodFor(full))));

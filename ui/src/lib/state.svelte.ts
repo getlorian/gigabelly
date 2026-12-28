@@ -20,6 +20,10 @@ export interface Leaving {
 export interface Bait { path: string; name: string; x: number; y: number }
 export const app = $state({
   boot: null as Boot | null,
+  /** The welcome page is open. */
+  welcome: false,
+  /** The welcome page has just closed, and the mascot falls into the next one. */
+  falls: false,
   view: 'check' as View,
   overview: null as Overview | null,
   /** Progress of a running update. Stays at the last step until the app restarts. */
@@ -169,7 +173,10 @@ export async function update() {
   if (app.updating !== null) return;
   app.updating = { download: 0 };
   try {
-    await api.installUpdate((step) => (app.updating = step));
+    await api.installUpdate((news) => {
+      if (typeof news === 'object' && 'version' in news) app.boot!.update = news.version;
+      else app.updating = news;
+    });
   } catch (e) {
     app.updating = null;
     complain(e);
@@ -200,9 +207,12 @@ export async function unlock(id: AchievementId) {
 }
 
 export async function boot() {
-  app.boot = await api.bootstrap();
-  const { last_open } = app.boot.saved;
-  if (last_open && app.boot.now - last_open > 30 * 86400) unlock('lonely');
+  const fresh = await api.bootstrap();
+  const { last_open, keep_lost } = fresh.saved;
+  // Lost settings do not make this the first start.
+  app.welcome = !last_open && !keep_lost && !fresh.rescued;
+  app.boot = fresh;
+  if (last_open && fresh.now - last_open > 30 * 86400) unlock('lonely');
   started();
   checkDisk();
   if (app.boot.saved.keep_lost) complain('keep_lost');
@@ -240,6 +250,7 @@ async function visit() {
   if (app.recalling) return;
   const page = await attempt(api.takeVisit());
   if (!page || busy()) return;
+  app.welcome = false;
   app.leaving = app.about = app.menu = null;
   if (page === 'weight' || page === 'prefs' || page === 'apps' || page === 'toilet') return go(page);
   go('check');

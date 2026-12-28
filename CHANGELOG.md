@@ -2,6 +2,20 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar. [English](CHANGELOG.en.md)
 
+## 0.14.1 (28 Aralık 2026)
+
+Paketler: `GigaBelly_0.14.1_universal.dmg` ve `belly_0.14.1_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.14.1_x64-setup.exe` ve `belly_0.14.1_windows.zip`, imzasız. Linux için `belly_0.14.1_linux_x86_64.tar.gz` ve `belly_0.14.1_linux_aarch64.tar.gz`, yalnızca `belly` komutu
+
+**Eklendi**
+- Uygulamayı ilk açışta bir karşılama sayfası. Belly yukarıdan düşüyor, bir yığın dosyayı yiyip geri tükürüyor, sen de tema ve dil seçiyorsun. "Hareketi azalt" açıksa yalnızca duruyor
+
+**Düzeltildi**
+- Güncelleme düğmesi 0.13.4 yazıp 0.14.0 kurabiliyordu, çünkü günlük denetimde bulduğu sürümü gösteriyordu. Artık numarayı indirme başlayınca yazıyor
+
+**Henüz denenmedi**
+- Yeni güncelleme düğmesi gerçek bir güncellemeyle
+- Karşılama sayfası Windows'ta
+
 ## 0.14.0 (28 Aralık 2026)
 
 Paketler: `GigaBelly_0.14.0_universal.dmg` ve `belly_0.14.0_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.14.0_x64-setup.exe` ve `belly_0.14.0_windows.zip`, imzasız. Linux için `belly_0.14.0_linux_x86_64.tar.gz` ve `belly_0.14.0_linux_aarch64.tar.gz`, yalnızca `belly` komutu

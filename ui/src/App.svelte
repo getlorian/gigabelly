@@ -9,6 +9,7 @@
   import SelectionBar from './lib/SelectionBar.svelte';
   import Snow from './lib/Snow.svelte';
   import { toggleSnow, watchSeason, winter } from './lib/season.svelte';
+  import Welcome from './lib/Welcome.svelte';
   import UpdateButton from './lib/UpdateButton.svelte';
   import Toasts from './lib/Toasts.svelte';
   import { bytes } from './lib/format';
@@ -83,8 +84,9 @@
     <ProblemButton />
   </div>
 {:else if app.boot}
+  {#if mac}<div class="drag" data-tauri-drag-region></div>{/if}
+  {#if app.welcome}<Welcome />{:else}
   <div class={['shell', { mac }]}>
-    {#if mac}<div class="drag" data-tauri-drag-region></div>{/if}
     <nav>
       <div class="logo">gigabelly
         {#if winter.here}
@@ -130,6 +132,7 @@
       {#if PICKING.includes(app.view) && !app.scanning}<SelectionBar />{/if}
     </main>
   </div>
+  {/if}
   {#if app.view !== 'check'}<Roamer {corner} />{/if}
   {#if winter.here}<Snow on={winter.on} />{/if}
   {#if partying()}<Party />{/if}
@@ -139,7 +142,7 @@
   {#if app.hover}
     <div class="drop" transition:dim><p transition:pop|global>{tj('drop', 'drop_plain')}</p></div>
   {/if}
-  <Toasts />
+  {#if !app.welcome}<Toasts />{/if}
 {/if}
 
 <style>

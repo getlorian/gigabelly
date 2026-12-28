@@ -46,6 +46,8 @@ export type Mood =
   | 'duet'
   /** Stages of the upside-down scene: hanging, after losing the hat, before getting it back. */
   | 'hanging' | 'startled' | 'sly'
+  /** First start: falls into the window ahead of its hat, then eats a rain of files. */
+  | 'arriving' | 'feasting'
   /** Eats everything that was restored. */
   | 'swallowing'
   | 'poked';

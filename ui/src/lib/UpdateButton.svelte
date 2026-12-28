@@ -6,10 +6,10 @@
   let { class: name }: { class: string } = $props();
   const text = $derived.by(() => {
     const step = app.updating;
-    if (step === null) return t('up_go', { v: app.boot!.update! });
+    if (step === null) return t('up_go');
     if (step === 'wait') return t('up_wait');
     if (step === 'install') return t('up_install');
-    return t('up_loading', { p: percent(step.download / 100) });
+    return t('up_loading', { v: app.boot!.update!, p: percent(step.download / 100) });
   });
 </script>
 
