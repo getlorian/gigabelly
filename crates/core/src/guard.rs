@@ -135,6 +135,8 @@ impl Guard {
             for d in [
                 ".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker/config.json", ".password-store", ".netrc", ".git-credentials",
                 ".config/gh", ".config/gcloud", ".config/op", ".config/rclone", "Library/Keychains",
+                ".npmrc", ".pypirc", ".cargo/credentials", ".cargo/credentials.toml", ".vault-token",
+                ".terraform.d/credentials.tfrc.json", ".config/sops", "Library/Application Support/sops", "AppData/Roaming/sops",
                 "AppData/Roaming/Microsoft/Credentials", "AppData/Roaming/Microsoft/Protect", "AppData/Local/Microsoft/Credentials",
                 "AppData/Roaming/GitHub CLI", "AppData/Roaming/gcloud", "AppData/Roaming/rclone",
             ] {
@@ -337,6 +339,14 @@ mod tests {
             ("/Users/ada/.azure/msal_token_cache.json", Refusal::Secrets),
             ("/Users/ada/.docker", Refusal::Secrets),
             ("/Users/ada/.netrc", Refusal::Secrets),
+            ("/Users/ada/.npmrc", Refusal::Secrets),
+            ("/Users/ada/.pypirc", Refusal::Secrets),
+            ("/Users/ada/.cargo", Refusal::Secrets),
+            ("/Users/ada/.cargo/credentials.toml", Refusal::Secrets),
+            ("/Users/ada/.vault-token", Refusal::Secrets),
+            ("/Users/ada/.terraform.d/credentials.tfrc.json", Refusal::Secrets),
+            ("/Users/ada/.config/sops/age/keys.txt", Refusal::Secrets),
+            ("/Users/ada/Library/Application Support/sops/age/keys.txt", Refusal::Secrets),
             ("/Users/ada/AppData/Roaming/GitHub CLI/hosts.yml", Refusal::Secrets),
             ("/Users/ada", Refusal::Secrets),
             ("/Users", Refusal::Secrets),
@@ -371,6 +381,9 @@ mod tests {
             "/usr/local/big",
             "/Library/Caches/thing",
             "/Users/ada/.sshfoo",
+            "/Users/ada/.npm/_cacache",
+            "/Users/ada/.cargo/registry",
+            "/Users/ada/.cargo/git",
         ] {
             assert_eq!(g().check_location(Path::new(p)), Ok(()), "{p}");
         }
