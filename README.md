@@ -84,11 +84,11 @@ Download it from [Releases](https://github.com/getlorian/gigabelly/releases/late
 
 The Mac app is signed and checked by Apple. The Windows package is not signed yet, so Windows warns you the first time: choose **More info > Run anyway**.
 
-GigaBelly is young. It is developed and used on Macs with Apple silicon. The Windows version passes its automatic tests, but has not been tried on a real PC yet.
+GigaBelly is young. It is developed on Macs with Apple silicon and has been tested on a Windows PC.
 
 ### For the terminal
 
-`belly` is the same scan as a command, for scripts and servers. It only looks and cannot remove anything. The `belly_…` files on the [Releases](https://github.com/getlorian/gigabelly/releases/latest) page are for macOS, Windows and Linux; the ones for Windows and Linux come with the next version.
+`belly` is the same scan as a command, for scripts and servers. It only looks and cannot remove anything. The `belly_…` files on the [Releases](https://github.com/getlorian/gigabelly/releases/latest) page are for macOS, Windows and Linux.
 
 ```sh
 belly scan ~/Downloads        # what is large in there
@@ -97,9 +97,7 @@ belly disks --fail-above 90   # exit code 2 if a disk is more than 90% full
 
 [More options](docs/development.md#for-it), or [build GigaBelly yourself](docs/development.md#running-it).
 
-## Feed Belly
-
-GigaBelly is free and open source. If it gave you some space back, you can [buy him lunch](https://github.com/sponsors/getlorian).
+## Talk to us
 
 Found a problem or have an idea? [Open an issue](https://github.com/getlorian/gigabelly/issues). Want to help? Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [developer notes](docs/development.md).
 

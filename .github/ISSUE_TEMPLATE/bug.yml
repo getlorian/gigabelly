@@ -1,5 +1,6 @@
 name: Something went wrong
 description: A wrong size, a file that should not have been offered, a crash. Türkçe de yazabilirsin.
+labels: [bug]
 body:
   - type: textarea
     attributes:
@@ -12,11 +13,11 @@ body:
   - type: input
     attributes:
       label: GigaBelly version
-      description: At the bottom of Settings.
+      description: At the bottom of Settings. For the command, `belly --version`.
     validations: { required: true }
   - type: input
     attributes:
       label: System
-      description: Your version of macOS or Windows, and the processor.
+      description: Your version of macOS, Windows or Linux (`belly` command only), and the processor.
       placeholder: macOS 15 on Intel, or Windows 11 on x64
     validations: { required: true }
