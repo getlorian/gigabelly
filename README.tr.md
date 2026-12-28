@@ -34,18 +34,31 @@ Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaB
 
 ## İçeriden bir bakış
 
-<img src="docs/map-tr.webp" alt="Belly Map: klasörler daire olarak görünüyor, en büyüğü turuncu, yanında boyut listesi var">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/map-dark-tr.webp"><img src="docs/map-tr.webp" alt="Belly Map: klasörler daire olarak görünüyor, en büyüğü turuncu, yanında boyut listesi var"></picture>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/diet-tr.webp" alt="Belly Diet: kendini yenileyen önbellekler ve günlükler, önce bakılacak eski kurulum dosyaları ve iPhone yedekleri"></td>
-    <td width="50%"><img src="docs/confirm-tr.webp" alt="Onay penceresi toplam 130 GB'lık üç dosyayı sıralıyor ve çöpe taşınsın mı diye soruyor"></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diet-dark-tr.webp"><img src="docs/diet-tr.webp" alt="Belly Diet: kendini yenileyen önbellekler ve günlükler, önce bakılacak eski kurulum dosyaları ve iPhone yedekleri"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/confirm-dark-tr.webp"><img src="docs/confirm-tr.webp" alt="Onay penceresi toplam 130 GB'lık üç dosyayı sıralıyor ve çöpe taşınsın mı diye soruyor"></picture></td>
   </tr>
   <tr>
     <td valign="top">Kendini yenileyenler, yalnızca senin karar verebileceklerinden ayrı durur.</td>
     <td valign="top">Gitmeden önce her dosyayı görürsün.</td>
   </tr>
 </table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/check-tr.webp" alt="Açık temada disk özeti: 735 GB dolu, dosya türlerini gösteren bir çubuk ve 120 GB temizlenebilir yazan yeşil kutu"></td>
+    <td width="50%"><img src="docs/check-dark-tr.webp" alt="Aynı özet koyu temada"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Açık</b></td>
+    <td valign="top"><b>Koyu</b></td>
+  </tr>
+</table>
+
+Sistemine uyar. İstersen ayarlardan birini seçersin.
 
 ## Menüde ne var
 

@@ -53,7 +53,7 @@ Belly's behavior is in the lists of `ui/src/mascot/moves.ts`. A new reaction or 
 
 The pictures in `docs/` are made from the Belly in the app (`ui/src/art/Art.svelte`). To renew them, run `tools/record-art.sh` while `npm run ui` is open. macOS only.
 
-The screenshots (`map`, `diet`, `confirm`) show the made-up data of the preview, in a window of 1180 by 780 points. Open for example `#scan&view=map&lang=en`, with the snow turned off.
+The screenshots (`map`, `diet`, `confirm`, `check`) show the made-up data of the preview, in a window of 1180 by 780 points. Each exists in both themes, the dark one with `-dark` in its name. Open for example `#scan&view=map&lang=en&theme=dark`, with the snow turned off.
 
 ### Third-party licenses
 

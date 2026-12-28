@@ -34,18 +34,31 @@ Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>G
 
 ## A look inside
 
-<img src="docs/map-en.webp" alt="Belly Map: folders as circles, the largest one in orange, with a list of sizes next to it">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/map-dark-en.webp"><img src="docs/map-en.webp" alt="Belly Map: folders as circles, the largest one in orange, with a list of sizes next to it"></picture>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/diet-en.webp" alt="Belly Diet: caches and logs that rebuild themselves, and old installers and iPhone backups to check first"></td>
-    <td width="50%"><img src="docs/confirm-en.webp" alt="The confirmation lists three files, 130 GB in total, and asks whether to move them to the trash"></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diet-dark-en.webp"><img src="docs/diet-en.webp" alt="Belly Diet: caches and logs that rebuild themselves, and old installers and iPhone backups to check first"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/confirm-dark-en.webp"><img src="docs/confirm-en.webp" alt="The confirmation lists three files, 130 GB in total, and asks whether to move them to the trash"></picture></td>
   </tr>
   <tr>
     <td valign="top">What rebuilds itself is kept apart from what only you can judge.</td>
     <td valign="top">You see every file before it goes.</td>
   </tr>
 </table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/check-en.webp" alt="The overview in the light theme: 735 GB used, a bar with the file types and a green box with 120 GB that can be cleaned up"></td>
+    <td width="50%"><img src="docs/check-dark-en.webp" alt="The same overview in the dark theme"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Light</b></td>
+    <td valign="top"><b>Dark</b></td>
+  </tr>
+</table>
+
+It follows your system. You can also pick one in the settings.
 
 ## What's on the menu
 
