@@ -6,6 +6,7 @@ Newest version first. Each entry says what was added, what was fixed and what ha
 
 **Fixed**
 - On Windows, `winget uninstall --silent` opened the uninstaller window instead of removing the app quietly
+- The list of installed apps on Windows named `gigabelly` as the publisher, it now says Lorian
 
 ## 0.14.1 (28 December 2026)
 
