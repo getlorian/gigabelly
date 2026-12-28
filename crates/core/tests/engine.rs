@@ -747,3 +747,18 @@ fn work_that_was_not_sent_is_pointed_out() {
     }
     assert!(!ran.exists());
 }
+
+/// Uses the real trash and puts the file back.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore]
+fn an_item_is_found_in_the_trash_again() {
+    let d = tempfile::tempdir().unwrap();
+    let f = d.path().join("gigabelly-find-test.txt");
+    fs::write(&f, "You can delete this.").unwrap();
+    let stamp = belly_core::guard::Stamp::of(&f).unwrap();
+    assert_eq!(trash::find(&f, &stamp, now_secs()), None);
+    let to = trash::move_to_trash(&f).unwrap().unwrap();
+    assert_eq!(trash::find(&f, &stamp, now_secs()), Some(to.clone()));
+    fs::rename(to, &f).unwrap();
+}

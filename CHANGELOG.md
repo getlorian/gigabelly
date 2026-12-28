@@ -2,7 +2,9 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar. [English](CHANGELOG.en.md)
 
-## 0.14.0 (henüz yayımlanmadı)
+## 0.14.0 (28 Aralık 2026)
+
+Paketler: `GigaBelly_0.14.0_universal.dmg` ve `belly_0.14.0_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.14.0_x64-setup.exe` ve `belly_0.14.0_windows.zip`, imzasız. Linux için `belly_0.14.0_linux_x86_64.tar.gz` ve `belly_0.14.0_linux_aarch64.tar.gz`, yalnızca `belly` komutu
 
 **Eklendi**
 - Silinecek klasörde sunucuya gönderilmemiş değişiklik ya da commit içeren bir git projesi varsa onay penceresi uyarıyor ve projenin adını yazıyor
@@ -25,9 +27,9 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 - Başka diske taşıma yarıda kesilirse öbür diskte yarım bir kopya kalıyordu. Artık sonraki açılışta siliniyor
 
 **Henüz denenmedi**
-- Yarıda kalan temizlik otomatik testle denendi. Çıkış sorusu ve yarım kopyanın silinmesi gerçek bir taşımayla denenmedi
-- Uyarılar uydurma verilerle denendi
-- Windows'ta denenmedi
+- Kapatma, yarıda kesilme ve geri alma Mac'te gerçek uygulamayla, uydurma dosyalarla denendi. Git dışındaki uyarılar gerçek verilerle denenmedi
+- Çöp boşaltılırken temizliğin engellenmesi elle denenmedi
+- Windows'ta yalnızca otomatik testler çalıştırıldı, elle denenmedi. Windows'ta uygulama içinden güncelleme de henüz denenmedi
 
 ## 0.13.4 (27 Aralık 2026)
 

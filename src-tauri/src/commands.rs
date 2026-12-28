@@ -28,7 +28,7 @@ use belly_core::{
     trash, trouble, undo, unsent, Appetite, NodeId, Progress, ScanOptions, Tree,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -1301,10 +1301,19 @@ pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, 
         let plan = b.plan.lock().unwrap().take_if(|p| p.token == token).ok_or("stale_plan")?;
         let mut slot = b.tree.write().unwrap();
         let scan = slot.as_ref().map_or(0, |t| t.scanned_at);
-        let mut journal = Journal::start(&b.journal_file(), scan);
-        let bin = |p: &Path| if b.stopping.load(Relaxed) { Err(std::io::ErrorKind::Interrupted.into()) } else { trash::move_to_trash(p) };
+        let journal = std::cell::RefCell::new(Journal::start(&b.journal_file(), scan));
+        let known: HashMap<&Path, &diet::PlanItem> = plan.items.iter().map(|i| (Path::new(&i.path), i)).collect();
+        let bin = |p: &Path| {
+            if b.stopping.load(Relaxed) {
+                return Err(std::io::ErrorKind::Interrupted.into());
+            }
+            if let (Some(j), Some(i)) = (&mut *journal.borrow_mut(), known.get(p)) {
+                j.announce(i);
+            }
+            trash::move_to_trash(p)
+        };
         let mut out = diet::execute(slot.as_mut(), &b.guard(), &plan, bin, |n, bytes, moved| {
-            if let (Some(j), Some(m)) = (&mut journal, moved) {
+            if let (Some(j), Some(m)) = (&mut *journal.borrow_mut(), moved) {
                 j.add(m);
             }
             let _ = on_tick.send((n, bytes));
@@ -1337,13 +1346,19 @@ pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, 
 }
 
 /// Record of the running cleanup. The undo list is saved only at its end, and without this
-/// file the app would not know what it moved if it were cut off. One line per item.
+/// file the app would not know what it moved if it were cut off. Each item has a line before
+/// it is moved, without its new location, and one after.
 struct Journal(std::fs::File);
 impl Journal {
     fn start(file: &Path, scan: u64) -> Option<Self> {
         let mut f = std::fs::File::create(file).ok()?;
         writeln!(f, "{}", serde_json::to_string(&(now_secs(), scan)).ok()?).ok()?;
         Some(Journal(f))
+    }
+    fn announce(&mut self, i: &diet::PlanItem) {
+        let from = PathBuf::from(&i.path);
+        let Ok(stamp) = guard::Stamp::of(&from) else { return };
+        self.add(&undo::Moved { from, to: PathBuf::new(), stamp, size: i.size, files: i.files.into(), id: i.id, copy: None });
     }
     fn add(&mut self, m: &undo::Moved) {
         if let Ok(line) = serde_json::to_string(m) {
@@ -1354,8 +1369,25 @@ impl Journal {
         let text = std::fs::read_to_string(file).ok()?;
         let mut lines = text.lines();
         let (ts, scan) = serde_json::from_str(lines.next()?).ok()?;
+        let mut items: Vec<undo::Moved> = vec![];
+        let mut open: Option<undo::Moved> = None;
         // The last line may be cut off.
-        Some(undo::Batch { ts, scan, items: lines.filter_map(|l| serde_json::from_str(l).ok()).collect() })
+        for m in lines.filter_map(|l| serde_json::from_str::<undo::Moved>(l).ok()) {
+            if m.to.as_os_str().is_empty() {
+                open = Some(m);
+            } else {
+                open = None;
+                items.push(m);
+            }
+        }
+        // Cut off after the move, but before that was noted.
+        if let Some(mut m) = open.filter(|m| std::fs::symlink_metadata(&m.from).is_err()) {
+            if let Some(to) = trash::find(&m.from, &m.stamp, ts) {
+                m.to = to;
+                items.push(m);
+            }
+        }
+        Some(undo::Batch { ts, scan, items })
     }
 }
 

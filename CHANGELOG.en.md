@@ -2,7 +2,9 @@
 
 Newest version first. Each entry says what was added, what was fixed and what has not been tried yet. Versions before 0.13 are described [in Turkish](CHANGELOG.md).
 
-## 0.14.0 (not released yet)
+## 0.14.0 (28 December 2026)
+
+Packages: `GigaBelly_0.14.0_universal.dmg` and `belly_0.14.0_macos.zip` (Apple silicon and Intel), both signed and notarized by Apple. For Windows `GigaBelly_0.14.0_x64-setup.exe` and `belly_0.14.0_windows.zip`, not signed. For Linux `belly_0.14.0_linux_x86_64.tar.gz` and `belly_0.14.0_linux_aarch64.tar.gz`, only the `belly` command
 
 **Added**
 - The confirmation warns if a folder holds a git project with changes or commits that were not sent to a server, and names the project
@@ -25,9 +27,9 @@ Newest version first. Each entry says what was added, what was fixed and what ha
 - If a move to another disk was cut off, an unfinished copy stayed on that disk. It is now removed at the next start
 
 **Not tried yet**
-- A cleanup that was cut off was tried with an automatic test. The question before quitting and the removal of an unfinished copy were not tried with a real move
-- The warnings were tried with made-up data
-- Not tried on Windows
+- Quitting, cutting off and undoing were tried on the Mac with the real app and made-up files. The warnings other than the one about git were not tried with real data
+- Blocking a cleanup while the trash is being emptied was not tried by hand
+- On Windows only the automatic tests were run. Updating from within the app has not been tried there yet either
 
 ## 0.13.4 (27 December 2026)
 

@@ -18,29 +18,37 @@ pub fn ask(app: &AppHandle) {
     }
     let t = app.state::<Arc<Belly>>().texts.lock().unwrap().clone();
     let handle = app.clone();
-    app.dialog()
+    let mut question = app
+        .dialog()
         .message(t.leave_body)
         .title(t.leave_title)
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(t.leave_yes, t.leave_no))
-        .show(move |yes| {
-            if !yes {
-                ASKING.store(false, Relaxed);
-                return;
+        .buttons(MessageDialogButtons::OkCancelCustom(t.leave_yes, t.leave_no));
+    // Without a window, macOS shows the question in a process of its own, where it can get
+    // lost behind others.
+    if let Some(w) = app.get_webview_window("main").filter(|w| w.is_visible().unwrap_or(false)) {
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+        question = question.parent(&w);
+    }
+    question.show(move |yes| {
+        if !yes {
+            ASKING.store(false, Relaxed);
+            return;
+        }
+        if let Some(w) = handle.get_webview_window("main") {
+            let _ = w.hide();
+        }
+        std::thread::spawn(move || {
+            let b = handle.state::<Arc<Belly>>();
+            b.stop_work();
+            while b.working() {
+                std::thread::sleep(STEP);
             }
-            if let Some(w) = handle.get_webview_window("main") {
-                let _ = w.hide();
-            }
-            std::thread::spawn(move || {
-                let b = handle.state::<Arc<Belly>>();
-                b.stop_work();
-                while b.working() {
-                    std::thread::sleep(STEP);
-                }
-                b.save_scan();
-                handle.exit(0);
-            });
+            b.save_scan();
+            handle.exit(0);
         });
+    });
 }
 
 /// The app is ending and cannot be kept open, for example because the user logs out.

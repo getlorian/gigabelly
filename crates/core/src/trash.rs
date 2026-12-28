@@ -112,6 +112,22 @@ fn folders() -> Option<Vec<PathBuf>> {
     Some(all)
 }
 
+/// Finds an item that was moved to the trash after `since`, in seconds since 1970, when its
+/// new location was not noted.
+#[cfg(not(windows))]
+pub fn find(from: &Path, stamp: &crate::guard::Stamp, _since: u64) -> Option<PathBuf> {
+    let same = |p: &PathBuf| crate::guard::Stamp::of(p).is_ok_and(|s| s == *stamp);
+    let name = from.file_name()?;
+    // Usually it keeps its name, and then no permission to read the folder is needed.
+    folders()?.into_iter().find_map(|d| {
+        Some(d.join(name)).filter(same).or_else(|| std::fs::read_dir(&d).ok()?.flatten().map(|e| e.path()).find(same))
+    })
+}
+#[cfg(windows)]
+pub fn find(from: &Path, stamp: &crate::guard::Stamp, since: u64) -> Option<PathBuf> {
+    crate::recycle::find(from, stamp, std::time::UNIX_EPOCH + std::time::Duration::from_secs(since))
+}
+
 /// Counts the items in a trash folder. Works without permission to read it: APFS and
 /// HFS+ count all entries of a folder as links, plus two for the folder itself.
 #[cfg(not(windows))]
