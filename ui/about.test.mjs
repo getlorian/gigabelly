@@ -22,6 +22,7 @@ says('/Users/ada/Library', 'settings and data');
 says('/Users/ada/Library/Caches/com.spotify.client', 'app_cache');
 says('/Users/ada/Library/Caches/JetBrains/IntelliJIdea2026.1', 'ide_history');
 says('/Users/ada/Library/Caches/pypoetry/virtualenvs/app-py3.12', 'venv');
+says('/Users/ada/Library/Caches/ms-playwright', 'test_browsers');
 says('/Users/ada/Library/Caches/JetBrains', 'several programs');
 says('/Users/ada/Library/Application Support/MobileSync/Backup/00008110-A', 'phone_backup');
 says('/Users/ada/Library/Application Support/Slack', 'one app');

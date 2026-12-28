@@ -93,24 +93,25 @@ For each release:
 
 1. The interface cannot send a path to be removed. It sends item numbers, the scan they belong to and the one-time token of a confirmed plan. Numbers from an older scan are rejected.
 2. Nothing is deleted permanently. Everything goes to the system trash. There are two exceptions, and both ask separately: "Flush" empties the whole trash, and its choice "Only what I removed here" erases items from the undo list after checking that each is still the same file in a trash folder (`erase.rs`).
-3. System folders, keys (such as `.ssh`), home folders and the inside of app packages are off limits (`guard.rs`).
+3. System folders, keys (such as `.ssh`), home folders and the inside of app packages, virtual machines and iPhone backups are off limits (`guard.rs`).
 4. Every item is checked again right before it is moved. A file that changed since the scan is not touched. If the scan is older than 10 minutes, folders are measured again and changes are shown in the confirmation.
-5. At least one copy always remains when duplicates or similar photos are removed. This also holds if they were selected there and removed from another page.
+5. At least one copy always remains when duplicates or similar photos are removed. This also holds if they were selected there and removed from another page, and if the other copy is in a selected folder. Only selecting the folders around all copies removes them all. App data, software projects and hidden folders are not searched for duplicates, because the copies there are needed.
 6. There is no telemetry. The only network access is the update check: at most once a day the app asks the GitHub release page for the latest version number. It can be turned off. The new version is downloaded only when the user clicks Update, and installed only if its signature matches the public key in `tauri.conf.json` (`update.rs`).
 7. A place on the "Hands off" list, its contents and the folders around it cannot be removed.
 8. A folder with a running program inside is not moved (macOS).
-9. The last fifty cleanups can be undone. Undo verifies that the file in the trash is the same one and never overwrites anything.
+9. The last fifty cleanups can be undone. Undo verifies that the file in the trash is the same one and never overwrites anything. Each moved item is noted at once (`undo.part`), so a cleanup that was cut off can be undone too. If the app is closed during a cleanup or a move, it asks first and then stops after the current item (`leave.rs`).
 10. If an app cannot be removed, its data is not touched either. On Windows only the program's own registered uninstaller removes it. Its folder never goes to the trash, and what it left in `AppData` is offered only after its registry entry is gone, never preselected (`programs.rs`). Games managed by a store are removed only by that store (`stores.rs`).
 11. Items in iCloud, Dropbox, OneDrive and Google Drive are pointed out in the confirmation, because they disappear from other devices too.
 12. If the "Hands off" list cannot be read, it is restored from its backup. If that fails too, nothing is removed until the user has reviewed the list.
 13. The cache of a running program is not removed. Build files of a project changed in the last two weeks are never offered as safe. Caches that also hold something that does not come back, such as the local history of JetBrains IDEs, are never offered as safe either.
 14. Moving to another disk copies first, reads the copy back from that disk and compares it. Only then does the original go to the trash. Nothing on the other disk is overwritten, and an interrupted copy leaves the original in place (`relocate.rs`). App data, hidden folders, network drives and files that are only in the cloud are left out.
 15. While the copy on the other disk cannot be checked, the original is not erased by "Only what I removed here".
-16. Browser profiles, password vaults and crypto wallets in the places listed in `sensitive.rs` can be removed, but the confirmation points them out. Password vaults such as `.kdbx` and `wallet.dat` files are also found inside a selected folder. Caches inside a profile are not reported.
+16. Browser profiles, password vaults, crypto wallets, photo libraries, messages, mail and notes in the places listed in `sensitive.rs` can be removed, but the confirmation points them out. Password vaults such as `.kdbx` and `wallet.dat` files are also found inside a selected folder. Caches inside a profile are not reported.
+17. The confirmation points out git projects with changes or commits that were not sent to a server (`unsent.rs`). It asks the installed git, which must not run commands from the settings of the project or use the network. A project that cannot be checked is pointed out too.
 
 ## Data stored on this computer
 
-On macOS in `~/Library/Application Support/app.gigabelly.desktop`, on Windows in `%APPDATA%\app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json` and `undo.json` (last fifty cleanups) `moves.json` (what was moved to other disks) and `cleaned.json` (folders that were cleaned, to tell which fill up again). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
+On macOS in `~/Library/Application Support/app.gigabelly.desktop`, on Windows in `%APPDATA%\app.gigabelly.desktop`: `state.json` (settings) and its backup `state.backup.json`, `history.json` (weight history), `scans/` (last scan of up to five places, including file names) with its list `scans.json`, `undo.json` (last fifty cleanups), `log.txt` (starts, error codes and crashes, without file names), `moves.json` (what was moved to other disks) and `cleaned.json` (folders that were cleaned, to tell which fill up again). A damaged settings file is set aside as `state.damaged.json`. Without this folder the app starts from scratch.
 
 ## For IT
 

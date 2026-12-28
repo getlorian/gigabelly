@@ -3,7 +3,7 @@
 
 use crate::places::Places;
 use crate::store::{is_key, Keep, Saved, Settings, Store};
-use crate::{glance, notices, update};
+use crate::{glance, log, notices, update};
 use crate::watch::{self, Texts, Visit};
 use belly_core::{
     apps::{self, Apps},
@@ -25,10 +25,11 @@ use belly_core::{
     running::Running,
     similar, stores,
     tree::{Filter, F_DENIED, F_DIR, ROOT},
-    trash, trouble, undo, Appetite, NodeId, Progress, ScanOptions, Tree,
+    trash, trouble, undo, unsent, Appetite, NodeId, Progress, ScanOptions, Tree,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
@@ -98,7 +99,12 @@ pub struct Belly {
     /// Running scan, and whether it was started automatically.
     scanning: Mutex<Option<(Arc<Progress>, bool)>>,
     hunting: Mutex<Option<Arc<DupeProgress>>>,
+    /// Files are being moved, put back or erased.
     cleaning: AtomicBool,
+    /// The system is emptying the trash. It does not need this app to finish.
+    flushing: AtomicBool,
+    /// The app quits after the item that is being moved.
+    stopping: AtomicBool,
     /// Items that could not be moved to the trash since the last scan, and why.
     refused: Mutex<Vec<diet::Failure>>,
     /// The prepared move, and the progress of the running one.
@@ -111,6 +117,7 @@ pub struct Belly {
     /// The window is on screen.
     open: AtomicBool,
     /// Scan that was released while the window is hidden. Changed only while `tree` is locked.
+    /// `open` is set while this is locked, so that a scan is never released under an open window.
     resting: Mutex<Option<u64>>,
     /// Newer version, once found.
     pub update: Mutex<Option<String>>,
@@ -134,7 +141,7 @@ fn guard_for(keep: &[Keep]) -> Arc<Guard> {
 impl Belly {
     pub fn new(dir: PathBuf) -> Self {
         let store = Store::open(dir.join("state.json"));
-        Belly {
+        let b = Belly {
             guard: Mutex::new(guard_for(&store.data.keep)),
             store: Mutex::new(store),
             undo: Mutex::new(std::fs::read(dir.join("undo.json")).map(|b| undo::read(&b)).unwrap_or_default()),
@@ -145,6 +152,8 @@ impl Belly {
             apps: Mutex::default(),
             removing: Mutex::default(),
             cleaning: AtomicBool::new(false),
+            flushing: AtomicBool::new(false),
+            stopping: AtomicBool::new(false),
             refused: Mutex::default(),
             job: Mutex::default(),
             moving: Mutex::default(),
@@ -164,6 +173,58 @@ impl Belly {
             scanning: Mutex::default(),
             hunting: Mutex::default(),
             dir,
+        };
+        b.finish_undo();
+        b
+    }
+    fn journal_file(&self) -> PathBuf {
+        self.dir.join("undo.part")
+    }
+    /// Adds a cleanup that was cut off to the undo list, and marks its items in the scan.
+    fn finish_undo(&self) {
+        let Some(batch) = Journal::read(&self.journal_file()) else { return };
+        let mut all = self.undo.lock().unwrap();
+        let known = all.iter().flat_map(|b| &b.items).any(|m| batch.items.iter().any(|n| n.to == m.to && n.stamp == m.stamp));
+        if !known && !batch.items.is_empty() {
+            let (scan, ids) = (batch.scan, batch.items.iter().filter_map(|m| m.id).collect::<Vec<_>>());
+            undo::push(&mut all, batch);
+            if !self.save_undo(&mut all) {
+                return;
+            }
+            let places = self.places.lock().unwrap();
+            if let Some(mut t) = places.load(scan) {
+                for id in ids {
+                    if t.get(id).is_some() {
+                        t.remove(id);
+                    }
+                }
+                let _ = places.rewrite(&t);
+            }
+        }
+        let _ = std::fs::remove_file(self.journal_file());
+    }
+    /// Returns true while quitting would cut off something this app is doing to files.
+    pub fn working(&self) -> bool {
+        self.cleaning.load(Relaxed) && !self.flushing.load(Relaxed)
+    }
+    /// Ends a cleanup or a move after the current item. What is left stays where it is.
+    pub fn stop_work(&self) {
+        self.stopping.store(true, Relaxed);
+        if let Some(p) = &*self.moving.lock().unwrap() {
+            p.cancel.store(true, Relaxed);
+        }
+    }
+    fn moving_file(&self) -> PathBuf {
+        self.dir.join("moving.json")
+    }
+    /// Removes the unfinished copy of a move that was cut off, once its disk is connected.
+    pub fn sweep_unfinished(&self) {
+        let Some(id) = std::fs::read(self.moving_file()).ok().and_then(|b| serde_json::from_slice::<String>(&b).ok()) else { return };
+        let Some(disk) = disks::list().into_iter().find(|d| d.id() == id) else { return };
+        // A new move cleans up by itself.
+        let Ok(_busy) = Busy::start(&self.cleaning) else { return };
+        if relocate::sweep(&disk).is_ok() {
+            let _ = std::fs::remove_file(self.moving_file());
         }
     }
     fn history_file(&self) -> PathBuf {
@@ -245,13 +306,14 @@ impl Belly {
         let places = self.places.lock().unwrap();
         let mut slot = self.tree.write().unwrap();
         let Some(id) = slot.as_ref().map(|t| t.scanned_at) else { return };
+        let mut resting = self.resting.lock().unwrap();
         // Only a scan that is safely on disk. The window may also have been opened in the meantime.
         if self.open.load(Relaxed) || self.unsaved.load(Relaxed) || !places.has(id) {
             return;
         }
         *slot = None;
         *self.spare.lock().unwrap() = spare;
-        *self.resting.lock().unwrap() = Some(id);
+        *resting = Some(id);
     }
     fn spare(&self) -> Option<Spare> {
         let slot = self.tree.read().unwrap();
@@ -264,6 +326,10 @@ impl Belly {
     /// Bytes that can be removed safely from the disk mounted at `mount`. `None` without a
     /// recent scan of it. Does not load a released scan.
     pub fn removable(&self, mount: &str) -> Option<u64> {
+        // The scan is locked during a cleanup, and the number is about to change.
+        if self.cleaning.load(Relaxed) {
+            return None;
+        }
         let known = if self.is_resting() { self.spare.lock().unwrap().clone() } else { self.recall().then(|| self.spare()).flatten() }?;
         (now_secs().saturating_sub(known.scanned) < RECENT && watch::belongs(&known.root, mount)).then_some(known.size)
     }
@@ -273,6 +339,10 @@ impl Belly {
     /// Loads the released scan again. Node ids in the window stay valid, because the
     /// file keeps the order of the nodes.
     pub fn wake(&self) {
+        // A search or cleanup can hold the scan for minutes, so it is locked only if needed.
+        if !self.is_resting() {
+            return;
+        }
         let places = self.places.lock().unwrap();
         let mut slot = self.tree.write().unwrap();
         let Some(id) = self.resting.lock().unwrap().take() else { return };
@@ -282,7 +352,10 @@ impl Belly {
     }
     /// Called before the window appears or after it is hidden.
     pub fn set_open(&self, open: bool) {
-        self.open.store(open, Relaxed);
+        {
+            let _resting = self.resting.lock().unwrap();
+            self.open.store(open, Relaxed);
+        }
         if open {
             self.wake();
         }
@@ -325,12 +398,13 @@ impl Belly {
         all.retain(|f| !plan.items.iter().any(|i| i.path == f.path));
         all.extend(out.failed.iter().cloned());
     }
-    fn save_undo(&self, all: &mut Vec<undo::Batch>) {
+    /// Returns false if the list could not be written.
+    fn save_undo(&self, all: &mut Vec<undo::Batch>) -> bool {
         let file = self.dir.join("undo.json");
         all.retain(|b| !b.items.is_empty());
         match serde_json::to_vec(all) {
-            Ok(json) if !all.is_empty() => drop(history::write_atomic(&file, &json)),
-            _ => drop(std::fs::remove_file(&file)),
+            Ok(json) if !all.is_empty() => history::write_atomic(&file, &json).is_ok(),
+            _ => std::fs::remove_file(&file).is_ok() || !file.exists(),
         }
     }
     fn change_refills(&self, f: impl FnOnce(&mut Vec<refill::Cleaned>)) {
@@ -731,10 +805,20 @@ pub async fn open_issues(app: App<'_>) -> Res<()> {
     work(&app, |_| browse("https://github.com/getlorian/gigabelly/issues/new/choose")).await
 }
 
-/// Version of the app and the system, for a problem report.
+/// Version of the app and the system and the last events, for a problem report.
 #[tauri::command]
 pub async fn versions(app: App<'_>) -> Res<String> {
-    work(&app, |_| Ok(format!("GigaBelly {}\n{} ({})", env!("CARGO_PKG_VERSION"), system_version(), std::env::consts::ARCH))).await
+    work(&app, |_| Ok(format!("GigaBelly {}\n{} ({})", env!("CARGO_PKG_VERSION"), system_version(), std::env::consts::ARCH) + &log::recent())).await
+}
+
+/// Notes the code of an error that was shown to the user.
+#[tauri::command]
+pub async fn note_error(code: String) -> Res<()> {
+    // A code never contains a file name.
+    if code.len() <= 60 && code.bytes().all(|b| b.is_ascii_alphanumeric() || b"_- ".contains(&b)) {
+        log::line(&format!("error {code}"));
+    }
+    Ok(())
 }
 
 fn system_version() -> String {
@@ -1191,6 +1275,7 @@ pub async fn make_plan(app: App<'_>, ids: Vec<NodeId>, groups: Groups, scan: u64
             let mut plan = diet::plan(t, &b.guard(), &ids, groups.as_ref().map(|g| g.as_slice()), old.then_some(&look));
             cloud::Places::now().mark(&mut plan);
             sensitive::Places::now().mark(&mut plan, Some(t));
+            unsent::mark(&mut plan, t);
             *b.plan.lock().unwrap() = Some(plan.clone());
             Ok(plan)
         })
@@ -1209,26 +1294,37 @@ pub struct Done {
 #[tauri::command]
 pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, u64)>) -> Res<Done> {
     work_arc(&app, move |b| {
-        let busy = Busy::start(&b.cleaning)?;
+        // Held until the undo list is saved, because the app may quit right after.
+        let _busy = Busy::start(&b.cleaning)?;
         b.refresh_guard();
         // A plan runs once, and only if its token matches the one the user saw.
         let plan = b.plan.lock().unwrap().take_if(|p| p.token == token).ok_or("stale_plan")?;
         let mut slot = b.tree.write().unwrap();
         let scan = slot.as_ref().map_or(0, |t| t.scanned_at);
-        let mut out = diet::execute(slot.as_mut(), &b.guard(), &plan, trash::move_to_trash, |n, bytes| {
+        let mut journal = Journal::start(&b.journal_file(), scan);
+        let bin = |p: &Path| if b.stopping.load(Relaxed) { Err(std::io::ErrorKind::Interrupted.into()) } else { trash::move_to_trash(p) };
+        let mut out = diet::execute(slot.as_mut(), &b.guard(), &plan, bin, |n, bytes, moved| {
+            if let (Some(j), Some(m)) = (&mut journal, moved) {
+                j.add(m);
+            }
             let _ = on_tick.send((n, bytes));
         });
         drop(slot);
-        drop(busy);
+        // Windows does not remove an open file.
+        drop(journal);
         b.note_refused(&plan, &out);
         let trail = std::mem::take(&mut out.trail);
         b.change_refills(|all| refill::add(all, &trail, now_secs()));
         let undo = (!trail.is_empty()).then(|| {
             let mut all = b.undo.lock().unwrap();
             let ts = undo::push(&mut all, undo::Batch { ts: now_secs(), scan, items: trail });
-            b.save_undo(&mut all);
-            ts
+            (ts, b.save_undo(&mut all))
         });
+        // Otherwise it is read at the next start.
+        if undo.is_none_or(|(_, saved)| saved) {
+            let _ = std::fs::remove_file(b.journal_file());
+        }
+        let undo = undo.map(|(ts, _)| ts);
         if !out.moved.is_empty() {
             b.remember();
         }
@@ -1238,6 +1334,29 @@ pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, 
         Ok(Done { out, undo })
     })
     .await
+}
+
+/// Record of the running cleanup. The undo list is saved only at its end, and without this
+/// file the app would not know what it moved if it were cut off. One line per item.
+struct Journal(std::fs::File);
+impl Journal {
+    fn start(file: &Path, scan: u64) -> Option<Self> {
+        let mut f = std::fs::File::create(file).ok()?;
+        writeln!(f, "{}", serde_json::to_string(&(now_secs(), scan)).ok()?).ok()?;
+        Some(Journal(f))
+    }
+    fn add(&mut self, m: &undo::Moved) {
+        if let Ok(line) = serde_json::to_string(m) {
+            let _ = self.0.write_all(format!("{line}\n").as_bytes());
+        }
+    }
+    fn read(file: &Path) -> Option<undo::Batch> {
+        let text = std::fs::read_to_string(file).ok()?;
+        let mut lines = text.lines();
+        let (ts, scan) = serde_json::from_str(lines.next()?).ok()?;
+        // The last line may be cut off.
+        Some(undo::Batch { ts, scan, items: lines.filter_map(|l| serde_json::from_str(l).ok()).collect() })
+    }
 }
 
 /// Set while files are moved or erased, so that nothing else changes them.
@@ -1262,6 +1381,9 @@ pub async fn erase_ours(app: App<'_>, batches: Vec<u64>, on_tick: Channel<usize>
         let guard = b.guard();
         let mut total = Erased::default();
         for ts in batches {
+            if b.stopping.load(Relaxed) {
+                break;
+            }
             let (scan, items) = {
                 let mut all = b.undo.lock().unwrap();
                 let Some(batch) = all.iter_mut().find(|u| u.ts == ts) else { continue };
@@ -1373,6 +1495,7 @@ pub async fn execute_move(app: App<'_>, token: String, on_tick: Channel<MoveTick
         let _busy = Busy::start(&b.cleaning)?;
         let progress = Arc::new(relocate::Progress::default());
         *b.moving.lock().unwrap() = Some(progress.clone());
+        let _ = serde_json::to_vec(&job.disk.id()).map(|j| history::write_atomic(&b.moving_file(), &j));
         let at = std::sync::atomic::AtomicUsize::new(0);
         let done = std::thread::scope(|s| {
             let run = s.spawn(|| b.move_all(&job, &progress, &at));
@@ -1383,6 +1506,10 @@ pub async fn execute_move(app: App<'_>, token: String, on_tick: Channel<MoveTick
             run.join().map_err(|_| "move_crashed".to_string())
         });
         *b.moving.lock().unwrap() = None;
+        // After a crash of the thread the unfinished copy may still be there.
+        if done.is_ok() {
+            let _ = std::fs::remove_file(b.moving_file());
+        }
         done
     })
     .await
@@ -1421,7 +1548,7 @@ impl Belly {
             let mut slot = self.tree.write().unwrap();
             let plan = diet::plan_loose(slot.as_ref(), &guard, &[loose]);
             let scan = slot.as_ref().map_or(0, |t| t.scanned_at);
-            let mut done = diet::execute(slot.as_mut(), &guard, &plan, trash::move_to_trash, |_, _| {});
+            let mut done = diet::execute(slot.as_mut(), &guard, &plan, trash::move_to_trash, |_, _, _| {});
             drop(slot);
             // The copy is complete either way, so the user can always find it.
             let mut all = self.moves();
@@ -1510,6 +1637,7 @@ pub async fn undo_list(app: App<'_>) -> Res<Vec<Undoable>> {
 #[tauri::command]
 pub async fn undo_batch(app: App<'_>, ts: u64) -> Res<undo::Restored> {
     work_arc(&app, move |b| {
+        let _busy = Busy::start(&b.cleaning)?;
         // Lock order as in `execute_plan`: the tree first.
         let mut slot = b.tree.write().unwrap();
         let mut all = b.undo.lock().unwrap();
@@ -2006,6 +2134,9 @@ pub async fn toilet_open(app: App<'_>) -> Res<()> {
 #[tauri::command]
 pub async fn toilet_flush(app: App<'_>) -> Res<()> {
     work(&app, |b| {
+        // Something moved to the trash or put back meanwhile could be erased with the rest.
+        let _flushing = Busy::start(&b.flushing)?;
+        let _busy = Busy::start(&b.cleaning)?;
         trash::flush().map_err(err)?;
         let mut all = b.undo.lock().unwrap();
         all.clear();
@@ -2220,5 +2351,70 @@ mod rest_tests {
             assert_eq!((next.updated.load(Relaxed), next.update.lock().unwrap().as_deref()), (updated, still_new));
             assert!(!Belly::new(data.path().into()).after_update());
         }
+    }
+
+    fn belly(files: &[&str]) -> (tempfile::TempDir, tempfile::TempDir, Arc<Belly>, u64) {
+        let (data, d) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        for name in files {
+            std::fs::write(d.path().join(name), vec![1; 9000]).unwrap();
+        }
+        let b = Arc::new(Belly::new(data.path().into()));
+        let scan = b.run_scan(d.path().into(), false, |_| {}).unwrap().unwrap();
+        (data, d, b, scan)
+    }
+
+    #[test]
+    fn the_window_opens_while_the_scan_is_in_use() {
+        let (_data, _d, b, _) = belly(&["a"]);
+        let search = b.tree.read().unwrap();
+        let (tell, told) = std::sync::mpsc::channel();
+        let other = b.clone();
+        std::thread::spawn(move || {
+            other.set_open(true);
+            let _ = tell.send(other.recall() && other.scanned().is_some());
+        });
+        assert_eq!(told.recv_timeout(Duration::from_secs(10)), Ok(true));
+        drop(search);
+    }
+
+    #[test]
+    fn a_cleanup_that_was_cut_off_can_be_undone() {
+        let (data, d, b, scan) = belly(&["a", "b", "c"]);
+        // `remember` writes the scan on another thread.
+        b.save_scan();
+        let ids = b.with_tree(|t| Ok(["a", "b"].map(|n| t.child_named(ROOT, n).unwrap()))).unwrap();
+        let bin = data.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        let mut journal = Journal::start(&b.journal_file(), scan).unwrap();
+        for (id, name) in ids.into_iter().zip(["a", "b"]) {
+            let (from, to) = (std::fs::canonicalize(d.path()).unwrap().join(name), bin.join(name));
+            let stamp = guard::Stamp::of(&from).unwrap();
+            std::fs::rename(&from, &to).unwrap();
+            journal.add(&undo::Moved { from, to, stamp, size: 9000, files: 1, id: Some(id), copy: None });
+        }
+        journal.0.write_all(b"{\"from\":\"/x").unwrap();
+        drop((journal, b));
+
+        for _ in 0..2 {
+            let next = Belly::new(data.path().into());
+            let all = next.undo.lock().unwrap();
+            assert_eq!(all.iter().map(|b| b.items.len()).collect::<Vec<_>>(), [2]);
+            assert!(!next.journal_file().exists());
+            let t = next.places.lock().unwrap().load(scan).unwrap();
+            assert!(ids.iter().all(|&i| t.is_gone(i)) && !t.is_gone(t.child_named(ROOT, "c").unwrap()));
+        }
+    }
+
+    #[test]
+    fn quitting_waits_only_for_work_of_this_app() {
+        let (_data, _d, b, _) = belly(&["a"]);
+        assert!(!b.working());
+        let flushing = Busy::start(&b.flushing).unwrap();
+        let busy = Busy::start(&b.cleaning).unwrap();
+        assert!(!b.working() && !b.idle() && b.removable("/").is_none());
+        drop(flushing);
+        assert!(b.working());
+        drop(busy);
+        assert!(!b.working());
     }
 }

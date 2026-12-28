@@ -96,7 +96,7 @@ fn diet_only_takes_what_was_planned_and_unchanged() {
     std::os::unix::fs::symlink(root.join("moved"), root.join("real")).unwrap();
 
     let took = std::cell::RefCell::new(vec![]);
-    let out = diet::execute(Some(&mut t), &g, &plan, |p| { took.borrow_mut().push(p.to_path_buf()); Ok(None) }, |_, _| {});
+    let out = diet::execute(Some(&mut t), &g, &plan, |p| { took.borrow_mut().push(p.to_path_buf()); Ok(None) }, |_, _, _| {});
     assert_eq!(*took.borrow(), vec![root.join("x")]);
     assert_eq!(out.failed.len(), 2);
     assert!(root.join("moved/keep.bin").exists());
@@ -224,7 +224,7 @@ fn undo_brings_back_only_the_same_file_and_overwrites_nothing() {
     let before = (t.node(0).size, t.node(0).files);
     let ids: Vec<_> = ["back.bin", "dir", "taken.bin", "swapped.bin", "erased.bin", "lone/x.bin"].iter().map(|n| t.find(&root.join(n)).unwrap()).collect();
     let p = diet::plan(&t, &Guard::new(), &ids, None, None);
-    let out = diet::execute(Some(&mut t), &Guard::new(), &p, bin(&root), |_, _| {});
+    let out = diet::execute(Some(&mut t), &Guard::new(), &p, bin(&root), |_, _, _| {});
     assert_eq!((out.moved.len(), t.node(0).files), (6, 0));
 
     put(&root.join("taken.bin"), 3, 9);
@@ -259,7 +259,7 @@ fn several_cleanups_come_back_in_any_sensible_order() {
     for name in ["a/one.bin", "b.bin", "a"] {
         let id = t.find(&root.join(name)).unwrap();
         let p = diet::plan(&t, &Guard::new(), &[id], None, None);
-        let out = diet::execute(Some(&mut t), &Guard::new(), &p, bin(&root), |_, _| {});
+        let out = diet::execute(Some(&mut t), &Guard::new(), &p, bin(&root), |_, _, _| {});
         undo::push(&mut all, undo::Batch { ts: 7, scan: t.scanned_at, items: out.trail });
     }
     assert_eq!(all.iter().map(|b| b.ts).collect::<Vec<_>>(), [7, 8, 9]);
@@ -313,11 +313,11 @@ fn an_app_that_stays_keeps_its_data() {
     let parts = [loose(&app), loose(&root.join("data"))];
     let g = Guard::new();
     let p = diet::plan_loose(None, &g, &parts);
-    let out = diet::execute(None, &g, &p, |p| if p.ends_with("Thing.app") { Err(std::io::ErrorKind::PermissionDenied.into()) } else { bin(&root)(p) }, |_, _| {});
+    let out = diet::execute(None, &g, &p, |p| if p.ends_with("Thing.app") { Err(std::io::ErrorKind::PermissionDenied.into()) } else { bin(&root)(p) }, |_, _, _| {});
     assert_eq!((out.failed.len(), root.join("data/y").exists()), (2, true));
     // Removing only the data is allowed when the app was not selected.
     let p = diet::plan_loose(None, &g, &parts[1..]);
-    assert_eq!(diet::execute(None, &g, &p, bin(&root), |_, _| {}).files, 1);
+    assert_eq!(diet::execute(None, &g, &p, bin(&root), |_, _, _| {}).files, 1);
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn caches_of_open_apps_stay() {
     let mut child = std::process::Command::new(app.join("MacOS/nap")).args(["--exact", "napper"]).env("BELLY_NAP", "1").stdout(std::process::Stdio::null()).spawn().unwrap();
     std::thread::sleep(std::time::Duration::from_millis(1500));
     let during = diet::plan(&t, &Guard::new(), &id, None, None);
-    let out = diet::execute(Some(&mut t), &Guard::new(), &before, |_| panic!("moved"), |_, _| {});
+    let out = diet::execute(Some(&mut t), &Guard::new(), &before, |_| panic!("moved"), |_, _, _| {});
     child.kill().unwrap();
     child.wait().unwrap();
     assert_eq!(during.blocked.first().map(|b| b.reason), Some(Refusal::Running));
@@ -433,7 +433,7 @@ fn really_moves_to_the_trash() {
     let mut t = scan_dir(d.path());
     let id = [t.find(&t.root_path.join("gigabelly-self-test.txt")).unwrap()];
     let p = diet::plan(&t, &Guard::new(), &id, None, None);
-    let out = diet::execute(Some(&mut t), &Guard::new(), &p, trash::move_to_trash, |_, _| {});
+    let out = diet::execute(Some(&mut t), &Guard::new(), &p, trash::move_to_trash, |_, _, _| {});
     assert!(!f.exists());
     let to = out.trail[0].to.clone();
     assert!(to.exists(), "{to:?}");
@@ -629,4 +629,121 @@ fn conda_and_rust_are_cleaned_with_their_own_tools() {
     assert_eq!(of("venv"), Some((rules::Risk::Careful, 1)));
     assert_eq!(of("pkg_cache"), Some((rules::Risk::Safe, 2)));
     assert_eq!(of("build_output"), None);
+}
+
+#[test]
+fn a_copy_inside_a_picked_folder_does_not_count_as_kept() {
+    let d = tempfile::tempdir().unwrap();
+    for f in ["one/a.mov", "two/a.mov"] {
+        put(&d.path().join(f), 2_000_000, 7);
+    }
+    let t = scan_dir(d.path());
+    let g = dupes::find(&t, &Guard::new(), 1_000_000, 2, &Default::default());
+    let at = |p: &str| t.find(&t.root_path.join(p)).unwrap();
+    let plan = |ids: &[NodeId]| {
+        let p = diet::plan(&t, &Guard::new(), ids, Some(&g), None);
+        (p.items.len(), p.blocked.iter().map(|b| b.reason).collect::<Vec<_>>())
+    };
+    assert_eq!(plan(&[at("one/a.mov"), at("two")]), (1, vec![Refusal::LastCopy]));
+    assert_eq!(plan(&[at("two/a.mov"), at("one")]), (1, vec![Refusal::LastCopy]));
+    // The first copy goes with its folder, so the second one has to stay.
+    assert_eq!(plan(&[at("one"), at("one/a.mov"), at("two/a.mov")]), (1, vec![Refusal::LastCopy]));
+    assert_eq!(plan(&[at("one/a.mov")]), (1, vec![]));
+}
+
+#[test]
+fn copies_in_app_data_and_projects_are_not_listed() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    let mine = ["Documents/a.mov", "Movies/a.mov", "Library/Mobile Documents/com~apple~CloudDocs/a.mov", "Library/CloudStorage/Dropbox/a.mov"];
+    let theirs = [
+        "Library/a.bin", "Library/Application Support/App/v1/a.bin", "Library/Application Support/App/v2/a.bin", "Library/Application Support/MobileSync/Backup/1/a",
+        "Library/Mobile Documents/iCloud~com~app/a.bin", "dev/site/public/a.bin", "dev/site/dist/a.bin", "ml/venv/lib/a.so", ".cache/x/a.bin", "Apple/MobileSync/Backup/2/a",
+        "VMs/Win.pvm/a.hdd",
+    ];
+    for f in mine.iter().chain(&theirs) {
+        put(&home.join(f), 2_000_000, 7);
+    }
+    // The first one is a stray file in the home folder, which is not a project.
+    for f in ["package.json", "Documents/package.json", "dev/site/package.json", "ml/venv/pyvenv.cfg"] {
+        put(&home.join(f), 1, 1);
+    }
+    let g = Guard::for_home(Some(home.clone()));
+    let t = scan_dir(&home);
+    let found = dupes::find(&t, &g, 1_000_000, 2, &Default::default());
+    let mut paths: Vec<_> = found.iter().flat_map(|g| &g.files).map(|&i| t.path(i)).collect();
+    let mut want: Vec<_> = mine.iter().map(|f| home.join(f)).collect();
+    paths.sort();
+    want.sort();
+    assert_eq!(paths, want);
+    // Scanning app data by itself makes no difference.
+    let t = scan_dir(&home.join("Library/Application Support"));
+    assert!(dupes::find(&t, &g, 1_000_000, 2, &Default::default()).is_empty());
+}
+
+#[test]
+fn build_folders_are_told_from_source() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    for f in [
+        "swift/.build/a", "flutter/build/a", "c/cmake-build-debug/a", "c/out/a", "c/lib/a", "plain/build/a", "plain/.build/a",
+        "Library/Caches/ms-playwright/a", "Library/Caches/Cypress/a", ".cache/puppeteer/a",
+    ] {
+        put(&home.join(f), 2_000_000, 1);
+    }
+    for f in ["swift/Package.swift", "flutter/pubspec.yaml", "c/CMakeLists.txt", "c/out/CMakeCache.txt", "c/lib/CMakeCache.txt", "c/lib/CMakeLists.txt"] {
+        put(&home.join(f), 1, 1);
+    }
+    let t = scan_dir(&home);
+    let f = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs() + 30 * 86_400);
+    let get = |r: &str| f.iter().find(|f| f.rule == r).map(|f| (f.risk, f.items.len()));
+    use rules::Risk::*;
+    assert_eq!([get("build_output"), get("cmake_build"), get("test_browsers"), get("app_cache")], [Some((Safe, 3)), Some((Careful, 1)), Some((Careful, 3)), None]);
+}
+
+#[test]
+fn work_that_was_not_sent_is_pointed_out() {
+    // Hidden folders are left out, and the default name starts with a dot.
+    let d = tempfile::Builder::new().prefix("work").tempdir().unwrap();
+    let root = fs::canonicalize(d.path()).unwrap();
+    let git = |dir: &str, args: &[&str]| {
+        let out = std::process::Command::new("git").arg("-C").arg(root.join(dir)).args(["-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false"]).args(args).output();
+        let out = out.expect("git is needed for this test");
+        assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    };
+    fs::create_dir(root.join("origin")).unwrap();
+    git("origin", &["init", "-q"]);
+    put(&root.join("origin/a.txt"), 10, 1);
+    git("origin", &["add", "."]);
+    git("origin", &["commit", "-qm", "a"]);
+    for name in ["sent", "changed", "new", "ahead", "stashed", "deps/node_modules/x"] {
+        git(".", &["clone", "-q", "origin", name]);
+    }
+    put(&root.join("changed/a.txt"), 20, 2);
+    put(&root.join("new/b.txt"), 20, 2);
+    put(&root.join("ahead/a.txt"), 20, 2);
+    git("ahead", &["commit", "-qam", "b"]);
+    put(&root.join("stashed/a.txt"), 20, 2);
+    git("stashed", &["stash", "-q"]);
+    put(&root.join("deps/node_modules/x/b.txt"), 20, 2);
+    // A filter in the settings of a project is a command, and must not run.
+    let ran = root.join("ran");
+    git("changed", &["config", "filter.x.clean", &format!("touch '{}'; cat", ran.display())]);
+    put(&root.join("changed/.gitattributes"), 0, 0);
+    fs::write(root.join("changed/.gitattributes"), "* filter=x").unwrap();
+
+    let t = scan_dir(&root);
+    let ask = |p: &str| {
+        let mut plan = diet::plan(&t, &Guard::new(), &[t.find(&root.join(p)).unwrap()], None, None);
+        assert_eq!(plan.items.len(), 1, "{p}");
+        unsent::mark(&mut plan, &t);
+        plan.items.remove(0).unsent
+    };
+    for (p, want) in [
+        ("sent", None), ("deps", None), ("sent/a.txt", None), ("changed", Some("changed")), ("new", Some("new")), ("ahead", Some("ahead")), ("stashed", Some("stashed")),
+        ("ahead/.git", Some("ahead")), ("origin", Some("origin")),
+    ] {
+        assert_eq!(ask(p).as_deref(), want, "{p}");
+    }
+    assert!(!ran.exists());
 }

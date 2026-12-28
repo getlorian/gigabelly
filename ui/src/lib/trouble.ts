@@ -209,7 +209,10 @@ export const unexpected = (e: unknown) => find(e) === TROUBLES.unknown;
 
 let last: string | null = null;
 /** Remembers the code of an error for a problem report. */
-export const note = (e: unknown) => (last = errorCode(e));
+export function note(e: unknown) {
+  last = errorCode(e);
+  api.noteError(last).catch(console.warn);
+}
 export const lastCode = () => last;
 /** Short message for lists. */
 export const brief = (e: unknown) => pick(find(e).plain);

@@ -29,6 +29,8 @@ pub struct PlanItem {
     pub sensitive: Option<Sensitive>,
     /// Name of a password vault or wallet file found inside this folder.
     pub vault: Option<String>,
+    /// Name of a git project in here with work that may exist nowhere else.
+    pub unsent: Option<String>,
     /// Set for items found without a scan.
     #[serde(skip)]
     stamp: Option<Stamp>,
@@ -89,12 +91,15 @@ pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGr
         !a[..a.len() - 1].iter().any(|p| picked.contains(p))
     });
 
+    // A copy also goes if a folder around it is picked.
+    let goes = |f: NodeId| tree.ancestry(f).iter().any(|p| picked.contains(p));
     let mut spared: HashSet<NodeId> = HashSet::new();
     for g in clones.unwrap_or_default() {
-        let survivor = g.files.iter().any(|&f| !picked.contains(&f) && still_there(tree, f));
+        let survivor = g.files.iter().any(|&f| !goes(f) && still_there(tree, f));
         if !survivor {
-            // Every copy is selected or missing. Keep the first selected one.
-            spared.extend(g.files.iter().find(|&&f| picked.contains(&f)));
+            // Every copy is selected or missing. Keep the first one that was selected itself
+            // and not as part of a folder, which would go anyway.
+            spared.extend(g.files.iter().find(|&f| ids.binary_search(f).is_ok()));
         }
     }
 
@@ -115,7 +120,7 @@ pub fn plan(tree: &Tree, guard: &Guard, ids: &[NodeId], clones: Option<&[CloneGr
                 plan.total += size;
                 plan.files += files as u64;
                 plan.items.push(PlanItem {
-                    id: Some(id), path: path.to_string_lossy().into_owned(), size, files, dir: n.is_dir(), kind: n.kind, changed, cloud: None, sensitive: None, vault: None,
+                    id: Some(id), path: path.to_string_lossy().into_owned(), size, files, dir: n.is_dir(), kind: n.kind, changed, cloud: None, sensitive: None, vault: None, unsent: None,
                     stamp: None, after: None,
                 });
             }
@@ -155,7 +160,7 @@ pub fn plan_loose(tree: Option<&Tree>, guard: &Guard, parts: &[Loose]) -> Plan {
                 plan.files += p.files as u64;
                 plan.items.push(PlanItem {
                     id: tree.and_then(|t| t.find(&p.path)).filter(|&i| i != ROOT),
-                    size: p.size, files: p.files, dir: p.stamp.dir, kind: if p.stamp.dir { Kind::Folder } else { Kind::of_file(&path) }, path, changed: false, cloud: None, sensitive: None, vault: None,
+                    size: p.size, files: p.files, dir: p.stamp.dir, kind: if p.stamp.dir { Kind::Folder } else { Kind::of_file(&path) }, path, changed: false, cloud: None, sensitive: None, vault: None, unsent: None,
                     stamp: Some(p.stamp.clone()), after: after.map(|a| a.to_string_lossy().into_owned()),
                 });
             }
@@ -177,10 +182,12 @@ fn still_there(tree: &Tree, id: NodeId) -> bool {
         .is_some_and(|d| d.as_secs() as u32 == tree.node(id).mtime)
 }
 
+/// `progress` gets the number of items handled, the bytes moved so far and, if the item was
+/// moved, where it is now.
 pub fn execute(
     mut tree: Option<&mut Tree>, guard: &Guard, plan: &Plan,
     trash: impl Fn(&Path) -> std::io::Result<Option<PathBuf>>,
-    mut progress: impl FnMut(usize, u64),
+    mut progress: impl FnMut(usize, u64, Option<&Moved>),
 ) -> Outcome {
     let mut out = Outcome::default();
     let mut gone: HashSet<String> = HashSet::new();
@@ -190,7 +197,7 @@ pub fn execute(
         // App data is not a leftover while its app remains.
         if item.after.as_ref().is_some_and(|a| !gone.contains(a)) {
             out.failed.push(Failure { path: item.path.clone(), error: "app_stayed".into() });
-            progress(i + 1, out.bytes);
+            progress(i + 1, out.bytes, None);
             continue;
         }
         let check = match (&item.stamp, item.id, tree.as_deref()) {
@@ -198,6 +205,7 @@ pub fn execute(
             (None, Some(id), Some(t)) => idle(guard.check(t, id), &running),
             _ => Err(Refusal::Gone),
         };
+        let known = out.trail.len();
         match check.and_then(|p| Ok((Stamp::of(&p).map_err(|_| Refusal::Gone)?, p))) {
             Err(r) => out.failed.push(Failure { path: item.path.clone(), error: format!("{r:?}") }),
             Ok((stamp, path)) => match trash(&path) {
@@ -217,7 +225,7 @@ pub fn execute(
                 Err(e) => out.failed.push(Failure { path: item.path.clone(), error: crate::trouble::describe(&e) }),
             },
         }
-        progress(i + 1, out.bytes);
+        progress(i + 1, out.bytes, out.trail.get(known));
     }
     out
 }

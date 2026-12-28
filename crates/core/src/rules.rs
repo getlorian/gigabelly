@@ -91,6 +91,12 @@ const HOME: &[(&str, &str, Menu, Risk)] = &[
     (".cache/huggingface", "ai_models", Dev, Careful),
     (".ollama/models", "ai_models", Dev, Careful),
     (".lmstudio/models", "ai_models", Dev, Careful),
+    // Test tools do not fetch their browsers again by themselves.
+    (".cache/ms-playwright", "test_browsers", Dev, Careful),
+    (".cache/puppeteer", "test_browsers", Dev, Careful),
+    (".cache/Cypress", "test_browsers", Dev, Careful),
+    ("AppData/Local/ms-playwright", "test_browsers", Dev, Careful),
+    ("AppData/Local/Cypress/Cache", "test_browsers", Dev, Careful),
     ("Library/Caches/*", "app_cache", Junk, Safe),
     ("Library/Logs/*", "logs", Junk, Safe),
     ("AppData/Local/Mozilla/Firefox/Profiles/*/cache2", "app_cache", Junk, Safe),
@@ -137,6 +143,9 @@ fn app_cache(tree: &Tree, id: NodeId, add: &mut impl FnMut(&'static str, Menu, R
             tree.child_named(c, "virtualenvs").map(|_| "venv")
         }
     };
+    if matches!(tree.name(id), "ms-playwright" | "ms-playwright-go" | "Cypress") {
+        return add("test_browsers", Dev, Careful, id);
+    }
     match special(id) {
         // An IDE keeps an index of the history next to it, so its folder stays whole.
         Some("ide_history") => add("ide_history", Dev, Careful, id),
@@ -293,9 +302,14 @@ fn project_junk(t: &Tree, id: NodeId, parent: NodeId, name: &str) -> Option<(&'s
         "node_modules" if beside("package.json") => ("node_modules", Safe),
         "target" if beside("Cargo.toml") || beside("pom.xml") => ("build_output", Safe),
         "build" | ".gradle" if beside("build.gradle") || beside("build.gradle.kts") => ("build_output", Safe),
+        "build" | ".dart_tool" if beside("pubspec.yaml") => ("build_output", Safe),
+        ".build" if beside("Package.swift") => ("build_output", Safe),
+        // CLion makes these. Other CMake folders can hold options that were set by hand.
+        n if n.starts_with("cmake-build-") && beside("CMakeLists.txt") => ("build_output", Safe),
+        // A folder with a CMakeLists.txt of its own was built in place and holds source code.
+        _ if has("CMakeCache.txt") && !has("CMakeLists.txt") && beside("CMakeLists.txt") => ("cmake_build", Careful),
         "obj" if t.children(parent).any(|c| t.name(c).ends_with(".csproj")) => ("build_output", Safe),
         ".next" | ".nuxt" | ".turbo" | ".parcel-cache" | ".svelte-kit" | ".angular" if beside("package.json") => ("build_output", Safe),
-        ".dart_tool" if beside("pubspec.yaml") => ("build_output", Safe),
         "__pycache__" | ".pytest_cache" | ".mypy_cache" | ".ruff_cache" => ("build_output", Safe),
         "Pods" if beside("Podfile") => ("pods", Safe),
         ".venv" | "venv" | "env" if has("pyvenv.cfg") => ("venv", Careful),

@@ -1,6 +1,33 @@
 # Sürüm notları
 
-En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar.
+En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar. [English](CHANGELOG.en.md)
+
+## 0.14.0 (henüz yayımlanmadı)
+
+**Eklendi**
+- Silinecek klasörde sunucuya gönderilmemiş değişiklik ya da commit içeren bir git projesi varsa onay penceresi uyarıyor ve projenin adını yazıyor
+- Onay penceresi fotoğraf arşivi, Mesajlar, Mail, Signal, WhatsApp, Outlook, Thunderbird, Notlar, Anımsatıcılar, Kişiler ve Takvim verileri için de uyarıyor
+- Temizlik ya da başka diske taşıma sürerken uygulama kapatılırsa önce soruyor. "Durdur ve çık" denirse sıradaki öğeyi bitirip kapanıyor
+- Dev Calories, Swift'in `.build`, Flutter'ın `build` ve CMake'in derleme klasörlerini buluyor
+- Uygulama açılışları, hata kodlarını ve çökmeleri bilgisayardaki küçük bir günlüğe yazıyor. Günlükte dosya adı yok, hiçbir yere gönderilmiyor. "Sorun bildir" son satırlarını kopyalıyor
+- Sürüm notlarının İngilizcesi var: `CHANGELOG.en.md`
+
+**Değişti**
+- Clone Army uygulama verilerine, yazılım projelerine, gizli klasörlere ve iPhone yedeklerine bakmıyor. Oradaki kopyalar gerekli, "Fazla kopyaları seç" onları da seçiyordu. iCloud Drive ve öbür bulut klasörleri aranmaya devam ediyor
+- Playwright, Puppeteer ve Cypress'in indirdiği tarayıcılar artık "Önce bir bak" altında. Kendiliğinden geri gelmiyorlar
+- Parallels, VMware ve UTM sanal makinelerinin, Lightroom arşivlerinin ve iPhone yedeklerinin içinden tek tek dosya silinemiyor, yalnızca bütünü silinebiliyor
+- Çöp boşaltılırken yeni temizlik ya da geri alma başlatılamıyor. O sırada çöpe giden bir şey de silinebilirdi
+
+**Düzeltildi**
+- Clone Army'de bir kopya, haritada da öbür kopyanın bulunduğu klasör seçilince ikisi birden çöpe gidebiliyordu
+- Kopya ya da benzer fotoğraf aranırken pencere gizlenip açılınca uygulama arama bitene kadar donuyordu
+- Temizlik yarıda kesilirse o ana kadar taşınanlar geri alma listesine girmiyordu
+- Başka diske taşıma yarıda kesilirse öbür diskte yarım bir kopya kalıyordu. Artık sonraki açılışta siliniyor
+
+**Henüz denenmedi**
+- Yarıda kalan temizlik otomatik testle denendi. Çıkış sorusu ve yarım kopyanın silinmesi gerçek bir taşımayla denenmedi
+- Uyarılar uydurma verilerle denendi
+- Windows'ta denenmedi
 
 ## 0.13.4 (27 Aralık 2026)
 

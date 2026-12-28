@@ -40,19 +40,58 @@ struct Candidate {
     len: u64,
 }
 
+/// Whether a folder can hold files that the user put there. Equal or similar files in app
+/// data and software projects are intentional, and removing one breaks the program.
+pub(crate) fn personal(tree: &Tree, guard: &Guard, id: NodeId) -> bool {
+    if id == ROOT {
+        return outside_app_data(&tree.root_path);
+    }
+    let (n, name) = (tree.node(id), tree.name(id));
+    let on_disk = || n.parent == ROOT && tree.root_path.parent().is_none();
+    let system = || matches!(name, "System" | "Applications" | "usr" | "opt" | "private" | "Windows" | "Program Files" | "Program Files (x86)" | "ProgramData");
+    if n.flags & F_SKIPPED != 0 || name.starts_with('.') || name == "node_modules" || is_package(name) || is_trash(name) || (on_disk() && system()) {
+        return false;
+    }
+    if !outside_app_data(&tree.path(id)) {
+        return false;
+    }
+    let mark = |c: NodeId| {
+        let c = tree.name(c);
+        MARKS.contains(&c) || [".xcodeproj", ".sln", ".csproj", ".uproject"].iter().any(|e| c.ends_with(e))
+    };
+    // A stray package.json does not turn the home folder or Documents into a project.
+    // The guard refuses these folders themselves.
+    !tree.children(id).any(mark) || guard.check_location(&tree.path(id)).is_err()
+}
+
+/// Files and folders that identify a software project or a Python environment.
+const MARKS: &[&str] = &[
+    ".git", "package.json", "Cargo.toml", "Package.swift", "pubspec.yaml", "Podfile", "build.gradle", "build.gradle.kts", "pom.xml",
+    "pyproject.toml", "pyvenv.cfg", "conda-meta", "go.mod", "CMakeLists.txt", "composer.json", "Gemfile", "ProjectSettings",
+];
+
+/// False for the data of apps and phone backups. The folders of cloud services are inside
+/// `Library` too, but hold files of the user.
+fn outside_app_data(path: &Path) -> bool {
+    let parts: Vec<_> = path.iter().map(|c| c.to_string_lossy()).collect();
+    let Some(at) = parts.iter().position(|c| matches!(&**c, "Library" | "AppData" | "MobileSync")) else { return true };
+    let inner: Vec<&str> = parts[at + 1..].iter().map(|c| &**c).collect();
+    parts[at] == "Library" && matches!(inner[..], [] | ["CloudStorage", ..] | ["Mobile Documents"] | ["Mobile Documents", "com~apple~CloudDocs", ..])
+}
+
+/// Whether a folder is only entered for the cloud folders inside it.
+pub(crate) fn in_library(tree: &Tree, id: NodeId) -> bool {
+    let path = tree.path(id);
+    path.ends_with("Library") || path.ends_with("Library/Mobile Documents")
+}
+
 pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeProgress) -> Vec<CloneGroup> {
     let mut nodes: Vec<NodeId> = Vec::new();
     tree.walk(ROOT, &mut |id, n: &Node| {
         if n.is_dir() {
-            let name = tree.name(id);
-            // Duplicates in these folders are required by the software.
-            return id == ROOT
-                || !(n.flags & F_SKIPPED != 0
-                    || is_package(name)
-                    || matches!(name, "node_modules" | ".git")
-                    || is_trash(name));
+            return personal(tree, guard, id);
         }
-        if n.is_plain_file() && n.size >= min_size {
+        if n.is_plain_file() && n.size >= min_size && !in_library(tree, n.parent) {
             nodes.push(id);
         }
         true

@@ -77,7 +77,10 @@ pub(crate) fn inside(path: &str, dir: &str) -> bool {
 const PACKAGES: &[&str] = &[
     ".app", ".framework", ".bundle", ".photoslibrary", ".musiclibrary", ".tvlibrary", ".fcpbundle",
     ".logicx", ".band", ".imovielibrary", ".sparsebundle", ".plugin", ".kext", ".xcarchive",
+    ".lrlibrary", ".lrdata", ".aplibrary", ".migratedphotolibrary",
 ];
+/// Virtual machines: folders that only work as a whole, but can be kept anywhere.
+const MACHINES: &[&str] = &[".pvm", ".vmwarevm", ".utm"];
 
 /// Folders that hold what was moved to the trash, on any disk.
 pub fn is_trash(name: &str) -> bool {
@@ -85,8 +88,21 @@ pub fn is_trash(name: &str) -> bool {
 }
 
 pub fn is_package(name: &str) -> bool {
+    ends_with(name, PACKAGES) || is_machine(name)
+}
+pub fn is_machine(name: &str) -> bool {
+    ends_with(name, MACHINES)
+}
+fn ends_with(name: &str, ends: &[&str]) -> bool {
     let n = name.to_lowercase();
-    PACKAGES.iter().any(|p| n.len() > p.len() && n.ends_with(p))
+    ends.iter().any(|p| n.len() > p.len() && n.ends_with(p))
+}
+
+/// Whether the path is inside the backup of a phone. One missing file makes it useless.
+fn in_phone_backup(key: &str) -> bool {
+    let parts: Vec<&str> = key.split(std::path::MAIN_SEPARATOR).collect();
+    // The folder after these two is the backup itself.
+    parts.windows(2).position(|w| w == ["mobilesync", "backup"]).is_some_and(|i| parts.len() > i + 3)
 }
 
 impl Default for Guard {
@@ -193,7 +209,7 @@ impl Guard {
                 return Err(*r);
             }
         }
-        if path.parent().is_some_and(|p| p.iter().any(|c| is_package(&c.to_string_lossy()))) {
+        if in_phone_backup(&k) || path.parent().is_some_and(|p| p.iter().any(|c| is_package(&c.to_string_lossy()))) {
             return Err(Refusal::InsidePackage);
         }
         Ok(())
@@ -355,6 +371,9 @@ mod tests {
             ("/Applications", Refusal::Essential),
             ("/Applications/X.app/Contents/big.bin", Refusal::InsidePackage),
             ("/Users/ada/Pictures/P.photoslibrary/originals/1.heic", Refusal::InsidePackage),
+            ("/Users/ada/Parallels/Windows 11.pvm/harddisk.hdd", Refusal::InsidePackage),
+            ("/Users/ada/VMs/Ubuntu.utm/Data/disk.qcow2", Refusal::InsidePackage),
+            ("/Users/ada/Library/Application Support/MobileSync/Backup/0000-A/3d/3d0d", Refusal::InsidePackage),
             ("/Users/ada/x/../.ssh", Refusal::NotOurs),
             ("/Users/ada/.Trash", Refusal::InTrash),
             ("/Users/ada/.Trash/film.mov", Refusal::InTrash),
@@ -384,6 +403,8 @@ mod tests {
             "/Users/ada/.npm/_cacache",
             "/Users/ada/.cargo/registry",
             "/Users/ada/.cargo/git",
+            "/Users/ada/Parallels/Windows 11.pvm",
+            "/Users/ada/Library/Application Support/MobileSync/Backup/0000-A",
         ] {
             assert_eq!(g().check_location(Path::new(p)), Ok(()), "{p}");
         }

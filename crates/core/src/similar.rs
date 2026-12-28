@@ -1,9 +1,9 @@
 //! Finds similar photos: resized, re-saved, lightly edited, or taken a second
 //! apart. Similarity is a judgment, so results are never preselected.
 
-use crate::dupes::{CloneGroup, DupeProgress};
-use crate::guard::{is_package, Guard};
-use crate::tree::{NodeId, Tree, F_SKIPPED, ROOT};
+use crate::dupes::{in_library, personal, CloneGroup, DupeProgress};
+use crate::guard::Guard;
+use crate::tree::{NodeId, Tree, ROOT};
 use crate::Kind;
 use rayon::prelude::*;
 use std::path::Path;
@@ -37,18 +37,9 @@ pub fn find(tree: &Tree, guard: &Guard, min_size: u64, threads: usize, p: &DupeP
     let mut ids: Vec<NodeId> = vec![];
     tree.walk(ROOT, &mut |id, n| {
         if n.is_dir() {
-            let name = tree.name(id);
-            // Project folders are skipped: similar pictures there, such as icon
-            // sizes, are intentional and removing one breaks the project.
-            let project = || tree.children(id).any(|c| matches!(tree.name(c), ".git" | "package.json" | "Cargo.toml" | "Package.swift" | "pubspec.yaml" | "Podfile" | "build.gradle" | "pyproject.toml" | "go.mod"));
-            return id == ROOT
-                || !(n.flags & F_SKIPPED != 0
-                    || name.starts_with('.')
-                    || is_package(name)
-                    || matches!(name, "node_modules" | "$Recycle.Bin" | "Library" | "AppData" | "System" | "Applications" | "Windows" | "Program Files" | "Program Files (x86)" | "ProgramData" | "usr" | "opt" | "private")
-                    || project());
+            return personal(tree, guard, id);
         }
-        if n.kind == Kind::Image && n.is_plain_file() && n.size >= min_size {
+        if n.kind == Kind::Image && n.is_plain_file() && n.size >= min_size && !in_library(tree, n.parent) {
             ids.push(id);
         }
         true

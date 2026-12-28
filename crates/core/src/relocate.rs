@@ -6,7 +6,7 @@
 
 use crate::diet::{token, Blocked, Plan};
 use crate::disks::Disk;
-use crate::guard::{home, inside, is_package, key, Refusal, Stamp};
+use crate::guard::{home, inside, is_machine, is_package, key, Refusal, Stamp};
 use crate::trouble::named;
 use crate::undo::rename_new;
 use serde::{Deserialize, Serialize};
@@ -195,7 +195,7 @@ fn fixed(path: &Path, home: Option<&str>) -> bool {
     let within = |d: &str| home.is_some_and(|h| inside(&k, &format!("{h}{}{d}", std::path::MAIN_SEPARATOR)));
     let hidden = path.iter().any(|c| c.to_str().is_some_and(|c| c.starts_with('.')));
     let tool = path.file_name().is_some_and(|n| ["node_modules", "target", "build", "venv"].iter().any(|t| n == *t));
-    hidden || tool || within("library") || within("appdata") || k.starts_with("/applications/") || path.iter().any(|c| is_package(&c.to_string_lossy()))
+    hidden || tool || within("library") || within("appdata") || k.starts_with("/applications/") || path.iter().map(|c| c.to_string_lossy()).any(|c| is_package(&c) && !is_machine(&c))
 }
 
 #[derive(Default)]

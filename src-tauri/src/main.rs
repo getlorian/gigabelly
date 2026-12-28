@@ -4,6 +4,8 @@ mod commands;
 mod glance;
 #[cfg(target_os = "macos")]
 mod icon;
+mod leave;
+mod log;
 #[cfg(target_os = "macos")]
 mod preview;
 mod notices;
@@ -17,7 +19,7 @@ mod watch;
 use belly_core::explorer;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tauri::{DragDropEvent, Emitter, Manager, WindowEvent};
+use tauri::{DragDropEvent, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 
 #[cfg(target_os = "macos")]
@@ -38,7 +40,10 @@ fn folder_argument(args: impl Iterator<Item = String>) -> Option<PathBuf> {
 
 fn main() {
     belly_core::scan::dont_download_cloud_files();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(leave::menu).on_menu_event(leave::on_menu);
+    builder
         .plugin(tauri_plugin_single_instance::init(|app, args, _| match folder_argument(args.into_iter()) {
             Some(path) => scan_folder(app, path),
             None => watch::show(app),
@@ -48,6 +53,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
+            log::start(&dir);
             let belly = Arc::new(commands::Belly::new(dir));
             // An update restarts the app with the arguments of the previous start.
             let updated = belly.after_update();
@@ -59,6 +65,8 @@ fn main() {
             }
             watch::refresh(app.handle())?;
             watch::start(app.handle());
+            let belly = app.state::<Arc<commands::Belly>>().inner().clone();
+            std::thread::spawn(move || belly.sweep_unfinished());
             #[cfg(target_os = "macos")]
             services::offer(app.handle());
             if let Some(path) = folder_argument(std::env::args()) {
@@ -85,6 +93,10 @@ fn main() {
                 WindowEvent::CloseRequested { api, .. } if b.store.lock().unwrap().data.settings.watch => {
                     api.prevent_close();
                     watch::hide(w.app_handle());
+                }
+                WindowEvent::CloseRequested { api, .. } if b.working() => {
+                    api.prevent_close();
+                    leave::ask(w.app_handle());
                 }
                 // The window is told about hover and drop, then requests the scan itself.
                 // The path is not sent to it.
@@ -144,6 +156,7 @@ fn main() {
             commands::open_releases,
             commands::open_issues,
             commands::versions,
+            commands::note_error,
             commands::find_looks,
             commands::undo_list,
             commands::undo_batch,
@@ -174,11 +187,16 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("GigaBelly could not start")
-        .run(|_app, _event| {
+        .run(|app, event| match event {
+            // An update restarts the app when it is ready.
+            RunEvent::ExitRequested { api, code, .. } if code != Some(tauri::RESTART_EXIT_CODE) && app.state::<Arc<commands::Belly>>().working() => {
+                api.prevent_exit();
+                leave::ask(app);
+            }
+            RunEvent::Exit => leave::last_call(app),
             // Dock icon click, or reopening the app from Finder.
             #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = _event {
-                watch::show(_app);
-            }
+            RunEvent::Reopen { .. } => watch::show(app),
+            _ => {}
         });
 }

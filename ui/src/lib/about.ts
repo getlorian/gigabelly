@@ -20,6 +20,7 @@ export const KNOWN: readonly (readonly [RegExp, Known])[] = [
     what: ['Caches of several programs in one folder.', 'Birkaç programın önbellekleri tek klasörde.'],
     after: ['Not all of it comes back. The cleanup pages show which parts are safe.', 'Hepsi geri gelmez. Hangilerinin güvenle silineceğini temizlik sayfaları gösteriyor.'],
   }],
+  [/^~\/(library\/caches|\.cache|appdata\/local)\/(ms-playwright(-go)?|puppeteer|cypress)$/, { rule: 'test_browsers' }],
   [/^~\/library\/caches\/[^\/]+$/, { rule: 'app_cache' }],
   [/^~\/library\/logs(\/[^\/]+)?$/, { rule: 'logs' }],
   [/^~\/library\/application support$/, {

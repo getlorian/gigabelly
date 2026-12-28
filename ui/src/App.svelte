@@ -58,7 +58,8 @@
     if (!app.boot) return;
     const j = jokes();
     api.setTexts({
-      scan: raw('w_scan'), open: raw('w_open'), quit: raw('w_quit'), free: raw('free'), percent: raw('w_percent'),
+      scan: raw('w_scan'), open: raw('w_open'), quit: raw('w_quit'),
+      leave_title: raw(j ? 'w_leave' : 'w_leave_plain'), leave_body: raw('w_leave_body'), leave_yes: raw('w_leave_yes'), leave_no: raw('w_leave_no'), free: raw('free'), percent: raw('w_percent'),
       full_other: raw('w_full_other'), full_other_body: raw('w_full_plain'),
       full_title: raw('w_full'), full_body: raw(j ? 'w_full_body' : 'w_full_plain'), full_more: raw('w_full_more'), full_trash: raw('w_full_trash'),
       grew_title: raw(j ? 'w_grew' : 'w_grew_plain'), grew_body: raw('w_grew_body'), grew_most: raw('w_grew_most'), jump_body: raw('w_jump_body'),

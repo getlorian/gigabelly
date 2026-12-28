@@ -1,5 +1,5 @@
-//! Data of other programs that cannot be recreated: browser profiles, password vaults
-//! and wallets. Removing it is allowed, but the user must be told before confirming.
+//! Data of other programs that cannot be recreated: browser profiles, password vaults,
+//! wallets, photo libraries, messages and notes. Removing it is allowed, but the user must be told before confirming.
 
 use crate::diet::Plan;
 use crate::guard::{home, inside, key};
@@ -14,6 +14,11 @@ use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 pub enum Sensitive {
     Wallet,
     Passwords,
+    Photos,
+    /// Messages and mail.
+    Messages,
+    /// Notes, contacts, calendars and reminders.
+    Notes,
     Browser,
 }
 use Sensitive::*;
@@ -69,15 +74,33 @@ const IN_HOME: &[(&str, Sensitive)] = &[
     (".ethereum/keystore", Wallet),
     (".config/solana", Wallet),
     ("Monero/wallets", Wallet),
+    ("Library/Messages", Messages),
+    ("Library/Mail", Messages),
+    ("Library/Thunderbird", Messages),
+    ("Library/Application Support/Signal", Messages),
+    ("Library/Group Containers/group.net.whatsapp.WhatsApp.shared", Messages),
+    ("Library/Group Containers/UBF8T346G9.Office/Outlook", Messages),
+    ("AppData/Roaming/Thunderbird", Messages),
+    ("AppData/Roaming/Signal", Messages),
+    ("AppData/Local/Microsoft/Outlook", Messages),
+    ("Library/Group Containers/group.com.apple.notes", Notes),
+    ("Library/Group Containers/group.com.apple.reminders", Notes),
+    ("Library/Group Containers/group.com.apple.calendar", Notes),
+    ("Library/Calendars", Notes),
+    ("Library/Application Support/AddressBook", Notes),
 ];
 
-/// Recognizes a vault or wallet by its file name, wherever it is.
+/// Recognizes a vault, wallet, photo library or mail archive by its name, wherever it is.
 fn vault(name: &str) -> Option<Sensitive> {
     let ends = |e: &str| name.len() >= e.len() && name.as_bytes()[name.len() - e.len()..].eq_ignore_ascii_case(e.as_bytes());
     if name.eq_ignore_ascii_case("wallet.dat") {
         Some(Wallet)
     } else {
-        [".kdbx", ".opvault", ".agilekeychain"].iter().any(|e| ends(e)).then_some(Passwords)
+        const NAMES: &[(&str, Sensitive)] = &[
+            (".kdbx", Passwords), (".opvault", Passwords), (".agilekeychain", Passwords), (".photoslibrary", Photos), (".lrlibrary", Photos),
+            (".lrcat", Photos), (".aplibrary", Photos), (".migratedphotolibrary", Photos), (".pst", Messages),
+        ];
+        NAMES.iter().find(|(e, _)| ends(e)).map(|(_, s)| *s)
     }
 }
 
@@ -164,7 +187,7 @@ mod tests {
     fn knows_what_does_not_come_back() {
         let d = tempfile::tempdir().unwrap();
         let h = d.path();
-        for f in ["Library/Application Support/Google/Chrome/Default/Cache", "Library/Application Support/Bitwarden", "Library/Application Support/Microsoft", ".electrum/wallets"] {
+        for f in ["Library/Application Support/Google/Chrome/Default/Cache", "Library/Application Support/Bitwarden", "Library/Application Support/Microsoft", ".electrum/wallets", "Library/Messages/Attachments", "Library/Group Containers/group.com.apple.notes"] {
             std::fs::create_dir_all(h.join(f)).unwrap();
         }
         let on = Places::for_home(h);
@@ -182,6 +205,10 @@ mod tests {
             (".electrum/wallets/default_wallet", Some(Wallet)),
             ("Documents/Family.KDBX", Some(Passwords)),
             ("old/wallet.dat", Some(Wallet)),
+            ("Library/Messages/chat.db", Some(Messages)),
+            ("Library/Group Containers/group.com.apple.notes", Some(Notes)),
+            ("Pictures/Photos Library.photoslibrary", Some(Photos)),
+            ("Pictures/Lightroom/Catalog.lrcat", Some(Photos)),
             ("Documents/notes.txt", None),
         ] {
             assert_eq!(on.of(&h.join(p)), want, "{p}");

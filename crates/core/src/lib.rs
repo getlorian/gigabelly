@@ -36,6 +36,7 @@ pub mod trash;
 pub mod tree;
 pub mod trouble;
 pub mod undo;
+pub mod unsent;
 
 pub use kind::Kind;
 pub use scan::{scan, Appetite, Progress, ScanOptions};

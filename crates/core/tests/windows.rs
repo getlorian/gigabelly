@@ -24,7 +24,7 @@ fn throw(paths: &[&Path]) -> undo::Batch {
     let parts: Vec<_> = paths.iter().map(|p| diet::Loose { path: p.to_path_buf(), size: 1, files: 1, stamp: Stamp::of(p).unwrap(), app: None }).collect();
     let plan = diet::plan_loose(None, &Guard::new(), &parts);
     assert!(plan.blocked.is_empty(), "{:?}", plan.blocked);
-    let out = diet::execute(None, &Guard::new(), &plan, trash::move_to_trash, |_, _| {});
+    let out = diet::execute(None, &Guard::new(), &plan, trash::move_to_trash, |_, _, _| {});
     assert!(out.failed.is_empty(), "{:?}", out.failed);
     assert_eq!(out.trail.len(), paths.len(), "the new location was not found");
     undo::Batch { ts: 1, scan: 0, items: out.trail }
