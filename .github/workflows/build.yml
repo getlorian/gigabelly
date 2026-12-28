@@ -42,7 +42,8 @@ jobs:
         run: |
           npm ci && npx tauri build --bundles nsis && cargo build --release -p gigabelly-cli
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          cd target/release && 7z a "belly_${version}_windows.zip" belly.exe
+          cp LICENSE THIRD_PARTY_LICENSES.txt target/release/
+          cd target/release && 7z a "belly_${version}_windows.zip" belly.exe LICENSE THIRD_PARTY_LICENSES.txt
         shell: bash
       - if: runner.os == 'Windows' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v4
@@ -74,7 +75,8 @@ jobs:
           "target/$TARGET/release/belly" disks
           "target/$TARGET/release/belly" scan /usr --top 3
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          tar -czf "belly_${version}_linux_${{ matrix.arch }}.tar.gz" -C "target/$TARGET/release" belly
+          cp LICENSE THIRD_PARTY_LICENSES.txt "target/$TARGET/release/"
+          tar -czf "belly_${version}_linux_${{ matrix.arch }}.tar.gz" -C "target/$TARGET/release" belly LICENSE THIRD_PARTY_LICENSES.txt
       - if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:

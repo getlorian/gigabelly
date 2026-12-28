@@ -6,7 +6,12 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
-const TARGETS = ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-pc-windows-msvc']
+const TARGETS = ['aarch64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-pc-windows-msvc', 'x86_64-unknown-linux-musl', 'aarch64-unknown-linux-musl']
+// Linked into the programs without being a dependency in Cargo.lock. musl is only in the Linux command.
+const LINKED = [
+  { name: 'Rust standard library', version: 'stable', terms: 'MIT OR Apache-2.0', url: 'https://github.com/rust-lang/rust', authors: ['The Rust Project contributors'], texts: [] },
+  { name: 'musl', version: '1.2', terms: 'MIT', url: 'https://musl.libc.org', authors: ['2005-2020 Rich Felker, et al.'], texts: [] },
+]
 const read = (path) => readFileSync(path, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '').trim()
 
 /** License files in `dir`. If the terms are a choice that includes MIT, only the MIT file. */
@@ -25,7 +30,8 @@ function crates() {
     const meta = JSON.parse(execFileSync('cargo', ['metadata', '--locked', '--format-version', '1', '--filter-platform', target], { cwd: root, maxBuffer: 1 << 28 }))
     const packages = new Map(meta.packages.map((p) => [p.id, p]))
     const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]))
-    const queue = [...meta.workspace_members]
+    // Only the command is released for Linux.
+    const queue = meta.workspace_members.filter((id) => !target.includes('linux') || packages.get(id).name === 'gigabelly-cli')
     const seen = new Set(queue)
     while (queue.length) {
       const id = queue.pop()
@@ -51,8 +57,8 @@ function npm() {
   })
 }
 
-const list = [...npm(), ...crates()].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.version.localeCompare(b.version, 'en'))
-for (const p of list) p.texts = texts(p.dir, p.terms)
+const list = [...npm(), ...crates(), ...LINKED].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.version.localeCompare(b.version, 'en'))
+for (const p of list) p.texts ??= texts(p.dir, p.terms)
 
 // Some crates name a license but do not include its text.
 const standard = (id, heading) => list.filter((p) => p.terms === id).flatMap((p) => p.texts).find((t) => heading.test(t.slice(0, 200)))

@@ -22,7 +22,7 @@ cp "$target/bundle/dmg/GigaBelly_${version}_universal.dmg" "$out/"
 cargo build --release -p gigabelly-cli --target aarch64-apple-darwin --target x86_64-apple-darwin
 lipo -create -output "$out/belly" target/aarch64-apple-darwin/release/belly target/x86_64-apple-darwin/release/belly
 codesign --force --options runtime --timestamp -s "$APPLE_SIGNING_IDENTITY" "$out/belly"
-ditto -c -k "$out/belly" "$out/belly_${version}_macos.zip"
+zip -jqX "$out/belly_${version}_macos.zip" "$out/belly" LICENSE THIRD_PARTY_LICENSES.txt
 
 notarize() {
   xcrun notarytool submit "$1" --keychain-profile "$profile" --wait --timeout 30m >"$1.log" 2>&1
