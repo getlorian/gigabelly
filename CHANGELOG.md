@@ -2,6 +2,11 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar. [English](CHANGELOG.en.md)
 
+## Sıradaki sürüm
+
+**Düzeltildi**
+- Windows'ta `winget uninstall --silent` sessizce kaldırmak yerine kaldırma penceresini açıyordu
+
 ## 0.14.1 (28 Aralık 2026)
 
 Paketler: `GigaBelly_0.14.1_universal.dmg` ve `belly_0.14.1_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.14.1_x64-setup.exe` ve `belly_0.14.1_windows.zip`, imzasız. Linux için `belly_0.14.1_linux_x86_64.tar.gz` ve `belly_0.14.1_linux_aarch64.tar.gz`, yalnızca `belly` komutu

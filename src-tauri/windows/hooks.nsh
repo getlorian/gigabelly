@@ -7,6 +7,8 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; Without it, "winget uninstall --silent" opens the window of the uninstaller.
+  WriteRegStr SHCTX "${UNINSTKEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   !insertmacro GIGABELLY_MENU "Directory"
   !insertmacro GIGABELLY_MENU "Drive"
 !macroend

@@ -2,6 +2,11 @@
 
 Newest version first. Each entry says what was added, what was fixed and what has not been tried yet. Versions before 0.13 are described [in Turkish](CHANGELOG.md).
 
+## Next version
+
+**Fixed**
+- On Windows, `winget uninstall --silent` opened the uninstaller window instead of removing the app quietly
+
 ## 0.14.1 (28 December 2026)
 
 Packages: `GigaBelly_0.14.1_universal.dmg` and `belly_0.14.1_macos.zip` (Apple silicon and Intel), both signed and notarized by Apple. For Windows `GigaBelly_0.14.1_x64-setup.exe` and `belly_0.14.1_windows.zip`, not signed. For Linux `belly_0.14.1_linux_x86_64.tar.gz` and `belly_0.14.1_linux_aarch64.tar.gz`, only the `belly` command
