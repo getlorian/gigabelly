@@ -42,7 +42,7 @@ Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaB
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/confirm-dark-tr.webp"><img src="docs/confirm-tr.webp" alt="Onay penceresi toplam 130 GB'lık üç dosyayı sıralıyor ve çöpe taşınsın mı diye soruyor"></picture></td>
   </tr>
   <tr>
-    <td valign="top">Kendini yenileyenler, yalnızca senin karar verebileceklerinden ayrı durur.</td>
+    <td valign="top">Güvenle silinebilecekler, yalnızca senin karar verebileceklerinden ayrı durur.</td>
     <td valign="top">Gitmeden önce her dosyayı görürsün.</td>
   </tr>
 </table>

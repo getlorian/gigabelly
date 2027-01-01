@@ -2,7 +2,7 @@
   /** What is selected, on whichever page it was. Unfolds to a list. */
   import { api, type Basket } from './api';
   import { bytes, count, shortPath } from './format';
-  import { t, tj } from './i18n';
+  import { t } from './i18n';
   import { expand } from './motion';
   import { bait } from './whims.svelte';
   import { app, attempt, openPlan, selectedSize, selection } from './state.svelte';
@@ -54,7 +54,7 @@
       </button>
       <button class="btn quiet" onclick={() => selection.clear()}>{t('clear')}</button>
       {#if elsewhere}<button class="btn" disabled={app.planning} onclick={() => (app.moving = { ids: [...selection.keys()], size, running: false })}>{t('mv_button')}</button>{/if}
-      <button class="btn main" {@attach bait} disabled={app.planning} onclick={() => openPlan([...selection.keys()])}>{tj('spit', 'spit_plain')}</button>
+      <button class="btn main" {@attach bait} disabled={app.planning} onclick={() => openPlan([...selection.keys()])}>{t('spit')}</button>
     </div>
   </div>
 {/if}

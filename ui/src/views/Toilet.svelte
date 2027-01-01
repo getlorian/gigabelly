@@ -7,7 +7,7 @@
   import ToiletBowl from '../lib/ToiletBowl.svelte';
   import { api, type Away, type Erased, type Undoable } from '../lib/api';
   import { bytes, count, dateTime, shortPath } from '../lib/format';
-  import { failure, t, tj } from '../lib/i18n';
+  import { failure, t } from '../lib/i18n';
   import { expand } from '../lib/motion';
   import { checkDisk, flushed } from '../lib/progress';
   import { bait } from '../lib/whims.svelte';
@@ -123,6 +123,7 @@
     spent = 0;
     erasing = true;
     counter.set(full, { duration: 0 });
+    // `erased` stays null if the trash reads empty before the reply arrives.
     const answer = follow(part ? api.eraseOurs(past.map((u) => u.ts), () => {}).then((r) => { erased = r; }) : api.toiletFlush());
     answer.catch(() => {});
     if (show) {
@@ -135,20 +136,20 @@
     try {
       await answer;
       erasing = false;
-      if (part && !erased!.count) {
+      if (part && erased?.count === 0) {
         app.pool = null;
         bowl.stop();
         bowl.leave();
       } else if (show) {
         bowl.drain();
         await wait(bowl.turned());
-        counter.set(part ? Math.max(0, (size ?? 0) - erased!.bytes) : 0, { duration: 2600 });
+        counter.set(part ? Math.max(0, (size ?? 0) - (erased?.bytes ?? size ?? 0)) : 0, { duration: 2600 });
         await wait(3900);
         // Prevents new blocks from appearing before the system has recounted.
         if (part) drained = true;
         else if (size) size = 0;
       }
-      if (!part || erased!.count) flushed();
+      if (!part || erased?.count !== 0) flushed();
       await recount();
     } catch (e) {
       // Brings the mascot back out of the water before showing the error.
@@ -185,7 +186,7 @@
       {/if}
       {#if asking}
         <div transition:expand>
-          {#if mixed}<div class="scope"><Segmented bind:value={scope} label={tj('flush', 'flush_plain')} options={[['all', t('flush_all')], ['ours', t('flush_ours')]]} /></div>{/if}
+          {#if mixed}<div class="scope"><Segmented bind:value={scope} label={t('flush')} options={[['all', t('flush_all')], ['ours', t('flush_ours')]]} /></div>{/if}
           <p class="ask">{mixed && scope === 'ours' ? t('ours_ask', { a: bytes(ours) }) : t(mixed || !ours ? 'flush_ask' : 'flush_ask_own')}</p>
           <div class="row">
             <button class="btn" onclick={() => (asking = false)} disabled={busy}>{t('cancel')}</button>
@@ -194,7 +195,7 @@
         </div>
       {:else}
         <div class="row" transition:expand>
-          <button class="btn main" onclick={() => ask()} disabled={size === 0 || going}>{tj('flush', 'flush_plain')}</button>
+          <button class="btn main" onclick={() => ask()} disabled={size === 0 || going}>{t('flush')}</button>
           <button class="btn" onclick={() => attempt(api.toiletOpen())}>{t('toilet_look')}</button>
         </div>
         {#if erased && !going}

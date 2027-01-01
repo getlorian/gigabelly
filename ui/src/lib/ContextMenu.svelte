@@ -30,7 +30,7 @@
     ...(free ? [[t(selection.has(me.id) ? 'unpick' : 'pick'), '', () => toggle(me)] as [string, string, () => unknown]] : []),
     ...(me.locked === 'kept' ? [] : [[t('keep'), '', () => keep(me, false)] as [string, string, () => unknown]]),
     ...(me.dir ? [[t('skip'), '', () => keep(me, true)] as [string, string, () => unknown]] : []),
-    ...(free ? [null, [`${t('spit_plain')}…`, `${mod}${mac ? '⌫' : 'Backspace'}`, () => openPlan([me.id])] as [string, string, () => unknown]] : []),
+    ...(free ? [null, [`${t('spit')}…`, `${mod}${mac ? '⌫' : 'Backspace'}`, () => openPlan([me.id])] as [string, string, () => unknown]] : []),
   ];
   const close = () => (app.menu = null);
   $effect(() => {
