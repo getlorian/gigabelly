@@ -286,13 +286,52 @@ fn several_cleanups_come_back_in_any_sensible_order() {
 }
 
 #[test]
+fn a_cleanup_waits_for_its_disk() {
+    let d = tempfile::tempdir().unwrap();
+    let disk = fs::canonicalize(d.path()).unwrap().join("disk");
+    let to = disk.join(".Trashes/501/a");
+    put(&to, 10, 1);
+    let m = undo::Moved { from: disk.join("a"), stamp: guard::Stamp::of(&to).unwrap(), volume: belly_core::disks::volume(&to), to, size: 10, files: 1, id: None, copy: None };
+    let mut all = vec![undo::Batch { ts: 1, scan: 0, items: vec![m] }];
+    let gone = d.path().join("unplugged");
+    fs::rename(&disk, &gone).unwrap();
+
+    undo::push(&mut all, undo::Batch { ts: 2, scan: 0, items: vec![] });
+    assert_eq!(all[0].ts, 1, "another cleanup must not drop it");
+    let r = undo::restore(&mut all[0], &[]);
+    assert!(r.failed[0].error.starts_with("undo_away") && all[0].items.len() == 1);
+    let (out, left) = belly_core::erase::erase(all[0].items.clone(), &Guard::new(), |_| {});
+    assert!(out.failed[0].error.starts_with("undo_away") && left.len() == 1);
+    assert!(!disk.exists());
+
+    fs::rename(&gone, &disk).unwrap();
+    // Another disk at the same path, and the same one under a new device number.
+    #[cfg(target_os = "macos")]
+    {
+        let mut other = all[0].items[0].clone();
+        assert!(other.volume.is_some());
+        other.volume = Some("other".into());
+        assert_eq!(undo::place(&other), undo::Place::Away);
+        let mut json = serde_json::to_value(&all[0]).unwrap();
+        let device = &mut json["items"][0]["stamp"]["id"][0];
+        *device = (device.as_u64().unwrap() + 1).into();
+        all[0] = serde_json::from_value(json).unwrap();
+        // Without the id of the volume, a new number may mean another disk.
+        let unknown = undo::Moved { volume: None, ..all[0].items[0].clone() };
+        assert_eq!(undo::place(&unknown), undo::Place::Lost);
+    }
+    assert_eq!(undo::restore(&mut all[0], &[]).count, 1);
+    assert!(disk.join("a").exists() && all[0].items.is_empty());
+}
+
+#[test]
 fn only_so_many_cleanups_are_kept() {
     let d = tempfile::tempdir().unwrap();
     let mut all = vec![];
     for i in 0..undo::KEEP as u64 + 4 {
         let to = d.path().join(format!("{i}"));
         put(&to, 10, 1);
-        let m = undo::Moved { from: d.path().join(format!("from{i}")), stamp: guard::Stamp::of(&to).unwrap(), to, size: 10, files: 1, id: None, copy: None };
+        let m = undo::Moved { from: d.path().join(format!("from{i}")), stamp: guard::Stamp::of(&to).unwrap(), to, size: 10, files: 1, id: None, copy: None, volume: None };
         undo::push(&mut all, undo::Batch { ts: i + 1, scan: 0, items: vec![m] });
     }
     assert_eq!((all.len(), all[0].ts), (undo::KEEP, 5));
@@ -455,7 +494,7 @@ fn only_our_own_trash_is_erased() {
     }
     let moved = |name: &str, to: PathBuf| {
         fs::rename(root.join("home").join(name), &to).unwrap();
-        undo::Moved { from: root.join("home").join(name), stamp: guard::Stamp::of(&to).unwrap(), to, size: 5000, files: 1, id: None, copy: None }
+        undo::Moved { from: root.join("home").join(name), stamp: guard::Stamp::of(&to).unwrap(), to, size: 5000, files: 1, id: None, copy: None, volume: None }
     };
     // Linux can give a new file the number of a removed one, so only the time tells them apart.
     let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
@@ -469,7 +508,7 @@ fn only_our_own_trash_is_erased() {
     fs::remove_file(trash("b")).unwrap();
     put(&trash("b"), 70, 2);
     // A damaged list that points outside the trash.
-    let outside = undo::Moved { from: root.join("x"), to: root.join("home/c"), stamp: guard::Stamp::of(&root.join("home/c")).unwrap(), size: 1, files: 1, id: None, copy: None };
+    let outside = undo::Moved { from: root.join("x"), to: root.join("home/c"), stamp: guard::Stamp::of(&root.join("home/c")).unwrap(), size: 1, files: 1, id: None, copy: None, volume: None };
     let g = Guard::new().keep([root.join("home/kept")]);
     let (out, left) = belly_core::erase::erase(vec![a, b, kept, outside], &g, |_| {});
     assert_eq!((out.count, out.bytes, out.failed.len(), left.len()), (1, 5000, 2, 2));
@@ -726,6 +765,25 @@ fn work_that_was_not_sent_is_pointed_out() {
     put(&root.join("stashed/a.txt"), 20, 2);
     git("stashed", &["stash", "-q"]);
     put(&root.join("deps/node_modules/x/b.txt"), 20, 2);
+    // Commits without a branch, and a clone of a tag, which has no branch either.
+    git(".", &["clone", "-q", "origin", "loose"]);
+    git("loose", &["checkout", "-q", "--detach"]);
+    put(&root.join("loose/a.txt"), 20, 2);
+    git("loose", &["commit", "-qam", "b"]);
+    git("origin", &["tag", "v1"]);
+    git(".", &["-c", "advice.detachedHead=false", "clone", "-q", "--depth=1", "--branch=v1", &format!("file://{}", root.join("origin").display()), "tagged"]);
+    fs::create_dir(root.join("empty")).unwrap();
+    git("empty", &["init", "-q"]);
+    // `.git` is a file in these.
+    for name in ["tree", "tree-changed", "tree-loose"] {
+        git("ahead", &["worktree", "add", "-q", "--detach", &format!("../{name}")]);
+    }
+    put(&root.join("tree-changed/b.txt"), 20, 2);
+    put(&root.join("tree-loose/a.txt"), 30, 3);
+    git("tree-loose", &["commit", "-qam", "c"]);
+    git(".", &["clone", "-q", "origin", "super"]);
+    git("super", &["-c", "protocol.file.allow=always", "submodule", "--quiet", "add", "../origin", "sub"]);
+    put(&root.join("super/sub/b.txt"), 20, 2);
     // A filter in the settings of a project is a command, and must not run.
     let ran = root.join("ran");
     git("changed", &["config", "filter.x.clean", &format!("touch '{}'; cat", ran.display())]);
@@ -741,7 +799,8 @@ fn work_that_was_not_sent_is_pointed_out() {
     };
     for (p, want) in [
         ("sent", None), ("deps", None), ("sent/a.txt", None), ("changed", Some("changed")), ("new", Some("new")), ("ahead", Some("ahead")), ("stashed", Some("stashed")),
-        ("ahead/.git", Some("ahead")), ("origin", Some("origin")),
+        ("ahead/.git", Some("ahead")), ("origin", Some("origin")), ("loose", Some("loose")), ("tagged", None), ("empty", None),
+        ("tree", None), ("tree-changed", Some("tree-changed")), ("tree-loose", Some("tree-loose")), ("super/sub", Some("sub")),
     ] {
         assert_eq!(ask(p).as_deref(), want, "{p}");
     }

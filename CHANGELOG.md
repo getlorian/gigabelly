@@ -6,6 +6,11 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 
 **Düzeltildi**
 - Windows'ta `winget uninstall --silent` sessizce kaldırmak yerine kaldırma penceresini açıyordu
+- Harici diskteki bir temizlik, disk çıkarılıp takıldıktan sonra geri alınamayabiliyordu. Disk takılı değilken geri alma kaydı da siliniyordu. Artık kayıt diski bekliyor. Önceki sürümlerin kayıtlarında disk kimliği olmadığı için onlar yine geri alınamayabilir
+- Gönderilmemiş git işi uyarısı dalsız (detached HEAD) commit'leri, worktree'leri ve submodule'leri atlıyordu
+- Kopya ya da benzer fotoğraf ararken başlatılan temizlik, arama bitene kadar bekliyordu. Artık aramayı durduruyor
+- Durdurulan bir aramadan sonra ekranda kalan kopya gruplarında son kopya korunmuyordu
+- exFAT ve FAT disklerde çöp sayılamıyor, hep başka dosyalar da varmış gibi görünüyordu
 
 ## 0.14.1 (28 Aralık 2026)
 

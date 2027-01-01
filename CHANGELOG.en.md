@@ -6,6 +6,11 @@ Newest version first. Each entry says what was added, what was fixed and what ha
 
 **Fixed**
 - On Windows, `winget uninstall --silent` opened the uninstaller window instead of removing the app quietly
+- A cleanup on an external disk could not always be undone after the disk was unplugged and connected again, and its record was deleted while the disk was away. The record now waits for the disk. Records from earlier versions lack the id of the disk, so those may still fail
+- The warning about unsent git work missed commits without a branch (detached HEAD), worktrees and submodules
+- A cleanup started during a search for duplicates or similar photos waited until the search was over. It now stops the search
+- After a search was stopped, the last copy was not protected in the groups still on screen
+- On exFAT and FAT disks the trash could not be counted and always seemed to hold other files too
 
 ## 0.14.1 (28 December 2026)
 

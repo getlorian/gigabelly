@@ -42,6 +42,39 @@ impl Disk {
     }
 }
 
+/// Permanent id of the volume that holds `path`. Device numbers change when a disk is
+/// connected again. `None` if the file system has no id, and on other systems.
+#[cfg(target_os = "macos")]
+pub fn volume(path: &std::path::Path) -> Option<String> {
+    use std::os::unix::ffi::OsStrExt;
+    #[repr(C)]
+    struct Reply {
+        len: u32,
+        id: [u8; 16],
+    }
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: both structs are plain old data. The paths are valid C strings, and the
+    // length passed is the real size of the reply.
+    let (rc, reply) = unsafe {
+        let mut fs: libc::statfs = std::mem::zeroed();
+        if libc::statfs(path.as_ptr(), &mut fs) != 0 {
+            return None;
+        }
+        let mut ask: libc::attrlist = std::mem::zeroed();
+        ask.bitmapcount = libc::ATTR_BIT_MAP_COUNT;
+        ask.volattr = libc::ATTR_VOL_INFO | libc::ATTR_VOL_UUID;
+        let mut reply = Reply { len: 0, id: [0; 16] };
+        // Volume attributes are only available at the mount point.
+        let rc = libc::getattrlist(fs.f_mntonname.as_ptr(), (&raw mut ask).cast(), (&raw mut reply).cast(), size_of::<Reply>(), 0);
+        (rc, reply)
+    };
+    (rc == 0 && reply.len as usize == size_of::<Reply>() && reply.id != [0; 16]).then(|| reply.id.iter().map(|b| format!("{b:02x}")).collect())
+}
+#[cfg(not(target_os = "macos"))]
+pub fn volume(_: &std::path::Path) -> Option<String> {
+    None
+}
+
 pub fn list() -> Vec<Disk> {
     let mut out: Vec<Disk> = Vec::new();
     let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return out };

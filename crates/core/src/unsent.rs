@@ -37,11 +37,12 @@ fn projects(tree: &Tree, id: NodeId) -> Vec<PathBuf> {
     }
     let mut out = vec![];
     tree.walk(id, &mut |c, n| {
-        if !n.is_dir() {
-            return false;
-        }
+        // A file in worktrees and submodules. It names the folder of the repository.
         if tree.name(c) == ".git" {
             out.push(tree.path(n.parent));
+        }
+        if !n.is_dir() {
+            return false;
         }
         c == id || !tool(tree.name(c))
     });
@@ -49,28 +50,45 @@ fn projects(tree: &Tree, id: NodeId) -> Vec<PathBuf> {
 }
 
 fn unsent(git: Option<&Path>, project: &Path, end: Instant) -> bool {
+    let Some((own, shared)) = repository(project) else { return true };
     let Some(git) = git else {
         // Without git only a project that was never connected to a server is certain.
-        return !project.join(".git/refs/remotes").is_dir() && !packed(project);
+        return !shared.join("refs/remotes").is_dir() && !packed(&shared);
     };
-    // `--glob` needs a wildcard to match a single name.
+    // `--glob` needs a wildcard to match a single name. The branches of a worktree are in
+    // the main repository, which stays.
     let commits = ["rev-list", "--max-count=1", "--branches", "--glob=refs/stas[h]", "--not", "--remotes"];
-    if ask(git, project, &commits, end) != Some(false) {
+    if own == shared && ask(git, project, &commits, end) != Some(false) {
+        return true;
+    }
+    // Commits made without a branch. A shallow clone of a tag has no branch either, so tags
+    // count as sent. `--ignore-missing` is for a repository without commits.
+    let loose = ["rev-list", "--max-count=1", "--ignore-missing", "HEAD", "--not", "--branches", "--remotes", "--tags"];
+    if ask(git, project, &loose, end) != Some(false) {
         return true;
     }
     // Comparing files can run filters, which are commands from the settings of the project.
-    if runs_commands(project) {
+    if runs_commands(&own, &shared) {
         return true;
     }
     ask(git, project, &["status", "--porcelain", "--ignore-submodules=all"], end) != Some(false)
 }
 
-fn packed(project: &Path) -> bool {
-    std::fs::read_to_string(project.join(".git/packed-refs")).is_ok_and(|t| t.contains(" refs/remotes/"))
+/// The git folder of a project, and the one with its branches and settings. They differ only
+/// in a worktree.
+fn repository(project: &Path) -> Option<(PathBuf, PathBuf)> {
+    let git = project.join(".git");
+    let own = if git.is_dir() { git } else { project.join(std::fs::read_to_string(git).ok()?.strip_prefix("gitdir:")?.trim()) };
+    let shared = std::fs::read_to_string(own.join("commondir")).map_or_else(|_| own.clone(), |to| own.join(to.trim()));
+    Some((own, shared))
 }
 
-fn runs_commands(project: &Path) -> bool {
-    ["config", "config.worktree"].iter().any(|f| match std::fs::read(project.join(".git").join(f)) {
+fn packed(shared: &Path) -> bool {
+    std::fs::read_to_string(shared.join("packed-refs")).is_ok_and(|t| t.contains(" refs/remotes/"))
+}
+
+fn runs_commands(own: &Path, shared: &Path) -> bool {
+    [shared.join("config"), own.join("config.worktree")].iter().any(|f| match std::fs::read(f) {
         Ok(text) => {
             let text = String::from_utf8_lossy(&text).to_lowercase();
             text.contains("filter") || text.contains("include")

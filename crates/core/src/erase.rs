@@ -3,7 +3,7 @@
 use crate::diet::Failure;
 use crate::guard::{real_parent, Guard, Refusal, Stamp};
 use crate::trouble::{describe, named};
-use crate::undo::Moved;
+use crate::undo::{place, Moved, Place};
 use serde::Serialize;
 use std::io;
 use std::path::Path;
@@ -53,11 +53,13 @@ fn allowed(m: &Moved, guard: &Guard) -> io::Result<()> {
     if !bin || !plain || !m.to.is_absolute() {
         return Err(named("erase_place", "not in a trash folder"));
     }
-    match Stamp::of(&m.to) {
-        Ok(s) if s == m.stamp => {}
+    match place(m) {
         // Without permission nothing is known about it, so it stays on the list.
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Err(e),
-        _ => return Err(named("undo_lost", "replaced or gone")),
+        Place::InTrash => {
+            Stamp::of(&m.to)?;
+        }
+        Place::Away => return Err(named("undo_away", "its disk is not connected")),
+        Place::Lost => return Err(named("undo_lost", "replaced or gone")),
     }
     real_parent(&m.to).map_err(|_| named("erase_place", "the trash folder is a link"))?;
     // Protected after it was removed.

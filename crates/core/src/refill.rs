@@ -75,7 +75,7 @@ mod tests {
         let root = tree.root_path.clone();
         let dir = root.join("cache");
         let id = tree.find(&dir).unwrap();
-        let moved = |size| Moved { from: dir.clone(), to: root.join("t"), stamp: Stamp::of(&dir).unwrap(), size, files: 1, id: None, copy: None };
+        let moved = |size| Moved { from: dir.clone(), to: root.join("t"), stamp: Stamp::of(&dir).unwrap(), size, files: 1, id: None, copy: None, volume: None };
 
         let mut all = vec![];
         add(&mut all, &[moved(MIN)], 40);
