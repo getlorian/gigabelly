@@ -42,7 +42,7 @@ Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>G
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/confirm-dark-en.webp"><img src="docs/confirm-en.webp" alt="The confirmation lists three files, 130 GB in total, and asks whether to move them to the trash"></picture></td>
   </tr>
   <tr>
-    <td valign="top">What rebuilds itself is kept apart from what only you can judge.</td>
+    <td valign="top">What is safe to remove is kept apart from what only you can judge.</td>
     <td valign="top">You see every file before it goes.</td>
   </tr>
 </table>

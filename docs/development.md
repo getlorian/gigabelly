@@ -92,7 +92,7 @@ For each release:
 ## Safety rules
 
 1. The interface cannot send a path to be removed. It sends item numbers, the scan they belong to and the one-time token of a confirmed plan. Numbers from an older scan are rejected.
-2. Nothing is deleted permanently. Everything goes to the system trash. There are two exceptions, and both ask separately: "Flush" empties the whole trash, and its choice "Only what I removed here" erases items from the undo list after checking that each is still the same file in a trash folder (`erase.rs`).
+2. Nothing is deleted permanently. Everything goes to the system trash. There are two exceptions, and both ask separately: "Empty trash" empties the whole trash, and its choice "Only what I removed here" erases items from the undo list after checking that each is still the same file in a trash folder (`erase.rs`).
 3. System folders, keys (such as `.ssh`), home folders and the inside of app packages, virtual machines and iPhone backups are off limits (`guard.rs`).
 4. Every item is checked again right before it is moved. A file that changed since the scan is not touched. If the scan is older than 10 minutes, folders are measured again and changes are shown in the confirmation.
 5. At least one copy always remains when duplicates or similar photos are removed. This also holds if they were selected there and removed from another page, and if the other copy is in a selected folder. Only selecting the folders around all copies removes them all. App data, software projects and hidden folders are not searched for duplicates, because the copies there are needed.

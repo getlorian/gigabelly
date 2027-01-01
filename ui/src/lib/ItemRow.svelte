@@ -61,7 +61,7 @@
           {#if onMac()}<button class="btn" onclick={() => attempt(api.preview(item.id))}>{t('preview')}</button>{/if}
           <button class="btn" onclick={() => attempt(api.reveal(item.id))}>{t('reveal')}</button>
           {#if item.dir && app.view !== 'map'}<button class="btn" onclick={() => openInMap(item.id)}>{t('show_map')}</button>{/if}
-          {#if !item.locked && selectable}<button class="btn" onclick={() => openPlan([item.id])}>{t('spit_plain')}…</button>{/if}
+          {#if !item.locked && selectable}<button class="btn" onclick={() => openPlan([item.id])}>{t('spit')}…</button>{/if}
         </div>
       </div>
     </div>

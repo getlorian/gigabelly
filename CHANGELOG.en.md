@@ -6,9 +6,9 @@ Newest version first. Each entry says what was added, what was fixed and what ha
 
 **Changed**
 - The menu has 5 sections instead of 13 pages: Clean up, Files, Apps, Trash and Settings. The other pages are tabs inside them, none was removed
-- Every page has one plain name, so the "Feature names" setting is gone
+- Pages and buttons have one plain name: "Move to trash" instead of "Make him spit it out", "Empty trash" instead of "Flush", "Safe to remove" instead of "Rebuilds itself". The "Feature names" setting is gone
 - Developer leftovers are a part of "Junk files" and only appear if there are any. What you remove from the list on the start page now counts towards the developer achievements too
-- The start page shows only the total, what can be cleaned up and the trash. File types and the biggest files are under "Details". The first start has a single button, with the other choices under "Scan something else"
+- The start page shows only the total, what can be cleaned up and the trash. File types and the biggest files are under "Details". The first start has a single button, with the other choices under "Scan somewhere else"
 - The trash can be emptied right after a cleanup. It still asks before erasing for good, and if the trash holds other things too, only what was removed here is preselected
 - Turning off Belly's comments is enough for the "Fun police" achievement
 

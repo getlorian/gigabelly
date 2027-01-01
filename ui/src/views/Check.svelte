@@ -127,7 +127,7 @@
         <h1>{tj('who', 'who_plain')}</h1>
         {#if mainDisk()}<p class="lead muted">{t('full_free', { p: percent(fullness()), a: bytes(mainDisk()!.free) })}</p>{/if}
         <button class="btn main big" onclick={() => start({ type: 'home' })}>{t('scan_mine')}</button>
-        {#if !picking}<button class="btn quiet more" aria-expanded={others} onclick={() => (others = !others)}>{t('scan_other')}<svg viewBox="0 0 12 12" class={{ open: others }} aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg></button>{/if}
+        {#if !picking}<button class="btn quiet more" aria-expanded={others} onclick={() => (others = !others)}>{t('yet_other')}<svg viewBox="0 0 12 12" class={{ open: others }} aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg></button>{/if}
         {#if others}
           <div class="choices" transition:expand>
             <ul class="group" {@attach ledge}>
