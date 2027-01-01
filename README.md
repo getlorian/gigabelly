@@ -34,11 +34,11 @@ Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>G
 
 ## A look inside
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/map-dark-en.webp"><img src="docs/map-en.webp" alt="Belly Map: folders as circles, the largest one in orange, with a list of sizes next to it"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/map-dark-en.webp"><img src="docs/map-en.webp" alt="The map: folders as circles, the largest one in orange, with a list of sizes next to it"></picture>
 
 <table>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diet-dark-en.webp"><img src="docs/diet-en.webp" alt="Belly Diet: caches and logs that rebuild themselves, and old installers and iPhone backups to check first"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diet-dark-en.webp"><img src="docs/diet-en.webp" alt="Junk files: caches and logs that rebuild themselves, and old installers and iPhone backups to check first"></picture></td>
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/confirm-dark-en.webp"><img src="docs/confirm-en.webp" alt="The confirmation lists three files, 130 GB in total, and asks whether to move them to the trash"></picture></td>
   </tr>
   <tr>
@@ -49,7 +49,7 @@ Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>G
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/check-en.webp" alt="The overview in the light theme: 735 GB used, a bar with the file types and a green box with 120 GB that can be cleaned up"></td>
+    <td width="50%"><img src="docs/check-en.webp" alt="The overview in the light theme: 735 GB used, a green box with 120 GB that can be cleaned up, and 18.4 GB waiting in the trash"></td>
     <td width="50%"><img src="docs/check-dark-en.webp" alt="The same overview in the dark theme"></td>
   </tr>
   <tr>
@@ -62,26 +62,23 @@ It follows your system. You can also pick one in the settings.
 
 ## What's on the menu
 
-| Page | What you get |
+| Section | What you get |
 |---|---|
-| **Belly Map** | See at a glance where your space went |
-| **Big Boys** | Your heaviest files, in one list |
-| **Belly Diet** | Caches, logs and old installers you can throw away |
-| **Clone Army** | Identical files, and photos that look alike |
-| **Fossil Museum** | Big files you haven't changed in years |
-| **App Buffet** | Removes an app together with what it left behind |
-| **Dev Calories** | For developers: `node_modules`, build output, package caches |
-| **Weight History** | What grew since last time |
+| **Clean up** | What can go right now: caches, logs and old installers. If you write code, also `node_modules`, build output and package caches |
+| **Files** | A map of where your space went, your largest files, big files you haven't changed in years, and duplicates, including photos that look alike |
+| **Apps** | Removes an app together with what it left behind |
+| **Trash** | Put things back, or empty it and get the space |
+| **Settings** | Also shows what grew since last time, saves a report and keeps your achievements |
 
 Need 20 GB right now? Say so, and Belly makes a list. Want to keep it, just not here? Belly moves it to another disk.
 
-Rather have plain names and no jokes? Both can be changed in the settings. Belly will try to understand.
+Rather have no jokes? Turn off Belly's comments in the settings. He will try to understand.
 
 ## Your files are safe with him
 
 He eats everything, but he has manners.
 
-- Files go to the trash. They are only deleted for good when you press Flush and confirm.
+- Files go to the trash. They are only deleted for good when you empty the trash and confirm.
 - System files and your keys are off limits. So is anything you put on the "Hands off" list.
 - When you clean up duplicates, one copy always stays.
 - If a folder holds a browser profile, a password manager, a crypto wallet or a git project you haven't pushed, he says so before you confirm.

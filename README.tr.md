@@ -34,11 +34,11 @@ Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaB
 
 ## İçeriden bir bakış
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/map-dark-tr.webp"><img src="docs/map-tr.webp" alt="Belly Map: klasörler daire olarak görünüyor, en büyüğü turuncu, yanında boyut listesi var"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/map-dark-tr.webp"><img src="docs/map-tr.webp" alt="Harita: klasörler daire olarak görünüyor, en büyüğü turuncu, yanında boyut listesi var"></picture>
 
 <table>
   <tr>
-    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diet-dark-tr.webp"><img src="docs/diet-tr.webp" alt="Belly Diet: kendini yenileyen önbellekler ve günlükler, önce bakılacak eski kurulum dosyaları ve iPhone yedekleri"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/diet-dark-tr.webp"><img src="docs/diet-tr.webp" alt="Gereksiz dosyalar: kendini yenileyen önbellekler ve günlükler, önce bakılacak eski kurulum dosyaları ve iPhone yedekleri"></picture></td>
     <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/confirm-dark-tr.webp"><img src="docs/confirm-tr.webp" alt="Onay penceresi toplam 130 GB'lık üç dosyayı sıralıyor ve çöpe taşınsın mı diye soruyor"></picture></td>
   </tr>
   <tr>
@@ -49,7 +49,7 @@ Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaB
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/check-tr.webp" alt="Açık temada disk özeti: 735 GB dolu, dosya türlerini gösteren bir çubuk ve 120 GB temizlenebilir yazan yeşil kutu"></td>
+    <td width="50%"><img src="docs/check-tr.webp" alt="Açık temada disk özeti: 735 GB dolu, 120 GB temizlenebilir yazan yeşil kutu ve çöpte bekleyen 18,4 GB"></td>
     <td width="50%"><img src="docs/check-dark-tr.webp" alt="Aynı özet koyu temada"></td>
   </tr>
   <tr>
@@ -62,26 +62,23 @@ Sistemine uyar. İstersen ayarlardan birini seçersin.
 
 ## Menüde ne var
 
-| Sayfa | Ne işe yarar |
+| Bölüm | Ne işe yarar |
 |---|---|
-| **Belly Map** | Yerin nereye gittiğini tek bakışta gösterir |
-| **Big Boys** | En ağır dosyaların, tek listede |
-| **Belly Diet** | Atabileceğin önbellekler, günlükler ve eski kurulum dosyaları |
-| **Clone Army** | Birebir aynı dosyalar ve birbirine benzeyen fotoğraflar |
-| **Fossil Museum** | Yıllardır değiştirmediğin büyük dosyalar |
-| **App Buffet** | Uygulamayı, geride bıraktıklarıyla birlikte kaldırır |
-| **Dev Calories** | Yazılımcılar için: `node_modules`, derleme çıktıları, paket önbellekleri |
-| **Weight History** | Geçen seferden beri ne büyümüş |
+| **Temizle** | Hemen gidebilecekler: önbellekler, günlükler ve eski kurulum dosyaları. Kod yazıyorsan `node_modules`, derleme çıktıları ve paket önbellekleri de |
+| **Dosyalar** | Yerin nereye gittiğini gösteren harita, en büyük dosyaların, yıllardır değiştirmediğin büyük dosyalar, kopyalar ve birbirine benzeyen fotoğraflar |
+| **Uygulamalar** | Uygulamayı, geride bıraktıklarıyla birlikte kaldırır |
+| **Çöp sepeti** | Attıklarını geri koyar ya da boşaltıp yeri açar |
+| **Ayarlar** | Geçen seferden beri ne büyümüş, rapor ve başarımlar da burada |
 
 Hemen 20 GB mı lazım? Söyle, Belly listeyi hazırlasın. Silmeye kıyamadığını da başka bir diske taşır.
 
-Sade adlar istiyorsan ya da şaka istemiyorsan ikisi de ayarlardan değişir. Belly anlayışla karşılamaya çalışır.
+Şaka istemiyorsan Belly'nin yorumlarını ayarlardan kapatabilirsin. Anlayışla karşılamaya çalışır.
 
 ## Dosyaların güvende
 
 Her şeyi yer ama terbiyelidir.
 
-- Sildiklerin çöpe gider. Ancak sen sifonu çekip onaylayınca kalıcı olarak silinir.
+- Sildiklerin çöpe gider. Ancak sen çöpü boşaltıp onaylayınca kalıcı olarak silinir.
 - Sistem dosyalarına ve anahtarlarına dokunmaz. "Dokunulmayacaklar" listene eklediklerine de.
 - Kopyaları temizlerken bir tanesi hep kalır.
 - Klasörde tarayıcı profili, parola yöneticisi, kripto cüzdanı ya da henüz push'lamadığın bir git projesi varsa onaydan önce söyler.

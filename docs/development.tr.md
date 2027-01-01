@@ -53,7 +53,7 @@ Belly'nin davranışları `ui/src/mascot/moves.ts` içindeki listelerde. Yeni bi
 
 `docs/` içindeki resimler uygulamadaki Belly'den üretilir (`ui/src/art/Art.svelte`). Yenilemek için `npm run ui` açıkken `tools/record-art.sh` çalıştır. Yalnızca Mac'te.
 
-Ekran görüntüleri (`map`, `diet`, `confirm`, `check`) önizlemenin uydurma verilerini gösterir, pencere 1180'e 780 nokta. Her biri iki temada da var, koyu olanın adında `-dark` geçer. Örneğin `#scan&view=map&lang=tr&theme=dark` adresini kar kapalıyken aç.
+Ekran görüntüleri (`map`, `diet`, `confirm`, `check`) önizlemenin uydurma verilerini gösterir, pencere 1180'e 780 nokta. Her biri iki temada da var, koyu olanın adında `-dark` geçer. Örneğin `#scan&view=map&lang=tr&theme=dark` adresini kar kapalıyken ya da `&now=2026-10-15T10:00:00` gibi kış dışı bir tarihle aç.
 
 ### Üçüncü taraf lisansları
 
