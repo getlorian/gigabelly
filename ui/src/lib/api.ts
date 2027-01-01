@@ -18,7 +18,7 @@ export interface Settings {
 }
 export interface Keep { path: string; skip: boolean }
 export interface Boot {
-  saved: { settings: Settings; achievements: Record<string, number>; tally: Record<string, number>; cleaned: number; last_open: number; keep: Keep[]; keep_lost: boolean };
+  saved: { settings: Settings; achievements: Record<string, number>; tally: Record<string, number>; cleaned: number; /** By calendar year (UTC). */ cleaned_in: Record<string, number>; last_open: number; keep: Keep[]; keep_lost: boolean };
   disks: Disk[]; os: string; version: string; now: number;
   /** The settings file was damaged and has been recovered. */
   rescued: boolean;
@@ -32,7 +32,7 @@ export type UpdateStep = { download: number } | 'wait' | 'install';
 /** The version comes first. It may be newer than the one announced earlier. */
 export type UpdateNews = UpdateStep | { version: string };
 /** What the main window is asked to open from outside. */
-export type Visit = 'check' | 'room' | 'weight' | 'prefs' | 'apps' | 'toilet' | 'again' | 'dropped';
+export type Visit = 'check' | 'room' | 'weight' | 'health' | 'prefs' | 'apps' | 'toilet' | 'again' | 'dropped';
 /** Contents of the small window. `more` is the growth since the scan before, `grown` what grew most. */
 export interface Glimpse {
   settings: Settings; os: string; disk: Disk | null; others: Disk[]; more: number; grown: [name: string, bytes: number][];
@@ -96,8 +96,11 @@ export interface Apps { apps: AppInfo[]; orphans: { id: string; parts: Part[] }[
 export interface Weigh {
   points: { ts: number; size: number; files: number; used: number }[];
   /** `name` is short, such as the app a folder belongs to. `id` is its place in the scan. */
-  changes: { path: string; before: number; after: number; name: string; id: number | null }[]; root: string | null;
+  changes: Grown[]; root: string | null;
+  /** Growth over about a week. `since` is the scan compared with, `grown` only what grew. */
+  recent: { since: number; more: number; grown: Grown[] } | null;
 }
+export interface Grown { path: string; before: number; after: number; name: string; id: number | null }
 export interface Room {
   /** Enough safe items for the target, or all there are. */
   picked: Suggestion[];
@@ -128,6 +131,10 @@ export interface Health {
   battery: { state: Condition; percent: number | null; cycles: number | null } | null;
   backup: { on: boolean | null; last: number | null };
 }
+/** `null` if the scan does not cover the folder. */
+export interface Forgotten { downloads: Item[] | null; screenshots: Item[] | null }
+/** Something that starts with the computer. `icon` is a key for `appIcon`. */
+export interface Starter { name: string; icon: string | null; background: boolean }
 export type Target = { type: 'disk'; mount: string } | { type: 'home' } | { type: 'pick' } | { type: 'again' } | { type: 'dropped' };
 
 type Args = Record<string, unknown>;
@@ -162,6 +169,11 @@ export const api = {
   folder: (id: number) => call<{ items: Item[]; more: number }>('folder', { id }),
   nodeInfo: (id: number) => call<{ item: Item; crumbs: [number, string][] }>('node_info', { id }),
   bigBoys: (kind: Kind | null) => call<Item[]>('big_boys', { kind }),
+  forgotten: (months: number) => call<Forgotten>('forgotten', { months }),
+  startupList: () => call<Starter[]>('startup_list'),
+  openStartupSettings: () => call<void>('open_startup_settings'),
+  /** Asks where to save the picture. False if the user cancels. */
+  saveCard: (png: Uint8Array) => (inApp ? invoke<boolean>('save_card', png) : call<boolean>('save_card')),
   fossils: (years: number) => call<Item[]>('fossils', { years }),
   suggestions: () => call<Suggestion[]>('suggestions'),
   findClones: (minMb: number, onTick: (t: HuntTick) => void) => call<Army[]>('find_clones', { minMb }, onTick),

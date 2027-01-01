@@ -3,16 +3,17 @@ import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { listen } from '@tauri-apps/api/event';
 import { api, inApp, type Boot, type Groups, type Health, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Suggestion, type Target, type Tick, type UpdateStep } from './api';
 import type { Pool } from './dive';
+import { yearOf } from './summary';
 import { checkDisk, cleaned, scanned, started } from './progress';
 import { ACHIEVEMENTS, type AchievementId } from './achievements';
 
 export type View =
-  | 'check' | 'diet' | 'health' | 'map' | 'boys' | 'fossils' | 'clones' | 'apps' | 'toilet' | 'prefs' | 'weight' | 'report' | 'awards';
+  | 'check' | 'diet' | 'forgotten' | 'health' | 'map' | 'boys' | 'fossils' | 'clones' | 'apps' | 'startup' | 'toilet' | 'prefs' | 'weight' | 'report' | 'awards';
 /** Entries of the menu with their pages. A section has the id of its first page. */
 export const SECTIONS = {
-  check: ['check', 'diet', 'health'],
+  check: ['check', 'diet', 'forgotten', 'health'],
   map: ['map', 'boys', 'fossils', 'clones'],
-  apps: ['apps'],
+  apps: ['apps', 'startup'],
   toilet: ['toilet'],
   prefs: ['prefs', 'weight', 'report', 'awards'],
 } as const satisfies Partial<Record<View, readonly View[]>>;
@@ -281,7 +282,7 @@ async function visit() {
   if (!page || busy()) return;
   app.welcome = false;
   app.leaving = app.about = app.menu = null;
-  if (page === 'weight' || page === 'prefs' || page === 'apps' || page === 'toilet') return go(page);
+  if (page === 'weight' || page === 'health' || page === 'prefs' || page === 'apps' || page === 'toilet') return go(page);
   go('check');
   if (page === 'dropped' || (page === 'again' && app.overview)) scan({ type: page });
   else if (page === 'room' && app.overview) openRoom();
@@ -391,13 +392,20 @@ export async function moved() {
   app.rev++;
 }
 
+/** Mirrors what the engine saves. `when` in Unix seconds; negative to take back a cleanup. */
+export function countCleaned(bytes: number, when = Date.now() / 1000) {
+  const { saved } = app.boot!;
+  const year = yearOf(when);
+  saved.cleaned = Math.max(0, saved.cleaned + bytes);
+  saved.cleaned_in[year] = Math.max(0, (saved.cleaned_in[year] ?? 0) + bytes);
+}
 export async function executePlan() {
   if (!app.plan || app.progress) return;
   app.progress = [0, 0];
   try {
     app.outcome = await api.executePlan(app.plan.token, (t) => { app.progress = t; });
     app.outcome.moved.forEach((id) => selection.delete(id));
-    app.boot!.saved.cleaned += app.outcome.bytes;
+    countCleaned(app.outcome.bytes);
     const gone = new Set(app.outcome.moved.filter((id) => developer.has(id)));
     const dev = app.plan.items.reduce((s, i) => s + (i.id !== null && gone.has(i.id) ? i.size : 0), 0);
     cleaned(app.outcome, app.view, dev, planned, !!app.leaving && tookApp(app.leaving, app.outcome));
@@ -417,7 +425,7 @@ export async function undo(ts: number) {
   const r = await attempt(api.undoBatch(ts));
   undoing = false;
   if (!r) return;
-  app.boot!.saved.cleaned = Math.max(0, app.boot!.saved.cleaned - r.bytes);
+  countCleaned(-r.bytes, ts);
   app.plan = app.leaving = app.room = app.moving = app.outcome = null;
   app.restored = r;
   if (r.bytes >= 10 * gigabyte()) unlock('indecisive');

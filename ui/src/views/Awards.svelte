@@ -1,11 +1,13 @@
 <script lang="ts">
   import Page from '../lib/Page.svelte';
+  import SummaryCard from '../lib/SummaryCard.svelte';
   import { IN_BYTES, LIST, type Achievement, type Group } from '../lib/achievements';
   import { bytes, count, date } from '../lib/format';
   import { t } from '../lib/i18n';
   import { goalOf, valueOf } from '../lib/progress';
   import { app, lang } from '../lib/state.svelte';
 
+  let card = $state(false);
   const got = $derived(app.boot!.saved.achievements);
   const l = $derived(lang() === 'tr' ? 1 : 0);
   const GROUPS: Group[] = ['clean', 'scan', 'secret', 'dev'];
@@ -22,7 +24,7 @@
 </script>
 
 <Page view="awards">
-  {#snippet tools()}<span class="num muted">{t('awards_count', { n: done(total), m: total.length })}</span>{/snippet}
+  {#snippet tools()}{#if app.boot!.saved.cleaned}<button class="btn" onclick={() => (card = true)}>{t('card')}</button>{/if}<span class="num muted">{t('awards_count', { n: done(total), m: total.length })}</span>{/snippet}
   <div class="scroll">
     {#each GROUPS as g (g)}
       {const list = $derived(of(g))}
@@ -49,6 +51,7 @@
     {/each}
   </div>
 </Page>
+<SummaryCard open={card} onclose={() => (card = false)} />
 
 <style>
   h2 { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 12px; }

@@ -13,12 +13,14 @@ export type Pair = readonly [en: string, tr: string];
 const PAGES: Record<View, readonly [Pair, Pair]> = {
   check: [['Overview', 'Genel bakış'], ['', '']],
   diet: [['Junk files', 'Gereksiz dosyalar'], ['Caches, logs and old installers you can throw away.', 'Atabileceğin önbellekler, günlükler ve eski kurulum dosyaları.']],
+  forgotten: [['Forgotten', 'Unutulanlar'], ['Old downloads and screenshots. Nothing is selected for you.', 'Eski indirilenler ve ekran görüntüleri. Seçmek sana kalmış.']],
   health: [['Health', 'Sağlık'], ['How your computer is doing, as far as it tells.', 'Bilgisayarın nasıl, kendisi ne diyorsa o.']],
   map: [['Map', 'Harita'], ['Bigger means more space. Click a folder to look inside.', 'Büyük olan çok yer kaplıyor. İçine bakmak için klasöre tıkla.']],
   boys: [['Large files', 'Büyük dosyalar'], ['Your heaviest single files. He swallowed them whole.', 'Diskindeki en ağır dosyalar. Tek lokmada yutmuş.']],
   fossils: [['Old files', 'Eski dosyalar'], ['Big files you have not changed in years.', 'Yıllardır değiştirmediğin büyük dosyalar.']],
   clones: [['Duplicates', 'Kopyalar'], ['Finds identical files whatever their names, and photos that look alike.', 'Adı farklı olsa da birebir aynı dosyaları ve birbirine benzeyen fotoğrafları bulur.']],
   apps: [['Apps', 'Uygulamalar'], ['Removes an app together with what it left around.', 'Uygulamayı, etrafa bıraktıklarıyla birlikte kaldırır.']],
+  startup: [['At startup', 'Açılışta başlayanlar'], ['What starts on its own when you turn on the computer.', 'Bilgisayarı açınca kendiliğinden başlayanlar.']],
   toilet: [isWindows() ? ['Recycle Bin', 'Geri dönüşüm kutusu'] : ['Trash', 'Çöp sepeti'], ['Removed files wait here until you empty it.', 'Sildiklerin sen boşaltana kadar burada bekler.']],
   prefs: [['General', 'Genel'], ['', '']],
   weight: [['History', 'Geçmiş'], ['See what grew since your last scan. The scale does not lie, he does.', 'Son taramadan beri ne büyümüş, gör. Tartı yalan söylemez, o söyler.']],
@@ -27,7 +29,7 @@ const PAGES: Record<View, readonly [Pair, Pair]> = {
 };
 /** Names of the sections that have several pages. The others are named after their page. */
 const SECTION_NAMES: Partial<Record<Section, Pair>> = {
-  check: ['Clean up', 'Temizle'], map: ['Files', 'Dosyalar'], prefs: ['Settings', 'Ayarlar'],
+  apps: ['Apps', 'Uygulamalar'], check: ['Clean up', 'Temizle'], map: ['Files', 'Dosyalar'], prefs: ['Settings', 'Ayarlar'],
 };
 function isWindows() {
   return navigator.userAgent.includes('Windows');
@@ -103,6 +105,8 @@ const S = {
   v_fine_sub: ['There is no hurry. You can still clear out what you don’t need.', 'Acelen yok. İstersen gereksizleri yine de atabilirsin.'],
   v_plenty: ['You have plenty of space', 'Yerin bol'],
   v_plenty_sub: ['Nothing to worry about.', 'Dert edecek bir şey yok.'],
+  why_more: ['{a} more in use since {d}.', '{d} tarihinden beri {a} doldu.'],
+  why_most: ['Grew most:', 'En çok büyüyen:'],
   v_numbers: ['{p}: {a} free, {u} full', '{p}: {a} boş, {u} dolu'],
   found_all: ['in all scanned files', 'taranan dosyaların toplamı'],
   win_title: ['You can free up {a}', '{a} yer açabilirsin'],
@@ -253,6 +257,8 @@ const S = {
   safe_sub: ['The app that made these will make them again when needed.', 'Bunları oluşturan uygulama gerektiğinde yeniden oluşturur.'],
   careful_sub: ['Only you know whether you still need these.', 'Hâlâ gerekli mi, bunu yalnızca sen bilirsin.'],
   info_sub: ['Large, but must be cleaned with their own tool.', 'Büyükler ama kendi araçlarıyla temizlenmeliler.'],
+  select_all: ['Select all', 'Hepsini seç'],
+  select_none: ['Select none', 'Seçimi kaldır'],
   select_all_safe: ['Select everything safe', 'Güvenli olanların hepsini seç'],
   problem: ['Report a problem', 'Sorun bildir'],
   problem_copied: ['Copied, paste it there', 'Kopyalandı, oraya yapıştır'],
@@ -268,10 +274,16 @@ const S = {
   places: ['{n} places', '{n} yerde'],
   maybe_ate: ['Okay, maybe I ate a little.', 'Tamam, belki azıcık yemiş olabilirim.'],
   untouched: ['Not changed for', 'Şu süredir değişmemiş:'],
+  dl_for: ['Untouched for', 'Şu süredir duran:'],
+  dl_title: ['Downloads', 'İndirilenler'],
+  shots_title: ['Screenshots', 'Ekran görüntüleri'],
+  dl_none: ['Nothing forgotten here. I am impressed.', 'Unutulmuş bir şey yok. Helal olsun.'],
+  dl_none_plain: ['Nothing has been left here that long.', 'Bu kadar uzun süredir duran bir şey yok.'],
+  dl_outside: ['This scan could not look into your Downloads folder.', 'Bu taramada İndirilenler klasörüne bakılamadı.'],
+  months: ['{n} months', '{n} ay'],
   years: ['{n} years', '{n} yıl'],
   year: ['1 year', '1 yıl'],
   weight_one: ['First weigh-in recorded. Scan the same place again to see a trend.', 'İlk tartı kaydedildi. Eğilimi görmek için aynı yeri yeniden tara.'],
-  grown: ['Grew most since the previous scan:', 'Önceki taramadan beri en çok büyüyenler:'],
   room_title: ['How much space to free', 'Ne kadar yer açılsın'],
   room_all: ['Everything', 'Hepsi'],
   room_trash: ['{a} is already waiting in the trash. That space comes back once you empty it.', 'Çöpte zaten {a} bekliyor. Boşaltınca o yer geri gelir.'],
@@ -351,6 +363,15 @@ const S = {
   ag_dev: ['For developers', 'Yazılımcılara'],
   ag_dev_sub: ['Not part of the total.', 'Toplama dahil değil.'],
   ag_secret: ['Secret', 'Gizli'],
+  card: ['Summary card', 'Özet kartı'],
+  card_total: ['All time', 'Toplam'],
+  card_year: ['In {n}', '{n} yılında'],
+  card_since: ['Since {d}', '{d} tarihinden beri'],
+  card_all: ['So far', 'Bugüne kadar'],
+  card_did: ['of junk cleaned up', 'gereksiz dosya temizledim'],
+  card_worth: ['as much as {a}', '{a} kadar yer'],
+  card_private: ['No file names, nothing about you.', 'Kartta dosya adı ya da sana ait bir bilgi yok.'],
+  card_save: ['Save the picture', 'Resmi kaydet'],
   awards_count: ['{n} of {m} unlocked', '{m} başarımdan {n} tanesi açık'],
   p_lang: ['Language', 'Dil'],
   p_theme: ['Theme', 'Tema'],
@@ -446,6 +467,16 @@ const S = {
   a_guess: ['only the name matches', 'yalnızca adı tutuyor'],
   a_used: ['last opened {d}', 'son açılış {d}'],
   a_unknown: ['last opened: unknown', 'son açılış bilinmiyor'],
+  su_one: ['1 thing starts with your computer', 'Bilgisayarınla birlikte 1 şey başlıyor'],
+  su_count: ['{n} things start with your computer', 'Bilgisayarınla birlikte {n} şey başlıyor'],
+  su_how: ['The fewer there are, the faster it is ready. Turning one off does not remove the app, you can still open it yourself.', 'Ne kadar azsa bilgisayar o kadar çabuk hazır olur. Kapattığın uygulama silinmez, istediğinde kendin açarsın.'],
+  su_background: ['Runs in the background', 'Arka planda çalışıyor'],
+  su_opens: ['Opens on its own', 'Kendiliğinden açılıyor'],
+  su_none: ['Nothing starts on its own. Peace and quiet.', 'Kendiliğinden başlayan yok. Oh, mis.'],
+  su_none_plain: ['Nothing starts on its own.', 'Kendiliğinden başlayan bir şey yok.'],
+  su_more: ['macOS does not tell everything without an administrator. The full list is in the settings, under “Login Items”.', 'macOS yönetici izni olmadan hepsini söylemiyor. Tam liste ayarlardaki “Giriş Öğeleri” sayfasında.'],
+  su_more_win: ['Parts of Windows are not listed here.', 'Windows’un kendi parçaları burada yazmaz.'],
+  su_settings: ['Turn off in the settings', 'Ayarlardan kapat'],
   a_sort_used: ['Unused', 'Kullanılmayan'],
   a_remove: ['Remove {a}', '{a} kaldır'],
   a_admin: ['Only an administrator can remove this one. Show it in Finder and drag it to the trash there.', 'Bunu yalnızca yönetici kaldırabilir. Finder’da gösterip oradan çöpe sürükle.'],
@@ -481,6 +512,7 @@ const S = {
   u_still: ['It is still installed', 'Hâlâ kurulu'],
   u_wait_returned: ['If its uninstaller is still open, finish it there and I will notice. If you cancelled it, you can close this.', 'Kaldırıcısı hâlâ açıksa oradan bitir, ben fark ederim. Vazgeçtiysen burayı kapatabilirsin.'],
   u_again: ['Open the uninstaller again', 'Kaldırıcıyı yeniden aç'],
+  close: ['Close', 'Kapat'],
   u_leave: ['Close', 'Kapat'],
   u_gone: ['{n} is gone', '{n} kaldırıldı'],
   u_clean: ['I found nothing it left behind.', 'Geride bıraktığı bir şey bulamadım.'],
@@ -489,8 +521,8 @@ const S = {
   drop: ['Drop it. Let me have a taste.', 'Bırak, bir tadına bakayım.'],
   drop_plain: ['Drop the folder to scan it', 'Taramak için klasörü bırak'],
   p_watch: ['Keep an eye on the disk', 'Diske göz kulak ol'],
-  p_watch_sub: ['Stays in the menu bar after you close the window, tells you when space runs low, and starts with the computer.', 'Pencereyi kapatınca menü çubuğunda kalır, yer azalınca haber verir, bilgisayarla birlikte açılır.'],
-  p_watch_sub_win: ['Stays next to the clock after you close the window, tells you when space runs low, and starts with the computer.', 'Pencereyi kapatınca saatin yanında kalır, yer azalınca haber verir, bilgisayarla birlikte açılır.'],
+  p_watch_sub: ['Stays in the menu bar after you close the window, tells you when space runs low, the disk may fail or your backup is old, and starts with the computer.', 'Pencereyi kapatınca menü çubuğunda kalır, yer azalınca, disk arıza sinyali verince ya da yedeğin eskiyince haber verir, bilgisayarla birlikte açılır.'],
+  p_watch_sub_win: ['Stays next to the clock after you close the window, tells you when space runs low, the disk may fail or your backup is old, and starts with the computer.', 'Pencereyi kapatınca saatin yanında kalır, yer azalınca, disk arıza sinyali verince ya da yedeğin eskiyince haber verir, bilgisayarla birlikte açılır.'],
   p_every: ['Scan by itself', 'Kendi kendine tarasın'],
   p_every_sub: ['The place you scanned last. Only while the window is closed, and not on battery.', 'En son taradığın yeri. Yalnızca pencere kapalıyken, pildeyken değil.'],
   p_alert: ['Tell me when the disk is', 'Disk şu kadar dolunca haber ver'],
@@ -538,6 +570,10 @@ const S = {
   w_grew_plain: ['Your disk is filling up', 'Diskin doluyor'],
   w_grew_most: ['Mostly {n}: {a}.', 'En çok {n}: {a}.'],
   w_jump_body: ['{a} more since yesterday. A scan shows where it went.', 'Dünden beri {a} arttı. Nereye gittiğini tarayınca görürsün.'],
+  w_failing: ['Your disk may fail soon', 'Diskin arıza sinyali veriyor'],
+  w_failing_body: ['Copy your important files to another disk now.', 'Önemli dosyalarını hemen başka bir diske kopyala.'],
+  w_backup: ['Your last backup is old', 'Son yedeğin eski'],
+  w_backup_body: ['It is more than 30 days old. Connect your backup disk.', '30 günden eski. Yedek diskini tak.'],
   w_grew_body: ['{a} more than at the previous scan.', 'Önceki taramadan beri {a} arttı.'],
   spat_total: ['{a} spat out so far', 'Şimdiye kadar {a} tükürdü'],
 } as const satisfies Record<string, Pair>;
@@ -564,9 +600,12 @@ export const pageName = (v: View) => pick(PAGES[v][0]);
 export const pageNote = (v: View) => pick(PAGES[v][1]);
 export const sectionName = (s: Section) => pick(SECTION_NAMES[s] ?? PAGES[s][0]);
 
+/** An amount of space in everyday units, such as "40,000 photos". */
+export const worthUnits = (size: number) => worth(size).map((w) => t(`worth_${w.unit}`, { n: count(w.n) }));
+
 /** For example "Room for about 40,000 photos or 30 hours of video". Empty for small amounts. */
 export function worthLine(size: number) {
-  const [a, b] = worth(size).map((w) => t(`worth_${w.unit}`, { n: count(w.n) }));
+  const [a, b] = worthUnits(size);
   return a && b ? t('worth', { a, b }) : '';
 }
 
@@ -862,6 +901,7 @@ export const scanLine = (sec: number) => pick(CHEWING[Math.floor(sec / 3) % CHEW
 /** Belly's line on each empty page before a scan. */
 const BLUFFS: Partial<Record<View, Pair>> = {
   map: ['A map? You would only get lost.', 'Harita mı? Boş ver, kaybolursun.'],
+  forgotten: ['You still need all of that. Surely.', 'Onların hepsi lazım sana. Kesin.'],
   boys: ['Big files? In here? Come on.', 'Büyük dosya mı? Bende mi? Yok canım.'],
   clones: ['They are all different. I promise.', 'Hepsi birbirinden farklı. Söz.'],
   fossils: ['Nothing old here. Put the shovel down.', 'Burada eski bir şey yok. Küreği bırak.'],

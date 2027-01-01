@@ -64,9 +64,9 @@ Sistemine uyar. İstersen ayarlardan birini seçersin.
 
 | Bölüm | Ne işe yarar |
 |---|---|
-| **Temizle** | Hemen gidebilecekler: önbellekler, günlükler ve eski kurulum dosyaları. Kod yazıyorsan `node_modules`, derleme çıktıları ve paket önbellekleri de. Sağlık sekmesi diskinin ve bataryanın durumunu, yedeğin olup olmadığını söyler |
+| **Temizle** | Hemen gidebilecekler: önbellekler, günlükler ve eski kurulum dosyaları. Kod yazıyorsan `node_modules`, derleme çıktıları ve paket önbellekleri de. Unutulanlar sekmesi aylardır duran indirilenleri ve ekran görüntülerini listeler. Sağlık sekmesi diskinin ve bataryanın durumunu, yedeğin olup olmadığını söyler |
 | **Dosyalar** | Yerin nereye gittiğini gösteren harita, en büyük dosyaların, yıllardır değiştirmediğin büyük dosyalar, kopyalar ve birbirine benzeyen fotoğraflar |
-| **Uygulamalar** | Uygulamayı, geride bıraktıklarıyla birlikte kaldırır |
+| **Uygulamalar** | Uygulamayı, geride bıraktıklarıyla birlikte kaldırır. Bilgisayarla birlikte kendiliğinden başlayanları gösterir |
 | **Çöp sepeti** | Attıklarını geri koyar ya da boşaltıp yeri açar |
 | **Ayarlar** | Geçen seferden beri ne büyümüş, rapor ve başarımlar da burada |
 

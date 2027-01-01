@@ -8,7 +8,7 @@
   import { failure, refusal, t, tj } from './i18n';
   import { expand, rise } from './motion';
   import { checkGoals } from './progress';
-  import { app, attempt, complain, moved } from './state.svelte';
+  import { app, attempt, complain, countCleaned, moved } from './state.svelte';
 
   let { it, onclose }: { it: { ids: number[]; size: number; running: boolean }; onclose: () => void } = $props();
   let disks = $state.raw<Disk[] | null>(null);
@@ -28,7 +28,7 @@
     it.running = true;
     try {
       done = await api.executeMove(job!.token, (x) => (tick = x));
-      app.boot!.saved.cleaned += done.bytes;
+      countCleaned(done.bytes);
       checkGoals();
       await moved();
     } catch (e) {

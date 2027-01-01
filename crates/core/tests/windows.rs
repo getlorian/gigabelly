@@ -311,3 +311,19 @@ fn the_disk_tells_its_condition() {
     println!("{h:?}");
     assert_ne!(h.drive.state, health::State::Unknown);
 }
+
+#[test]
+fn startup_entries_follow_the_switch_of_the_user() {
+    const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    const SWITCH: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    let name = format!("BellyTest{}", std::process::id());
+    let reg = |args: &[&str]| assert!(Command::new("reg").args(args).output().unwrap().status.success(), "{args:?}");
+    let listed = || startup::list().iter().any(|s| s.name == name);
+    reg(&["add", RUN, "/v", &name, "/d", r"C:\BellyTest\none.exe /min", "/f"]);
+    let on = listed();
+    reg(&["add", SWITCH, "/v", &name, "/t", "REG_BINARY", "/d", "030000000000000000000000", "/f"]);
+    let off = listed();
+    reg(&["delete", RUN, "/v", &name, "/f"]);
+    reg(&["delete", SWITCH, "/v", &name, "/f"]);
+    assert!(on && !off, "{on} {off}");
+}

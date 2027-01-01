@@ -71,6 +71,8 @@ pub struct Saved {
     pub tally: BTreeMap<String, u64>,
     /// Bytes moved to the trash over all time.
     pub cleaned: u64,
+    /// The same by calendar year (UTC). Missing for years before this was counted.
+    pub cleaned_in: BTreeMap<i64, u64>,
     pub last_open: u64,
     pub keep: Vec<Keep>,
     /// How urgent the last notification of a full disk was, by `Disk::id`. Disks with
@@ -86,6 +88,11 @@ pub struct Saved {
     /// Time of the last update check, and the last version the user was notified of.
     pub checked: u64,
     pub announced: String,
+    /// Time of the last health check in the background, and the problems the user was
+    /// notified of.
+    pub health_checked: u64,
+    pub disk_failing: bool,
+    pub backup_old: bool,
     /// Version that is being installed. Empty otherwise.
     pub installing: String,
 }
@@ -122,6 +129,7 @@ fn salvage(json: &[u8]) -> Option<Saved> {
         achievements: part(&v, "achievements").unwrap_or_default(),
         tally: part(&v, "tally").unwrap_or_default(),
         cleaned: part(&v, "cleaned").unwrap_or_default(),
+        cleaned_in: part(&v, "cleaned_in").unwrap_or_default(),
         last_open: part(&v, "last_open").unwrap_or_default(),
         alerts: part(&v, "alerts").unwrap_or_default(),
         keep_lost: part(&v, "keep_lost").unwrap_or_default(),
@@ -129,6 +137,9 @@ fn salvage(json: &[u8]) -> Option<Saved> {
         only: part(&v, "only").unwrap_or_default(),
         checked: part(&v, "checked").unwrap_or_default(),
         announced: part(&v, "announced").unwrap_or_default(),
+        health_checked: part(&v, "health_checked").unwrap_or_default(),
+        disk_failing: part(&v, "disk_failing").unwrap_or_default(),
+        backup_old: part(&v, "backup_old").unwrap_or_default(),
         installing: part(&v, "installing").unwrap_or_default(),
     })
 }
@@ -138,7 +149,29 @@ pub fn is_key(s: &str) -> bool {
     (1..=32).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
 }
 
+/// Calendar year of a time in Unix seconds.
+fn year(secs: u64) -> i64 {
+    // Days since March 1 of year 0, in eras of 400 years.
+    let days = (secs / 86_400) as i64 + 719_468;
+    let of_era = days % 146_097;
+    let years = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * years + years / 4 - years / 100);
+    // January and February are at the end of such a year.
+    days / 146_097 * 400 + years + i64::from(of_year >= 306)
+}
+
 impl Saved {
+    pub fn count_cleaned(&mut self, bytes: u64, now: u64) {
+        self.cleaned += bytes;
+        *self.cleaned_in.entry(year(now)).or_default() += bytes;
+    }
+    /// Takes back a cleanup made at `then`.
+    pub fn uncount_cleaned(&mut self, bytes: u64, then: u64) {
+        self.cleaned = self.cleaned.saturating_sub(bytes);
+        if let Some(n) = self.cleaned_in.get_mut(&year(then)) {
+            *n = n.saturating_sub(bytes);
+        }
+    }
     /// Raises counters to `values`. A counter never goes down.
     pub fn raise(&mut self, values: BTreeMap<String, u64>) {
         for (k, v) in values {
@@ -184,6 +217,18 @@ impl Store {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn counts_by_calendar_year() {
+        // Last second of 2026, first of 2027, and around February 29, 2028.
+        assert_eq!([0, 1_798_761_599, 1_798_761_600, 1_835_395_200, 1_835_481_600].map(year), [1970, 2026, 2027, 2028, 2028]);
+        let mut s = Saved::default();
+        s.count_cleaned(50, 1_798_761_599);
+        s.count_cleaned(30, 1_798_761_600);
+        // Undone in the new year, but made in the old one.
+        s.uncount_cleaned(20, 1_798_761_599);
+        assert_eq!((s.cleaned, s.cleaned_in[&2026], s.cleaned_in[&2027]), (60, 30, 30));
+    }
 
     fn saved(dir: &std::path::Path) -> PathBuf {
         let file = dir.join("state.json");

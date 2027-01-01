@@ -9,7 +9,7 @@
   import Mascot from '../lib/Mascot.svelte';
   import Scope from '../lib/Scope.svelte';
   import { api, type Access, type Kind, type Place, type Target, type Weigh } from '../lib/api';
-  import { bytes, count, dateTime, diskName, percent, placeName, shortPath, splitBytes } from '../lib/format';
+  import { bytes, count, date, dateTime, diskName, percent, placeName, shortPath, splitBytes } from '../lib/format';
   import { forecast, denial, kindName, moodLine, scanLine, t, tj } from '../lib/i18n';
   import { expand, numberMs, rise } from '../lib/motion';
   import { verdict } from '../lib/space';
@@ -61,8 +61,9 @@
   let stayed = $state(0);
   let binned = $state(0);
   let past = $state.raw<Weigh['points']>([]);
-  /** What grew most since the previous scan. */
-  let grown = $state.raw<Weigh['changes']>([]);
+  /** How much was added over about a week, and what grew most. */
+  let recent = $state.raw<Weigh['recent']>(null);
+  const grown = $derived((recent?.grown ?? []).filter((g) => g.after - g.before > 5e8).slice(0, 2));
   /** Both amounts above have been measured. */
   let known = $state(false);
   const details = $derived(app.details ?? (known && winSize <= 50e6 && binned <= 1e8));
@@ -91,7 +92,7 @@
     attempt(api.places()).then((p) => { spots = (p ?? []).sort((a, b) => a.root.localeCompare(b.root)); });
     const room = attempt(api.makeRoom(ALL)).then((r) => { winSize = r?.size ?? 0; stayed = r?.stuck.reduce((a, s) => a + (s.tried ? s.size : 0), 0) ?? 0; });
     Promise.all([bin, room]).then(() => (known = true));
-    attempt(api.history()).then((h) => { past = h?.points ?? []; grown = (h?.changes ?? []).filter((c) => c.after - c.before > 5e8).slice(0, 3); });
+    attempt(api.history()).then((h) => { past = h?.points ?? []; recent = h?.recent ?? null; });
   });
 
   const kind = $derived(o?.kinds.find((k) => k.kind === focus));
@@ -181,6 +182,11 @@
           <p class="big-number num">{big[0]}<small>{big[1]}</small></p>
           <p class="lead muted">{placeName(o.root)}</p>
         {/if}
+        {#if recent && recent.more >= 1e9}
+          <p class="why num" transition:expand>{t('why_more', { a: bytes(recent.more), d: date(recent.since) })}
+            {#if grown.length}{t('why_most')}
+              {#each grown as g, i (g.path)}{i ? ', ' : ' '}{#if g.id !== null}<button class="link" onclick={() => openInMap(g.id!)}>{g.name}</button>{:else}{g.name}{/if}&nbsp;(+{bytes(g.after - g.before)}){/each}{/if}</p>
+        {/if}
         {#if old}<p class="when muted">{t('scanned_at', { d: dateTime(o.scan) })} <button class="link" onclick={() => scan({ type: 'again' })}>{t('refresh')}</button></p>{/if}
         {#if winSize > 50e6}
           <div class="hold" transition:expand>
@@ -235,10 +241,6 @@
                 <ItemRow item={s} selectable quote={jokes() ? denial(s) : undefined} />
               {/each}
             </ul>
-            {#if grown.length}
-              <p class="foot muted">{t('grown')}
-                {#each grown as g, i (g.path)}{i ? ', ' : ' '}{#if g.id !== null}<button class="link" onclick={() => openInMap(g.id!)}>{g.name}</button>{:else}{g.name}{/if}&nbsp;<span class="num">+{bytes(g.after - g.before)}</span>{/each}</p>
-            {/if}
             {#if trend}<p class="foot muted">{trend}</p>{/if}
           </div>
         {/if}
@@ -310,6 +312,7 @@
   .failing path { fill: none; stroke: var(--ink-on-danger); stroke-width: 1.9; stroke-linecap: round; }
   .failing span { color: var(--accent-text); }
   .head { align-self: flex-start; margin: 34px 0 10px 4px; }
+  .why { margin-top: 14px; font-size: var(--note); text-align: center; text-wrap: balance; }
   .when { font-size: var(--small); margin-top: 6px; }
   .foot { font-size: var(--small); text-align: center; margin-top: 16px; }
   .link { border: 0; background: none; padding: 0; color: var(--accent-text); font-size: inherit; }

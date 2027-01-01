@@ -27,16 +27,18 @@
   import Check from './views/Check.svelte';
   import Clones from './views/Clones.svelte';
   import Diet from './views/Diet.svelte';
+  import Forgotten from './views/Forgotten.svelte';
   import Fossils from './views/Fossils.svelte';
   import Health from './views/Health.svelte';
   import Map from './views/Map.svelte';
   import Prefs from './views/Prefs.svelte';
   import Report from './views/Report.svelte';
+  import Startup from './views/Startup.svelte';
   import Toilet from './views/Toilet.svelte';
   import Weight from './views/Weight.svelte';
 
   /** Pages on which files can be selected. They share one selection. */
-  const PICKING: View[] = ['check', 'map', 'boys', 'diet', 'clones', 'fossils'];
+  const PICKING: View[] = ['check', 'map', 'boys', 'diet', 'forgotten', 'clones', 'fossils'];
   /** Before the first scan, the start page shows nothing but the choice of what to scan. */
   const tabs = $derived(app.view === 'check' && (!app.overview || app.scanning) ? [] : tabsOf(app.view));
   let failed = $state('');
@@ -63,6 +65,7 @@
       full_other: raw('w_full_other'), full_other_body: raw('w_full_plain'),
       full_title: raw('w_full'), full_body: raw(j ? 'w_full_body' : 'w_full_plain'), full_more: raw('w_full_more'), full_trash: raw('w_full_trash'),
       grew_title: raw(j ? 'w_grew' : 'w_grew_plain'), grew_body: raw('w_grew_body'), grew_most: raw('w_grew_most'), jump_body: raw('w_jump_body'),
+      failing_title: raw('w_failing'), failing_body: raw('w_failing_body'), backup_title: raw('w_backup'), backup_body: raw('w_backup_body'),
       update_title: raw('w_update'), update_body: raw('w_update_body'),
     }).catch(console.warn);
   });
@@ -118,8 +121,10 @@
       {:else if app.view === 'boys'}<Boys />
       {:else if app.view === 'clones'}<Clones />
       {:else if app.view === 'diet'}<Diet />
+      {:else if app.view === 'forgotten'}<Forgotten />
       {:else if app.view === 'health'}<Health />
       {:else if app.view === 'apps'}<Apps />
+      {:else if app.view === 'startup'}<Startup />
       {:else if app.view === 'fossils'}<Fossils />
       {:else if app.view === 'weight'}<Weight />
       {:else if app.view === 'toilet'}<Toilet />

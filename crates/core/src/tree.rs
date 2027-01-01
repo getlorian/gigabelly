@@ -37,6 +37,10 @@ impl Node {
     pub fn is_dir(&self) -> bool {
         self.flags & F_DIR != 0
     }
+    /// A directory whose contents are in the tree.
+    pub fn is_listed(&self) -> bool {
+        self.is_dir() && self.flags & (F_REMOVED | F_DENIED | F_SKIPPED) == 0
+    }
     pub fn is_removed(&self) -> bool {
         self.flags & F_REMOVED != 0
     }

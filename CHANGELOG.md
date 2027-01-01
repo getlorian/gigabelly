@@ -6,7 +6,11 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 
 **Yeni**
 - Temizle bölümünde "Sağlık" sekmesi: diskin sorun bildiriyor mu, ne kadar yıpranmış, kaç saat çalışmış, batarya ilk günkü gücünün ne kadarını koruyor ve Time Machine ya da Dosya Geçmişi açık mı. Yalnızca sistemin yönetici izni istemeden söylediklerini okur, gerisine "bilinmiyor" der
-- Disk arıza sinyali verirse ana sayfada uyarı çıkıyor
+- Disk arıza sinyali verirse ana sayfada uyarı çıkıyor. "Diske göz kulak ol" açıksa pencere kapalıyken de bir kez haber veriyor, son yedek 30 günden eskiyse de
+- Ana sayfa diskin neden dolduğunu söylüyor: yaklaşık bir hafta önceki taramadan beri ne kadar dolduğu ve en çok neyin büyüdüğü. Ada tıklayınca haritada açılıyor
+- Temizle bölümünde "Unutulanlar" sekmesi: 3 ay, 6 ay ya da 1 yıldır İndirilenler klasöründe duran dosya ve klasörler ile masaüstünde ve Resimler'de kalmış ekran görüntüleri. Yeni inen ama tarihi eski görünen dosyalar listeye girmiyor, hiçbir şey kendiliğinden seçilmiyor. Alt klasörlere koyduğun ekran görüntülerine bakmıyor
+- Uygulamalar bölümünde "Açılışta başlayanlar" sekmesi: bilgisayarla birlikte kendiliğinden başlayan uygulamalar ve arka plan parçaları, kapatmak için ayarlara giden bir düğmeyle. GigaBelly kendisi bir şey kapatmıyor. macOS yönetici izni olmadan hepsini söylemediği için liste eksik olabilir
+- Başarımlar sayfasında "Özet kartı": ne kadar temizlediğini gösteren, paylaşılabilir bir resim. Dosya adı içermiyor. Yıllara göre sayım bu sürümle başlıyor, daha eskisi toplamda görünüyor
 
 **Değişti**
 - Menüde 13 sayfa yerine 5 bölüm var: Temizle, Dosyalar, Uygulamalar, Çöp sepeti ve Ayarlar. Öteki sayfalar bu bölümlerin içinde sekme oldu, hiçbiri kaldırılmadı
