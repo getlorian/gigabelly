@@ -8,6 +8,8 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 - Menüde 13 sayfa yerine 5 bölüm var: Temizle, Dosyalar, Uygulamalar, Çöp sepeti ve Ayarlar. Öteki sayfalar bu bölümlerin içinde sekme oldu, hiçbiri kaldırılmadı
 - Sayfaların tek ve düz bir adı var. "Özellik isimleri" ayarı bu yüzden kalktı
 - Yazılımcı artıkları "Gereksiz dosyalar" sayfasında ayrı bir bölüm. Böyle dosyalar yoksa görünmüyor. Ana sayfadaki listeden silinenler de artık yazılımcı başarımlarına sayılıyor
+- Ana sayfada yalnızca toplam, temizlenebilecek alan ve çöp görünüyor. Dosya türleri ve en büyük dosyalar "Ayrıntılar"ın altında. İlk açılışta tek bir düğme var, öteki seçenekler "Başka bir yeri tara"nın altında
+- Temizlik bitince çöp oradan boşaltılabiliyor. Kalıcı silmeden önce yine soruyor ve çöpte başka şeyler de varsa yalnızca buradan atılanlar seçili geliyor
 - "Eğlence zabıtası" başarımı için Belly'nin yorumlarını kapatmak yetiyor
 
 **Düzeltildi**

@@ -81,6 +81,10 @@ export const app = $state({
   moving: null as { ids: number[]; size: number; running: boolean } | null,
   /** The app whose parts are being chosen for removal. */
   leaving: null as Leaving | null,
+  /** The trash page should ask at once whether to empty the trash. */
+  emptying: false,
+  /** The details on the start page are open. `null` until the user has decided. */
+  details: null as boolean | null,
   plan: null as Plan | null,
   progress: null as [number, number] | null,
   outcome: null as Outcome | null,
