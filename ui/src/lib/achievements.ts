@@ -34,8 +34,8 @@ export const ACHIEVEMENTS = {
   photos_1000: { group: 'clean', name: ['Photo editor', 'Fotoğraf editörü'], how: ['Remove 1,000 look-alike photos', '1.000 benzer fotoğraf sil'], goal: ['photos', 1000] },
   apps_10: { group: 'clean', name: ['Not on the guest list', 'Davetli değildi'], how: ['Uninstall 10 apps', '10 uygulama kaldır'], goal: ['apps', 10] },
   apps_40: { group: 'clean', name: ['Buffet closed', 'Büfe kapandı'], how: ['Uninstall 40 apps', '40 uygulama kaldır'], goal: ['apps', 40] },
-  fossils_25: { group: 'clean', name: ['Museum thief', 'Müze hırsızı'], how: ['Remove 25 pieces from the Fossil Museum', 'Fossil Museum’dan 25 parça sil'], goal: ['fossils', 25] },
-  fossils_250: { group: 'clean', name: ['The museum is empty', 'Müze boşaldı'], how: ['Remove 250 pieces from the Fossil Museum', 'Fossil Museum’dan 250 parça sil'], goal: ['fossils', 250] },
+  fossils_25: { group: 'clean', name: ['Museum thief', 'Müze hırsızı'], how: ['Remove 25 items from “Old files”', '“Eski dosyalar”dan 25 öğe sil'], goal: ['fossils', 25] },
+  fossils_250: { group: 'clean', name: ['The museum is empty', 'Müze boşaldı'], how: ['Remove 250 items from “Old files”', '“Eski dosyalar”dan 250 öğe sil'], goal: ['fossils', 250] },
 
   weeks_10: { group: 'scan', name: ['Regular check-up', 'Düzenli kontrol'], how: ['Scan in 10 different weeks', '10 ayrı haftada tarama yap'], goal: ['weeks', 10] },
   weeks_26: { group: 'scan', name: ['Half a year on the scale', 'Yarım yıl tartıda'], how: ['Scan in 26 different weeks', '26 ayrı haftada tarama yap'], goal: ['weeks', 26] },
@@ -43,12 +43,12 @@ export const ACHIEVEMENTS = {
   year: { group: 'scan', name: ['One year together', 'Birlikte bir yıl'], how: ['Use GigaBelly for a year', 'GigaBelly’yi bir yıldır kullan'], goal: ['days', 365] },
   files_10m: { group: 'scan', name: ['He counted them all', 'Tek tek saydı'], how: ['Scan 10 million files in total', 'Toplamda 10 milyon dosya tara'], goal: ['files', 10_000_000] },
   files_100m: { group: 'scan', name: ['Lost count twice', 'İki kere şaşırdı'], how: ['Scan 100 million files in total', 'Toplamda 100 milyon dosya tara'], goal: ['files', 100_000_000] },
-  deep: { group: 'scan', name: ['Is there a bottom?', 'Bunun dibi var mı?'], how: ['Go 12 folders deep in the Belly Map', 'Belly Map’te 12 klasör derine in'] },
+  deep: { group: 'scan', name: ['Is there a bottom?', 'Bunun dibi var mı?'], how: ['Go 12 folders deep in the map', 'Haritada 12 klasör derine in'] },
   only_child: { group: 'scan', name: ['Only child', 'Tek çocuk'], how: ['Search for duplicates from 1 MB and find none', '1 MB’tan başlayarak kopya ara, hiç bulama'] },
 
   heavy_modules: { group: 'dev', name: ['Heaviest object in the universe', 'Evrenin en ağır cismi'], how: ['Have 10 GB of node_modules', '10 GB node_modules biriktir'] },
-  dev_50: { group: 'dev', name: ['Works on my machine', 'Bende çalışıyor'], how: ['Clean 50 GB on the Dev Calories page', 'Dev Calories sayfasından 50 GB temizle'], goal: ['dev', 50] },
-  dev_250: { group: 'dev', name: ['Rebuild everything', 'Baştan derle'], how: ['Clean 250 GB on the Dev Calories page', 'Dev Calories sayfasından 250 GB temizle'], goal: ['dev', 250] },
+  dev_50: { group: 'dev', name: ['Works on my machine', 'Bende çalışıyor'], how: ['Clean 50 GB of developer leftovers', '50 GB yazılımcı artığı temizle'], goal: ['dev', 50] },
+  dev_250: { group: 'dev', name: ['Rebuild everything', 'Baştan derle'], how: ['Clean 250 GB of developer leftovers', '250 GB yazılımcı artığı temizle'], goal: ['dev', 250] },
   polyglot: { group: 'dev', name: ['One of each', 'Her birinden bir tane'], how: ['Have 6 kinds of developer leftovers at once', 'Aynı anda 6 çeşit yazılımcı artığın olsun'] },
 
   stop_poking: { group: 'secret', name: ['Stop poking my belly.', 'Göbeğimi dürtme artık.'], how: ['Poke Belly 50 times in a row', 'Belly’yi arka arkaya 50 kez dürt'] },

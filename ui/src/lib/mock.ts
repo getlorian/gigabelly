@@ -5,7 +5,7 @@ const q = new URLSearchParams(location.hash.slice(1));
 const G = 1e9;
 const settings: Settings = {
   lang: (q.get('lang') as Settings['lang']) ?? 'auto', theme: (q.get('theme') as Settings['theme']) ?? 'system',
-  names: (q.get('names') as Settings['names']) ?? 'belly', jokes: q.get('jokes') !== '0', appetite: 'normal', mascot: 'belly', watch: q.has('watch'), every: 'week', alert: 90, updates: true,
+  jokes: q.get('jokes') !== '0', appetite: 'normal', mascot: 'belly', watch: q.has('watch'), every: 'week', alert: 90, updates: true,
 };
 const total = 994 * G;
 const used = total * (Number(q.get('full') ?? 81) / 100);
@@ -185,7 +185,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
       }
       return;
     }
-    case 'glance_apps': return [...apps.apps.map((x) => ({ path: x.store ? x.id : x.parts[0]!.path, name: x.name, id: '' })), { path: '/Applications/Spotify.app', name: 'Spotify', id: 'com.spotify.client' }];
+    case 'glance_apps': return apps.apps.map((x) => ({ path: x.store ? x.id : x.parts[0]!.path, name: x.name, id: x.id }));
     case 'app_icon': return badge(a.path as string);
     case 'list_apps': for (let i = 0; a.fresh && i < 10; i++) { tick({ stage: 0, done: i, total: 10 }); await wait(Number(q.get('slow') ?? 50)); } return apps;
     case 'plan_apps': {

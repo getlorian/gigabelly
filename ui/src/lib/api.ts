@@ -8,7 +8,6 @@ export interface Disk { name: string; mount: string; fs: string; total: number; 
 export interface Settings {
   lang: 'auto' | 'tr' | 'en';
   theme: 'system' | 'dark' | 'light';
-  names: 'belly' | 'plain';
   jokes: boolean;
   appetite: 'nibble' | 'normal' | 'feast';
   mascot: string;

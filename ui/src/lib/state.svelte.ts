@@ -1,13 +1,30 @@
 import { note } from './trouble';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { listen } from '@tauri-apps/api/event';
-import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Target, type Tick, type UpdateStep } from './api';
+import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Suggestion, type Target, type Tick, type UpdateStep } from './api';
 import type { Pool } from './dive';
 import { checkDisk, cleaned, scanned, started } from './progress';
 import { ACHIEVEMENTS, type AchievementId } from './achievements';
 
 export type View =
-  | 'check' | 'map' | 'boys' | 'clones' | 'diet' | 'dev' | 'apps' | 'fossils' | 'weight' | 'toilet' | 'report' | 'awards' | 'prefs';
+  | 'check' | 'diet' | 'map' | 'boys' | 'fossils' | 'clones' | 'apps' | 'toilet' | 'prefs' | 'weight' | 'report' | 'awards';
+/** Entries of the menu with their pages. A section has the id of its first page. */
+export const SECTIONS = {
+  check: ['check', 'diet'],
+  map: ['map', 'boys', 'fossils', 'clones'],
+  apps: ['apps'],
+  toilet: ['toilet'],
+  prefs: ['prefs', 'weight', 'report', 'awards'],
+} as const satisfies Partial<Record<View, readonly View[]>>;
+export type Section = keyof typeof SECTIONS;
+export const MENU = Object.keys(SECTIONS) as Section[];
+const has = (s: Section, v: View) => (SECTIONS[s] as readonly View[]).includes(v);
+export const sectionOf = (v: View) => MENU.find((s) => has(s, v))!;
+/** Pages that share a section with `v`, or an empty list if it has only one. */
+export const tabsOf = (v: View): readonly View[] => {
+  const all = SECTIONS[sectionOf(v)];
+  return all.length > 1 ? all : [];
+};
 
 export interface Leaving {
   name: string; path?: string; note: string; locked: Refusal | null; parts: Part[]; picked: SvelteSet<number>;
@@ -56,7 +73,7 @@ export const app = $state({
   twin: false,
   /** The mascot has arrived at `place`. */
   seated: false,
-  /** File type to open Big Boys with. */
+  /** File type that the page for large files opens with. */
   boysKind: '' as Kind | '',
   /** The cleanup list, and how much space it should free. Kept here because the list is closed while the confirmation is open. */
   room: null as RoomState | null,
@@ -130,6 +147,11 @@ export function toggle(item: Item) {
 export function dropGrouped() {
   for (const id of grouped) selection.delete(id);
   grouped.clear();
+}
+/** Items found by a rule for developers, for the achievements. */
+const developer = new Set<number>();
+export function noteDeveloper(found: Suggestion[]) {
+  for (const s of found) if (s.menu === 'dev') s.items.forEach((i) => developer.add(i));
 }
 /** Deselects what was removed or is protected now. */
 async function prune() {
@@ -271,6 +293,7 @@ export const onWindows = () => app.boot?.os === 'windows';
 async function reload() {
   selection.clear();
   grouped.clear();
+  developer.clear();
   app.menu = app.hot = null;
   // Moving does not depend on the ids of the old scan once it runs.
   if (!app.progress) app.leaving = app.plan = app.room = null;
@@ -296,7 +319,7 @@ export async function openPlace(id: number) {
 export async function savePrefs() {
   const s = settings();
   await attempt(api.saveSettings($state.snapshot(s)));
-  if (!s.jokes && s.names === 'plain') unlock('fun_police');
+  if (!s.jokes) unlock('fun_police');
 }
 
 export async function scan(target: Target) {
@@ -365,7 +388,9 @@ export async function executePlan() {
     app.outcome = await api.executePlan(app.plan.token, (t) => { app.progress = t; });
     app.outcome.moved.forEach((id) => selection.delete(id));
     app.boot!.saved.cleaned += app.outcome.bytes;
-    cleaned(app.outcome, app.view, planned, !!app.leaving && tookApp(app.leaving, app.outcome));
+    const gone = new Set(app.outcome.moved.filter((id) => developer.has(id)));
+    const dev = app.plan.items.reduce((s, i) => s + (i.id !== null && gone.has(i.id) ? i.size : 0), 0);
+    cleaned(app.outcome, app.view, dev, planned, !!app.leaving && tookApp(app.leaving, app.outcome));
   } catch (e) {
     complain(e);
     app.plan = null;

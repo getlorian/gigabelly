@@ -1,29 +1,32 @@
 import type { Mood } from '../mascot';
 import type { Known } from './about';
 import type { Item, Kind, Refusal } from './api';
-import { app, jokes, lang, type View } from './state.svelte';
+import { jokes, lang, type Section, type View } from './state.svelte';
 import { daysLeft, type Point } from './trend';
 import { brief } from './trouble';
 
 export type Pair = readonly [en: string, tr: string];
 
-/** Brand name, then the plain name in both languages, then a one-line subtitle. */
-export const NAMES: Record<View, readonly [string, Pair, Pair]> = {
-  check: ['Belly Check', ['Disk overview', 'Disk özeti'], ['', '']],
-  map: ['Belly Map', ['Where the space went', 'Yer nereye gitmiş'], ['Bigger means more space. Click a folder to look inside.', 'Büyük olan çok yer kaplıyor. İçine bakmak için klasöre tıkla.']],
-  boys: ['Big Boys', ['Largest files', 'En büyük dosyalar'], ['Your heaviest single files. He swallowed them whole.', 'Diskindeki en ağır dosyalar. Tek lokmada yutmuş.']],
-  clones: ['Clone Army', ['Duplicate files', 'Kopya dosyalar'], ['Finds identical files whatever their names, and photos that look alike.', 'Adı farklı olsa da birebir aynı dosyaları ve birbirine benzeyen fotoğrafları bulur.']],
-  diet: ['Belly Diet', ['Junk cleanup', 'Gereksizleri temizle'], ['Caches, logs and old installers you can throw away.', 'Atabileceğin önbellekler, günlükler ve eski kurulum dosyaları.']],
-  dev: ['Dev Calories', ['Developer cleanup', 'Yazılımcı temizliği'], ['For developers: node_modules, build output and package caches.', 'Yazılımcılar için: node_modules, derleme çıktıları ve paket önbellekleri.']],
-  apps: ['App Buffet', ['Uninstall apps', 'Uygulama kaldır'], ['Removes an app together with what it left around.', 'Uygulamayı, etrafa bıraktıklarıyla birlikte kaldırır.']],
-  fossils: ['Fossil Museum', ['Old, forgotten files', 'Eski, unutulmuş dosyalar'], ['Big files you have not changed in years.', 'Yıllardır değiştirmediğin büyük dosyalar.']],
-  weight: ['Weight History', ['Growth over time', 'Zamanla ne kadar doldu'], ['See what grew since your last scan. The scale does not lie, he does.', 'Son taramadan beri ne büyümüş, gör. Tartı yalan söylemez, o söyler.']],
-  toilet: ['The Toilet', [app_isWin() ? 'Recycle Bin' : 'Trash', app_isWin() ? 'Geri dönüşüm kutusu' : 'Çöp sepeti'], ['Removed files wait here until you empty it.', 'Sildiklerin sen boşaltana kadar burada bekler.']],
-  report: ['Chonk Report', ['Save a report', 'Rapor al'], ['Save the scan as a file, for your boss or your conscience.', 'Taramayı dosya olarak kaydet. Patronun için ya da vicdanın için.']],
-  awards: ['Trophy Fridge', ['Achievements', 'Başarımlar'], ['Small prizes. Kept on this computer only.', 'Ufak ödüller. Yalnızca bu bilgisayarda saklanır.']],
-  prefs: ['Belly Preferences', ['Settings', 'Ayarlar'], ['', '']],
+/** Name of a page and a one-line subtitle, which may be empty. */
+const PAGES: Record<View, readonly [Pair, Pair]> = {
+  check: [['Overview', 'Genel bakış'], ['', '']],
+  diet: [['Junk files', 'Gereksiz dosyalar'], ['Caches, logs and old installers you can throw away.', 'Atabileceğin önbellekler, günlükler ve eski kurulum dosyaları.']],
+  map: [['Map', 'Harita'], ['Bigger means more space. Click a folder to look inside.', 'Büyük olan çok yer kaplıyor. İçine bakmak için klasöre tıkla.']],
+  boys: [['Large files', 'Büyük dosyalar'], ['Your heaviest single files. He swallowed them whole.', 'Diskindeki en ağır dosyalar. Tek lokmada yutmuş.']],
+  fossils: [['Old files', 'Eski dosyalar'], ['Big files you have not changed in years.', 'Yıllardır değiştirmediğin büyük dosyalar.']],
+  clones: [['Duplicates', 'Kopyalar'], ['Finds identical files whatever their names, and photos that look alike.', 'Adı farklı olsa da birebir aynı dosyaları ve birbirine benzeyen fotoğrafları bulur.']],
+  apps: [['Apps', 'Uygulamalar'], ['Removes an app together with what it left around.', 'Uygulamayı, etrafa bıraktıklarıyla birlikte kaldırır.']],
+  toilet: [isWindows() ? ['Recycle Bin', 'Geri dönüşüm kutusu'] : ['Trash', 'Çöp sepeti'], ['Removed files wait here until you empty it.', 'Sildiklerin sen boşaltana kadar burada bekler.']],
+  prefs: [['General', 'Genel'], ['', '']],
+  weight: [['History', 'Geçmiş'], ['See what grew since your last scan. The scale does not lie, he does.', 'Son taramadan beri ne büyümüş, gör. Tartı yalan söylemez, o söyler.']],
+  report: [['Report', 'Rapor'], ['Save the scan as a file, for your boss or your conscience.', 'Taramayı dosya olarak kaydet. Patronun için ya da vicdanın için.']],
+  awards: [['Achievements', 'Başarımlar'], ['Small prizes. Kept on this computer only.', 'Ufak ödüller. Yalnızca bu bilgisayarda saklanır.']],
 };
-function app_isWin() {
+/** Names of the sections that have several pages. The others are named after their page. */
+const SECTION_NAMES: Partial<Record<Section, Pair>> = {
+  check: ['Clean up', 'Temizle'], map: ['Files', 'Dosyalar'], prefs: ['Settings', 'Ayarlar'],
+};
+function isWindows() {
   return navigator.userAgent.includes('Windows');
 }
 
@@ -156,6 +159,8 @@ const S = {
   show_list: ['Show the list', 'Listeyi göster'],
   done_nothing: ['Nothing was moved', 'Hiçbir şey taşınmadı'],
   all_types: ['All types', 'Bütün türler'],
+  dev_title: ['Developer leftovers', 'Yazılımcı artıkları'],
+  dev_sub: ['node_modules, build output and package caches.', 'node_modules, derleme çıktıları ve paket önbellekleri.'],
   empty_list: ['Nothing here. Suspicious.', 'Burada bir şey yok. Şüpheli.'],
   empty_plain: ['Nothing found.', 'Bir şey bulunamadı.'],
   hunt: ['Find duplicates', 'Kopyaları bul'],
@@ -277,8 +282,6 @@ const S = {
   awards_count: ['{n} of {m} unlocked', '{m} başarımdan {n} tanesi açık'],
   p_lang: ['Language', 'Dil'],
   p_theme: ['Theme', 'Tema'],
-  p_names: ['Feature names', 'Özellik isimleri'],
-  p_names_sub: ['Belly shows both his own name and the plain one.', 'Belly seçiliyken kendi adıyla düz adı birlikte yazar.'],
   p_jokes: ["Belly's comments", "Belly'nin yorumları"],
   p_jokes_sub: ['Excuses, denials and achievement pop-ups.', 'Bahaneler, inkârlar ve başarım bildirimleri.'],
   p_appetite: ['Scan speed', 'Tarama hızı'],
@@ -301,7 +304,6 @@ const S = {
   auto: ['System', 'Sistem'],
   dark: ['Dark', 'Koyu'],
   light: ['Light', 'Açık'],
-  plain: ['Plain', 'Düz'],
   on: ['On', 'Açık'],
   off: ['Off', 'Kapalı'],
   nibble: ['Gentle', 'Nazik'],
@@ -486,11 +488,9 @@ export function forecast(points: Point[], free: number): string {
 }
 /** Joke text when jokes are on, plain text otherwise. */
 export const tj = (joke: Key, plain: Key) => t(jokes() ? joke : plain);
-export const viewName = (v: View) =>
-  app.boot?.saved.settings.names === 'plain' ? pick(NAMES[v][1]) : NAMES[v][0];
-export const viewSub = (v: View) => pick(NAMES[v][2]);
-/** Plain description of the page. Empty when the page name already is the plain one. */
-export const viewPlain = (v: View) => (app.boot?.saved.settings.names === 'plain' ? '' : pick(NAMES[v][1]));
+export const pageName = (v: View) => pick(PAGES[v][0]);
+export const pageNote = (v: View) => pick(PAGES[v][1]);
+export const sectionName = (s: Section) => pick(SECTION_NAMES[s] ?? PAGES[s][0]);
 
 const PIECES: Record<string, Pair> = {
   Desktop: ['Desktop', 'Masaüstü'], Documents: ['Documents', 'Belgeler'], Downloads: ['Downloads', 'İndirilenler'],
@@ -785,8 +785,6 @@ export const scanLine = (sec: number) => pick(CHEWING[Math.floor(sec / 3) % CHEW
 const BLUFFS: Partial<Record<View, Pair>> = {
   map: ['A map? You would only get lost.', 'Harita mı? Boş ver, kaybolursun.'],
   boys: ['Big files? In here? Come on.', 'Büyük dosya mı? Bende mi? Yok canım.'],
-  diet: ['Clean up? I never made a mess.', 'Temizlik mi? Ben hiç dağıtmadım ki.'],
-  dev: ['node_modules? Never met them.', 'node_modules mu? Tanımıyorum.'],
   clones: ['They are all different. I promise.', 'Hepsi birbirinden farklı. Söz.'],
   fossils: ['Nothing old here. Put the shovel down.', 'Burada eski bir şey yok. Küreği bırak.'],
   weight: ['The scale is broken.', 'Tartı bozuk.'],

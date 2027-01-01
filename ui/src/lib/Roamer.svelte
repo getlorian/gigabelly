@@ -55,7 +55,7 @@
     if (app.hiding && ducked && box?.width) return { x: box.left, y: innerHeight + 30, w: box.width };
     // Makes room for the twin.
     if (twin && box?.width) return { x: box.left - 48, y: box.top, w: box.width };
-    // Low windows have no corner, so the mascot waits below the edge.
+    // Without a corner the mascot waits below the edge.
     return box?.width ? { x: box.left, y: box.top, w: box.width } : { x: 76, y: innerHeight + 30, w: 92 };
   }
   function run(ms: number) {

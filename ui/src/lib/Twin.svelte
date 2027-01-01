@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The Clone Army clone. Appears next to Belly and copies its moves, at first with
+   * The mascot's twin on the page for duplicates. Appears next to Belly and copies its moves, at first with
    * small delays, then with a wrong move that exposes it.
    */
   import { onMount } from 'svelte';

@@ -2264,7 +2264,7 @@ pub async fn save_report(handle: AppHandle, app: App<'_>, format: Format, privat
                 Format::Json => ("json", r.json()),
             })
         })?;
-        let Some(file) = handle.dialog().file().set_file_name(format!("chonk-report.{ext}")).add_filter(ext, &[ext]).blocking_save_file() else {
+        let Some(file) = handle.dialog().file().set_file_name(format!("disk-report.{ext}")).add_filter(ext, &[ext]).blocking_save_file() else {
             return Ok(false);
         };
         std::fs::write(file.into_path().map_err(|_| "not_folder")?, body).map_err(err)?;

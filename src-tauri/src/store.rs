@@ -17,7 +17,6 @@ macro_rules! choice {
 }
 choice!(Lang: Auto, Tr, En);
 choice!(Theme: System, Dark, Light);
-choice!(Names: Belly, Plain);
 choice!(Every: Week, Day, Never);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -25,7 +24,6 @@ choice!(Every: Week, Day, Never);
 pub struct Settings {
     pub lang: Lang,
     pub theme: Theme,
-    pub names: Names,
     /// Belly's comments and achievement pop-ups.
     pub jokes: bool,
     pub appetite: Appetite,
@@ -45,7 +43,6 @@ impl Default for Settings {
         Settings {
             lang: Lang::Auto,
             theme: Theme::System,
-            names: Names::Belly,
             jokes: true,
             appetite: Appetite::Normal,
             mascot: "belly".into(),
@@ -230,6 +227,16 @@ mod tests {
         }
         assert_eq!((s.tally["weeks"], s.tally.len()), (3, 100));
         assert!(is_key("spit_100"));
+    }
+
+    #[test]
+    fn a_setting_that_no_longer_exists_is_ignored() {
+        let d = tempfile::tempdir().unwrap();
+        let file = saved(d.path());
+        let old = fs::read_to_string(&file).unwrap().replacen("\"jokes\"", "\"names\": \"plain\", \"jokes\"", 1);
+        assert!(old.contains("names"));
+        fs::write(&file, old).unwrap();
+        assert_eq!(state(&Store::open(file)), (1, 80, false, false));
     }
 
     #[test]

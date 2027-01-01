@@ -18,7 +18,7 @@ export const KNOWN: readonly (readonly [RegExp, Known])[] = [
   [/^~\/library\/caches\/pypoetry\/virtualenvs(\/[^\/]+)?$/, { rule: 'venv' }],
   [/^~\/library\/caches\/(jetbrains|google|pypoetry)$/, {
     what: ['Caches of several programs in one folder.', 'Birkaç programın önbellekleri tek klasörde.'],
-    after: ['Not all of it comes back. The cleanup pages show which parts are safe.', 'Hepsi geri gelmez. Hangilerinin güvenle silineceğini temizlik sayfaları gösteriyor.'],
+    after: ['Not all of it comes back. “Junk files” shows which parts are safe.', 'Hepsi geri gelmez. Hangilerinin güvenle silineceğini “Gereksiz dosyalar” gösteriyor.'],
   }],
   [/^~\/(library\/caches|\.cache|appdata\/local)\/(ms-playwright(-go)?|puppeteer|cypress)$/, { rule: 'test_browsers' }],
   [/^~\/library\/caches\/[^\/]+$/, { rule: 'app_cache' }],
@@ -61,7 +61,7 @@ export const KNOWN: readonly (readonly [RegExp, Known])[] = [
   }],
   [/^~\/library\/developer$/, {
     what: ['Files of Xcode: simulators, build files and device data.', 'Xcode’un dosyaları: simülatörler, derleme dosyaları ve cihaz verileri.'],
-    after: ['See Dev Calories, which shows what can go.', 'Neyin silinebileceğini Dev Calories sayfası gösteriyor.'],
+    after: ['“Junk files” shows what can go.', 'Neyin silinebileceğini “Gereksiz dosyalar” gösteriyor.'],
   }],
   [/^~\/library\/developer\/xcode\/deriveddata(\/[^\/]+)?$/, { rule: 'xcode_derived' }],
   [/^~\/library\/developer\/xcode\/archives$/, { rule: 'xcode_archives' }],
@@ -73,7 +73,7 @@ export const KNOWN: readonly (readonly [RegExp, Known])[] = [
   }],
   [/(^~\/\.trash|\/\$recycle\.bin)$/, {
     what: ['The trash. Things you removed wait here.', 'Çöp. Sildiklerin burada bekliyor.'],
-    after: ['Empty it on The Toilet page.', 'The Toilet sayfasından boşaltabilirsin.'],
+    after: ['Empty it on the trash page.', 'Çöp sayfasından boşaltabilirsin.'],
   }],
   [/^~\/downloads$/, {
     what: ['Everything you downloaded from the internet.', 'İnternetten indirdiğin her şey.'],
@@ -100,11 +100,11 @@ export const KNOWN: readonly (readonly [RegExp, Known])[] = [
   }],
   [/^\/applications$/, {
     what: ['Your installed apps.', 'Kurulu uygulamaların.'],
-    after: ['Remove apps on the App Buffet page, together with what they left behind.', 'Uygulamaları App Buffet sayfasından, bıraktıklarıyla birlikte kaldır.'],
+    after: ['Remove apps on the Apps page, together with what they left behind.', 'Uygulamaları Uygulamalar sayfasından, bıraktıklarıyla birlikte kaldır.'],
   }],
   [/\.app$/, {
     what: ['An app.', 'Bir uygulama.'],
-    after: ['Remove it on the App Buffet page, together with what it left behind.', 'App Buffet sayfasından, bıraktıklarıyla birlikte kaldır.'],
+    after: ['Remove it on the Apps page, together with what it left behind.', 'Uygulamalar sayfasından, bıraktıklarıyla birlikte kaldır.'],
   }],
   [/^\/(system|usr|bin|sbin)$/, {
     what: ['macOS itself.', 'macOS’in kendisi.'],
@@ -132,7 +132,7 @@ export const KNOWN: readonly (readonly [RegExp, Known])[] = [
   }],
   [/^[a-z]:\/program files( \(x86\))?$/, {
     what: ['Your installed programs.', 'Kurulu programların.'],
-    after: ['Remove programs on the App Buffet page.', 'Programları App Buffet sayfasından kaldır.'],
+    after: ['Remove programs on the Apps page.', 'Programları Uygulamalar sayfasından kaldır.'],
   }],
   [/^[a-z]:\/programdata$/, {
     what: ['Data that programs share between everyone who uses this computer.', 'Programların bu bilgisayarı kullanan herkes için ortak tuttuğu veriler.'],

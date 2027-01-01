@@ -46,8 +46,6 @@
     {#snippet langs()}<Segmented bind:value={s.lang} label={t('p_lang')} options={[['auto', t('auto')], ['tr', 'Türkçe'], ['en', 'English']]} onchange={savePrefs} />{/snippet}
     {@render line(t('p_theme'), '', themes)}
     {#snippet themes()}<Segmented bind:value={s.theme} label={t('p_theme')} options={[['system', t('auto')], ['dark', t('dark')], ['light', t('light')]]} onchange={savePrefs} />{/snippet}
-    {@render line(t('p_names'), t('p_names_sub'), names)}
-    {#snippet names()}<Segmented bind:value={s.names} label={t('p_names')} options={[['belly', 'Belly'], ['plain', t('plain')]]} onchange={savePrefs} />{/snippet}
     {@render line(t('p_jokes'), t('p_jokes_sub'), jokesCtl)}
     {#snippet jokesCtl()}<Segmented bind:value={() => jokes, (v) => (s.jokes = v === 'on')} label={t('p_jokes')} options={[['on', t('on')], ['off', t('off')]]} onchange={savePrefs} />{/snippet}
     {@render line(t('p_appetite'), t('p_appetite_sub'), speed)}

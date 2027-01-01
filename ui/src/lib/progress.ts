@@ -44,8 +44,8 @@ export function scanned() {
 export function flushed() {
   once('flush_days', dayOf(clock()));
 }
-/** `view` is the page the items were chosen on. `uninstalled` means the app itself was removed. */
-export function cleaned(o: Outcome, view: View, groups: string, uninstalled: boolean) {
+/** `view` is the page the items were chosen on. `dev` is the size of developer files. `uninstalled` means the app itself was removed. */
+export function cleaned(o: Outcome, view: View, dev: number, groups: string, uninstalled: boolean) {
   if (!o.count) return;
   const now = clock();
   if (o.bytes >= gigabyte()) once('clean_days', dayOf(now));
@@ -54,7 +54,7 @@ export function cleaned(o: Outcome, view: View, groups: string, uninstalled: boo
   if (groups === 'clones') add('clones', o.bytes);
   if (groups === 'looks') add('photos', o.count);
   if (view === 'fossils') add('fossils', o.count);
-  if (view === 'dev') add('dev', o.bytes);
+  add('dev', dev);
   if (uninstalled) add('apps');
   checkGoals();
 }
