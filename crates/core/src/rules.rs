@@ -204,6 +204,9 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
                 // Temp files changed in the last two days may still be in use.
                 let fresh = rule == "temp" && now.saturating_sub(tree.node(c).mtime as u64) < 2 * 86_400;
                 let active = rule == "xcode_derived" && now.saturating_sub(tree.node(c).mtime as u64) < ACTIVE;
+                if rule == "temp" && holds_documents(tree, c) {
+                    continue;
+                }
                 if active {
                     add("recent_projects", Dev, Careful, c);
                 } else if !apple && !fresh {
@@ -277,6 +280,22 @@ pub fn suggest(tree: &Tree, guard: &Guard, home: Option<&Path>, now: u64) -> Vec
         f.items.sort_unstable_by_key(|&i| std::cmp::Reverse(tree.node(i).size));
     }
     found.sort_by_key(|f| std::cmp::Reverse(f.size));
+    found
+}
+
+/// Mail programs and archive tools open attachments from the temp folder, where the user
+/// may have saved changes to them.
+fn holds_documents(t: &Tree, id: NodeId) -> bool {
+    const TYPES: &[&str] = &[
+        "doc", "docx", "docm", "xls", "xlsx", "xlsm", "ppt", "pptx", "pdf", "odt", "ods", "odp", "rtf", "pages", "numbers", "key",
+        "jpg", "jpeg", "heic", "heif", "dng", "cr2", "cr3", "nef", "arw", "psd",
+    ];
+    let mut found = false;
+    t.walk(id, &mut |i, _| {
+        let of_type = |e: &std::ffi::OsStr| TYPES.iter().any(|x| e.eq_ignore_ascii_case(x));
+        found = found || Path::new(t.name(i)).extension().is_some_and(of_type);
+        !found
+    });
     found
 }
 

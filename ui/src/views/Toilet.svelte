@@ -7,7 +7,7 @@
   import ToiletBowl from '../lib/ToiletBowl.svelte';
   import { api, type Away, type Erased, type Undoable } from '../lib/api';
   import { bytes, count, dateTime, shortPath } from '../lib/format';
-  import { failure, t } from '../lib/i18n';
+  import { failure, t, worthLine } from '../lib/i18n';
   import { expand } from '../lib/motion';
   import { checkDisk, flushed } from '../lib/progress';
   import { bait } from '../lib/whims.svelte';
@@ -182,7 +182,7 @@
       {/if}
       {#if erasing && spent >= 5}<p class="muted" transition:expand>{t('flush_wait', { n: count(spent) })}</p>{/if}
       {#if result && !going}
-        <p transition:expand>{#if result.gone}{t('flush_done', { a: bytes(result.gone) })}{/if}{#if result.left > 1e6}<span class="muted rest">{t('flush_rest', { a: bytes(result.left) })}</span>{/if}</p>
+        <p transition:expand>{#if result.gone}{t('flush_done', { a: bytes(result.gone) })}{#if worthLine(result.gone)}<span class="muted rest">{worthLine(result.gone)}</span>{/if}{/if}{#if result.left > 1e6}<span class="muted rest">{t('flush_rest', { a: bytes(result.left) })}</span>{/if}</p>
       {/if}
       {#if asking}
         <div transition:expand>
@@ -200,7 +200,7 @@
         </div>
         {#if erased && !going}
           <div class="past" transition:expand>
-            {#if erased.count}<p>{t('ours_done', { a: bytes(erased.bytes) })}</p>{/if}
+            {#if erased.count}<p>{t('ours_done', { a: bytes(erased.bytes) })}{#if worthLine(erased.bytes)}<span class="muted rest">{worthLine(erased.bytes)}</span>{/if}</p>{/if}
             {#if erased.failed.length}
               <p class="muted">{t('ours_left', { n: count(erased.failed.length) })}</p>
               <ul>{#each erased.failed.slice(0, 50) as f (f.path)}<li><span class="grow cut" title={f.path}>{shortPath(f.path)}<small class="muted">{failure(f.error)}</small></span></li>{/each}</ul>

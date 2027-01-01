@@ -10,6 +10,11 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 - Yazılımcı artıkları "Gereksiz dosyalar" sayfasında ayrı bir bölüm. Böyle dosyalar yoksa görünmüyor. Ana sayfadaki listeden silinenler de artık yazılımcı başarımlarına sayılıyor
 - Ana sayfada yalnızca toplam, temizlenebilecek alan ve çöp görünüyor. Dosya türleri ve en büyük dosyalar "Ayrıntılar"ın altında. İlk açılışta tek bir düğme var, öteki seçenekler "Başka bir yeri tara"nın altında
 - Temizlik bitince çöp oradan boşaltılabiliyor. Kalıcı silmeden önce yine soruyor ve çöpte başka şeyler de varsa yalnızca buradan atılanlar seçili geliyor
+- Ana sayfa önce diskin durumunu söylüyor ("Yerin yeterli", "Diskin dolmak üzere") ve ne yapman gerektiğini açıklıyor. Sayılar altında
+- "Yer aç" penceresi dosya türlerini tek tek saymak yerine iki satırda özetliyor. Tam liste "Ayrıntılar"ın altında
+- Temizlikten ve çöpü boşalttıktan sonra açılan yerin yaklaşık kaç fotoğraf, şarkı ya da saatlik video ettiği yazıyor
+- Mac'te Tam Disk Erişimi'nin nasıl verileceği resimle anlatılıyor
+- Windows'un geçici klasöründe içinde belge ya da fotoğraf olan dosya ve klasörler artık önerilmiyor. E-postadan açılıp orada değiştirilmiş bir belge olabilir
 - "Eğlence zabıtası" başarımı için Belly'nin yorumlarını kapatmak yetiyor
 
 **Düzeltildi**

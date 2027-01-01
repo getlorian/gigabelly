@@ -573,6 +573,21 @@ fn caches_with_something_worth_keeping_are_split() {
 }
 
 #[test]
+fn documents_in_the_temp_folder_are_not_offered() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    for f in ["setup/data.bin", "Temp1_mail.zip/Contract.DOCX", "holiday.jpg", "old.tmp"] {
+        put(&home.join("AppData/Local/Temp").join(f), 2_000_000, 1);
+    }
+    let t = scan_dir(&home);
+    let found = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs() + 30 * 86_400);
+    let temp = found.iter().find(|f| f.rule == "temp").unwrap();
+    let mut names: Vec<_> = temp.items.iter().map(|&i| t.name(i)).collect();
+    names.sort();
+    assert_eq!(names, ["old.tmp", "setup"]);
+}
+
+#[test]
 fn the_trash_is_not_offered_again() {
     let d = tempfile::tempdir().unwrap();
     let home = fs::canonicalize(d.path()).unwrap();

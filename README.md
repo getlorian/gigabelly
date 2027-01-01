@@ -49,7 +49,7 @@ Your disk is full and nobody knows why. Belly does. He just won't admit it.<br>G
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/check-en.webp" alt="The overview in the light theme: 735 GB used, a green box with 120 GB that can be cleaned up, and 18.4 GB waiting in the trash"></td>
+    <td width="50%"><img src="docs/check-en.webp" alt="The overview in the light theme says there is enough space, offers to free up 120 GB in a green box and shows 18.4 GB waiting in the trash"></td>
     <td width="50%"><img src="docs/check-dark-en.webp" alt="The same overview in the dark theme"></td>
   </tr>
   <tr>
