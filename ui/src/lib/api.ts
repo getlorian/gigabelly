@@ -120,6 +120,14 @@ export interface Away { ts: number; from: string; path: string; disk: string; si
 export interface ReportStyle { turkish: boolean; comma: boolean; date: string }
 export interface Tick { files: number; bytes: number; denied: number; current: string }
 export interface HuntTick { stage: number; done: number; total: number }
+export type Condition = 'good' | 'worn' | 'failing' | 'unknown';
+/** What the system reports about the computer. `null` stands for "not known". */
+export interface Health {
+  drive: { state: Condition; wear: number | null; hours: number | null; errors: number | null };
+  /** `null` without a battery. */
+  battery: { state: Condition; percent: number | null; cycles: number | null } | null;
+  backup: { on: boolean | null; last: number | null };
+}
 export type Target = { type: 'disk'; mount: string } | { type: 'home' } | { type: 'pick' } | { type: 'again' } | { type: 'dropped' };
 
 type Args = Record<string, unknown>;
@@ -176,6 +184,8 @@ export const api = {
   unkeep: (path: string) => call<Keep[]>('unkeep', { path }),
   acceptKeep: () => call<void>('accept_keep'),
   localSnapshots: () => call<number>('local_snapshots'),
+  health: () => call<Health>('health'),
+  openBackupSettings: () => call<void>('open_backup_settings'),
   takeVisit: () => call<Visit | null>('take_visit'),
   glance: () => call<Glimpse>('glance'),
   glanceFit: (height: number, open: boolean) => call<void>('glance_fit', { height, open }),

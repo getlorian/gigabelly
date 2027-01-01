@@ -304,3 +304,10 @@ fn personal_folders_are_protected_where_they_are_now() {
     assert!(all.contains(&folders::downloads(&home)));
     assert_eq!(folders::downloads(Path::new(r"D:\ada")), Path::new(r"D:\ada\Downloads"));
 }
+
+#[test]
+fn the_disk_tells_its_condition() {
+    let h = health::read();
+    println!("{h:?}");
+    assert_ne!(h.drive.state, health::State::Unknown);
+}

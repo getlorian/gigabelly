@@ -182,6 +182,8 @@ fn main() {
             commands::app_icon,
             commands::glance_apps,
             commands::local_snapshots,
+            commands::health,
+            commands::open_backup_settings,
             commands::set_texts,
             commands::set_watch,
         ])

@@ -64,7 +64,7 @@ It follows your system. You can also pick one in the settings.
 
 | Section | What you get |
 |---|---|
-| **Clean up** | What can go right now: caches, logs and old installers. If you write code, also `node_modules`, build output and package caches |
+| **Clean up** | What can go right now: caches, logs and old installers. If you write code, also `node_modules`, build output and package caches. A health check tells how your disk and battery are doing and whether you have a backup |
 | **Files** | A map of where your space went, your largest files, big files you haven't changed in years, and duplicates, including photos that look alike |
 | **Apps** | Removes an app together with what it left behind |
 | **Trash** | Put things back, or empty it and get the space |

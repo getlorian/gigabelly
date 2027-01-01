@@ -2017,6 +2017,23 @@ pub async fn local_snapshots(app: App<'_>) -> Res<usize> {
     work(&app, |_| Ok(rules::local_snapshots())).await
 }
 
+#[tauri::command]
+pub async fn health(app: App<'_>) -> Res<belly_core::health::Health> {
+    work(&app, |_| Ok(belly_core::health::read())).await
+}
+
+#[tauri::command]
+pub async fn open_backup_settings(app: App<'_>) -> Res<()> {
+    work(&app, |_| {
+        #[cfg(target_os = "macos")]
+        std::process::Command::new("/usr/bin/open").arg("x-apple.systempreferences:com.apple.Time-Machine-Settings.extension").spawn().map_err(err)?;
+        #[cfg(windows)]
+        std::process::Command::new("explorer.exe").arg("ms-settings:backup").spawn().map_err(err)?;
+        Ok(())
+    })
+    .await
+}
+
 /// The page to open, if the window was asked for one. Each request is handed out once.
 #[tauri::command]
 pub async fn take_visit(app: App<'_>) -> Res<Option<Visit>> {

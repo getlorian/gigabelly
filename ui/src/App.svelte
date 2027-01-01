@@ -28,6 +28,7 @@
   import Clones from './views/Clones.svelte';
   import Diet from './views/Diet.svelte';
   import Fossils from './views/Fossils.svelte';
+  import Health from './views/Health.svelte';
   import Map from './views/Map.svelte';
   import Prefs from './views/Prefs.svelte';
   import Report from './views/Report.svelte';
@@ -117,6 +118,7 @@
       {:else if app.view === 'boys'}<Boys />
       {:else if app.view === 'clones'}<Clones />
       {:else if app.view === 'diet'}<Diet />
+      {:else if app.view === 'health'}<Health />
       {:else if app.view === 'apps'}<Apps />
       {:else if app.view === 'fossils'}<Fossils />
       {:else if app.view === 'weight'}<Weight />
