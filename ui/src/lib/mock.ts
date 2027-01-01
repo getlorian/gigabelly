@@ -196,6 +196,18 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     case 'keep': { const i = all().find((x) => x.id === a.id)!; keep.push({ path: `${i.place}/${i.name}`, skip: a.skip as boolean }); return [...keep]; }
     case 'unkeep': keep.splice(keep.findIndex((k) => k.path === a.path), 1); return [...keep];
     case 'local_snapshots': return 12;
+    // `#health=bad`, `off`, `desktop` or `unknown`.
+    case 'health': {
+      await wait(400);
+      const h = q.get('health');
+      if (h === 'unknown') return { drive: { state: 'unknown', wear: null, hours: null, errors: null }, battery: null, backup: { on: null, last: null } };
+      return {
+        drive: h === 'bad' ? { state: 'failing', wear: 96, hours: 31_240, errors: 14 } : { state: 'good', wear: 3, hours: 2140, errors: 0 },
+        battery: h === 'desktop' ? null : h === 'off' ? { state: 'worn', percent: 74, cycles: 912 } : { state: 'good', percent: 94, cycles: 110 },
+        backup: h === 'off' || h === 'bad' ? { on: false, last: null } : { on: true, last: now - day },
+      };
+    }
+    case 'open_backup_settings': return null;
     case 'basket': {
       const items = all().filter((x, i, l) => (a.ids as number[]).includes(x.id) && l.findIndex((y) => y.id === x.id) === i).sort((x, y) => y.size - x.size);
       return { items, size: items.reduce((s, i) => s + i.size, 0), gone: [] } satisfies Basket;

@@ -4,6 +4,10 @@ Newest version first. Each entry says what was added, what was fixed and what ha
 
 ## Next version
 
+**New**
+- A "Health" tab in the Clean up section: whether the disk reports problems, how worn it is and how many hours it has run, how much of its original capacity the battery still has, and whether Time Machine or File History is on. It reads only what the system tells without admin rights and says "not known" for the rest
+- A warning on the start page if the disk expects to fail
+
 **Changed**
 - The menu has 5 sections instead of 13 pages: Clean up, Files, Apps, Trash and Settings. The other pages are tabs inside them, none was removed
 - Pages and buttons have one plain name: "Move to trash" instead of "Make him spit it out", "Empty trash" instead of "Flush", "Safe to remove" instead of "Rebuilds itself". The "Feature names" setting is gone

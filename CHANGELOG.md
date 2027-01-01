@@ -4,6 +4,10 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 
 ## Sıradaki sürüm
 
+**Yeni**
+- Temizle bölümünde "Sağlık" sekmesi: diskin sorun bildiriyor mu, ne kadar yıpranmış, kaç saat çalışmış, batarya ilk günkü gücünün ne kadarını koruyor ve Time Machine ya da Dosya Geçmişi açık mı. Yalnızca sistemin yönetici izni istemeden söylediklerini okur, gerisine "bilinmiyor" der
+- Disk arıza sinyali verirse ana sayfada uyarı çıkıyor
+
 **Değişti**
 - Menüde 13 sayfa yerine 5 bölüm var: Temizle, Dosyalar, Uygulamalar, Çöp sepeti ve Ayarlar. Öteki sayfalar bu bölümlerin içinde sekme oldu, hiçbiri kaldırılmadı
 - Sayfaların ve düğmelerin tek ve düz bir adı var: "Tükürt şunu" yerine "Çöpe taşı", "Sifonu çek" yerine "Çöpü boşalt", "Kendini yeniler" yerine "Güvenle silinebilir". "Özellik isimleri" ayarı bu yüzden kalktı

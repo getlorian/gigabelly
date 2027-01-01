@@ -1,16 +1,16 @@
 import { note } from './trouble';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { listen } from '@tauri-apps/api/event';
-import { api, inApp, type Boot, type Groups, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Suggestion, type Target, type Tick, type UpdateStep } from './api';
+import { api, inApp, type Boot, type Groups, type Health, type Item, type Keep, type Kind, type Outcome, type Overview, type Part, type Plan, type Refusal, type Restored, type Room, type Suggestion, type Target, type Tick, type UpdateStep } from './api';
 import type { Pool } from './dive';
 import { checkDisk, cleaned, scanned, started } from './progress';
 import { ACHIEVEMENTS, type AchievementId } from './achievements';
 
 export type View =
-  | 'check' | 'diet' | 'map' | 'boys' | 'fossils' | 'clones' | 'apps' | 'toilet' | 'prefs' | 'weight' | 'report' | 'awards';
+  | 'check' | 'diet' | 'health' | 'map' | 'boys' | 'fossils' | 'clones' | 'apps' | 'toilet' | 'prefs' | 'weight' | 'report' | 'awards';
 /** Entries of the menu with their pages. A section has the id of its first page. */
 export const SECTIONS = {
-  check: ['check', 'diet'],
+  check: ['check', 'diet', 'health'],
   map: ['map', 'boys', 'fossils', 'clones'],
   apps: ['apps'],
   toilet: ['toilet'],
@@ -53,7 +53,10 @@ export const app = $state({
   /** Where the current page wants Belly to sit. */
   place: null as HTMLElement | null,
   /** Belly's role at `place`, if not the default one. */
-  part: null as 'asking' | 'glad' | null,
+  part: null as 'asking' | 'glad' | 'guilty' | 'innocent' | null,
+  /** What the mascot says there, instead of its usual line. */
+  line: null as string | null,
+  health: null as Health | null,
   /** Water the mascot can jump into. It comes back out of the pipe on its own. */
   pool: null as Pool | null,
   /** A notice covering the mascot's corner. The mascot peeks over it. */
@@ -291,6 +294,9 @@ export const openRoom = (full = false) => { app.room = { bytes: ALL, data: null,
 
 /** True while something is open or running that a new scan would invalidate. */
 export const busy = () => app.scanning || app.planning || !!app.room || !!app.moving || !!app.plan || !!app.outcome || !!app.restored;
+export async function loadHealth() {
+  app.health = await api.health().catch((e) => (console.warn(e), app.health));
+}
 export const onMac = () => app.boot?.os === 'macos';
 export const onWindows = () => app.boot?.os === 'windows';
 

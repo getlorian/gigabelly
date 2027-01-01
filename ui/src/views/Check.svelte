@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { cubicOut } from 'svelte/easing';
   import { Tween } from 'svelte/motion';
   import Balance from '../lib/Balance.svelte';
@@ -14,7 +15,7 @@
   import { verdict } from '../lib/space';
   import { ledge } from '../lib/season.svelte';
   import { bait } from '../lib/whims.svelte';
-  import { ALL, app, attempt, fullness, go, jokes, mainDisk, onMac, openInMap, openPlace, openRoom, scan, trashSize } from '../lib/state.svelte';
+  import { ALL, app, attempt, fullness, go, jokes, loadHealth, mainDisk, onMac, openInMap, openPlace, openRoom, scan, trashSize } from '../lib/state.svelte';
 
   const o = $derived(app.overview);
   /** The mascot's place is out of view / the mascot is shown by `Dangle` instead. */
@@ -65,6 +66,7 @@
   /** Both amounts above have been measured. */
   let known = $state(false);
   const details = $derived(app.details ?? (known && winSize <= 50e6 && binned <= 1e8));
+  onMount(() => { if (!app.health) loadHealth(); });
   let focus = $state<Kind | null>(null);
   let quote = $state('');
 
@@ -164,6 +166,12 @@
               <button class={{ on: s.id === o.scan }} aria-pressed={s.id === o.scan} disabled={!s.online} title={s.online ? s.root : t('place_off')} onclick={() => { if (s.id !== o.scan) openPlace(s.id); }}>{spotName(s.root)} <span class="num">{bytes(s.size)}</span></button>
             {/each}
           </div>
+        {/if}
+        {#if app.health?.drive.state === 'failing'}
+          <button class="failing" transition:expand onclick={() => go('health')}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10" /><path d="M10 5.4v5.4M10 14.2v.1" /></svg>
+            {t('h_drive_bad')}<span>{t('stuck_why')}</span>
+          </button>
         {/if}
         {#if space}
           <h1 class="verdict">{t(`v_${space}`)}</h1>
@@ -295,6 +303,12 @@
   .binned { display: flex; align-items: center; gap: 20px; margin-top: 12px; padding: 12px 14px 12px 22px; border-radius: 22px; background: var(--card); }
   .binned b { font-weight: 600; }
   .binned p { font-size: var(--note); }
+  .failing { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; padding: 6px 14px 6px 8px; border: 0; border-radius: 99px; background: var(--card); font-size: var(--note); font-weight: 500; }
+  .failing:hover { background: var(--hover); }
+  .failing svg { width: 18px; flex: none; }
+  .failing circle { fill: var(--danger); }
+  .failing path { fill: none; stroke: var(--ink-on-danger); stroke-width: 1.9; stroke-linecap: round; }
+  .failing span { color: var(--accent-text); }
   .head { align-self: flex-start; margin: 34px 0 10px 4px; }
   .when { font-size: var(--small); margin-top: 6px; }
   .foot { font-size: var(--small); text-align: center; margin-top: 16px; }

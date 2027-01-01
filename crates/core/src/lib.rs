@@ -15,6 +15,7 @@ pub mod erase;
 pub mod explorer;
 pub mod folders;
 pub mod guard;
+pub mod health;
 pub mod history;
 pub mod kind;
 #[cfg(target_os = "macos")]

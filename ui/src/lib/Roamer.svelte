@@ -37,7 +37,7 @@
   let back = $state(false);
   /** Last line shown. Kept while leaving, so that the text does not change. */
   let said: string | undefined;
-  const story = $derived.by(() => (said = app.part ? t(app.part === 'asking' ? 'flush_sure' : 'flush_go') : bluff(app.view) ?? said));
+  const story = $derived.by(() => (said = app.line ?? (app.part ? t(app.part === 'asking' ? 'flush_sure' : 'flush_go') : bluff(app.view) ?? said)));
   let frame = 0;
   let before = 0;
 
