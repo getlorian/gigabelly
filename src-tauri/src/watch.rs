@@ -5,7 +5,7 @@ use crate::commands::Belly;
 use crate::{glance, notices};
 use crate::store::Every;
 use crate::update;
-use belly_core::{disks, now_secs, power, report::human, trash};
+use belly_core::{disks, health, now_secs, power, report::human, trash};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,6 +29,7 @@ pub enum Visit {
     /// The cleanup list.
     Room,
     Weight,
+    Health,
     Prefs,
     Apps,
     Toilet,
@@ -41,8 +42,8 @@ pub enum Visit {
 #[cfg(any(test, not(windows)))]
 impl Visit {
     /// The pages a notification can be about.
-    const NOTICES: [(&'static str, Visit); 5] =
-        [("check", Visit::Check), ("room", Visit::Room), ("weight", Visit::Weight), ("prefs", Visit::Prefs), ("toilet", Visit::Toilet)];
+    const NOTICES: [(&'static str, Visit); 6] =
+        [("check", Visit::Check), ("room", Visit::Room), ("weight", Visit::Weight), ("health", Visit::Health), ("prefs", Visit::Prefs), ("toilet", Visit::Toilet)];
     pub fn name(self) -> &'static str {
         Self::NOTICES.iter().find(|n| n.1 == self).map_or("check", |n| n.0)
     }
@@ -88,6 +89,10 @@ pub struct Texts {
     grew_most: String,
     /// For sudden growth when automatic scans are off.
     jump_body: String,
+    failing_title: String,
+    failing_body: String,
+    backup_title: String,
+    backup_body: String,
     /// `{v}` is the version number.
     update_title: String,
     update_body: String,
@@ -124,6 +129,10 @@ impl Default for Texts {
             grew_body: s("{a} more than at the previous scan."),
             grew_most: s("Mostly {n}: {a}."),
             jump_body: s("{a} more since yesterday. A scan shows where it went."),
+            failing_title: s("Your disk may fail soon"),
+            failing_body: s("Copy your important files to another disk now."),
+            backup_title: s("Your last backup is old"),
+            backup_body: s("It is more than 30 days old. Connect your backup disk."),
             update_title: s("GigaBelly {v} is out"),
             update_body: s("Open the app to update."),
         }
@@ -260,6 +269,7 @@ pub fn start(app: &AppHandle) {
         loop {
             if app.state::<Arc<Belly>>().store.lock().unwrap().data.settings.watch {
                 look_at_disk(&app, true);
+                look_at_health(&app);
                 scan_if_due(&app);
                 look_for_jump(&app, &mut usage);
             }
@@ -363,6 +373,48 @@ fn look_at_disk(app: &AppHandle, speak: bool) {
             _ => Visit::Check,
         };
         notices::send(app, &fill(&title, percent(d), d.free), &body, page);
+    }
+}
+
+/// Returns (notify, new state) for a problem. Notifies once, and again only after it was
+/// gone. `None` means that nothing is known, which changes nothing.
+fn appeared(now: Option<bool>, told: bool) -> (bool, bool) {
+    let state = now.unwrap_or(told);
+    (state && !told, state)
+}
+
+/// Checks once a day for a failing disk and for backups that have stopped. Having no
+/// backup at all is the choice of the user and not reported.
+fn look_at_health(app: &AppHandle) {
+    let b = app.state::<Arc<Belly>>();
+    {
+        let mut s = b.store.lock().unwrap();
+        if !due(Every::Day, s.data.health_checked, now_secs()) {
+            return;
+        }
+        s.data.health_checked = now_secs();
+        let _ = s.save();
+    }
+    let h = health::read();
+    let failing = (h.drive.state != health::State::Unknown).then_some(h.drive.state == health::State::Failing);
+    let old = (h.backup.on == Some(false) || h.backup.last.is_some()).then(|| h.backup.is_old(now_secs()));
+    let (tell_disk, tell_backup) = {
+        let mut s = b.store.lock().unwrap();
+        let disk = appeared(failing, s.data.disk_failing);
+        s.data.disk_failing = disk.1;
+        // Notifications about the same page replace each other. The disk is more urgent, and
+        // the backup waits for the next check.
+        let backup = if disk.0 { (false, s.data.backup_old) } else { appeared(old, s.data.backup_old) };
+        s.data.backup_old = backup.1;
+        let _ = s.save();
+        (disk.0, backup.0)
+    };
+    let t = b.texts.lock().unwrap().clone();
+    if tell_disk {
+        notices::send(app, &t.failing_title, &t.failing_body, Visit::Health);
+    }
+    if tell_backup {
+        notices::send(app, &t.backup_title, &t.backup_body, Visit::Health);
     }
 }
 
@@ -509,6 +561,14 @@ mod tests {
         assert_eq!(crossed(95, 25 * GB, 95, 0), (true, 1));
         // A small disk with room left is not urgent.
         assert_eq!(crossed(50, 4 * GB, 90, 0), (false, 0));
+    }
+    #[test]
+    fn a_problem_is_told_once() {
+        assert_eq!(appeared(Some(true), false), (true, true));
+        assert_eq!(appeared(Some(true), true), (false, true));
+        assert_eq!(appeared(Some(false), true), (false, false));
+        // A failed check must not lead to a second notification.
+        assert_eq!((appeared(None, true), appeared(None, false)), ((false, true), (false, false)));
     }
     #[test]
     fn notices_name_their_page() {

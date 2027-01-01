@@ -132,6 +132,15 @@ pub fn diff(old: &Snapshot, new: &Snapshot) -> Vec<Change> {
     out
 }
 
+/// The scan to compare the last one of `scans` with: the newest that is about a week older,
+/// so that frequent scans do not hide slow growth. Otherwise the oldest.
+pub fn week_before<'a>(scans: &[&'a Snapshot]) -> Option<&'a Snapshot> {
+    // Slightly less than a week, because automatic scans do not run on the minute.
+    const WEEK: u64 = 6 * 86_400 + 12 * 3600;
+    let (last, older) = scans.split_last()?;
+    older.iter().rev().find(|s| s.ts + WEEK <= last.ts).or(older.first()).copied()
+}
+
 /// A short name for a folder, for messages: the app for a folder in the app data, else
 /// the folder itself.
 pub fn short_name(path: &str) -> String {
@@ -180,4 +189,24 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> io::Result<()> {
     write().inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compares_with_the_scan_of_last_week() {
+        const DAY: u64 = 86_400;
+        let scans: Vec<Snapshot> = [0, 20, 29, 35, 36]
+            .iter()
+            .map(|d| Snapshot { ts: d * DAY, root: "/".into(), total: 0, files: 0, disk_used: 0, skipped: vec![], disk: String::new(), folders: vec![] })
+            .collect();
+        let all: Vec<&Snapshot> = scans.iter().collect();
+        let found = |s: &[&Snapshot]| week_before(s).map(|s| s.ts / DAY);
+        assert_eq!(found(&all), Some(29));
+        // Only recent scans: the oldest of them.
+        assert_eq!(found(&all[3..]), Some(35));
+        assert_eq!((found(&all[..1]), found(&[])), (None, None));
+    }
 }

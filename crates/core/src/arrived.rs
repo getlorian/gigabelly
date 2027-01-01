@@ -9,7 +9,12 @@ const SETTLED: u64 = 90 * 86_400;
 
 /// Returns true if the file has been at its place for a while, or if that is unknown.
 pub fn settled(path: &Path, now: u64) -> bool {
-    added(path).is_none_or(|t| now.saturating_sub(t) > SETTLED)
+    before(path, now.saturating_sub(SETTLED))
+}
+
+/// Returns true if the file came to its place before `time`, or if that is unknown.
+pub fn before(path: &Path, time: u64) -> bool {
+    added(path).is_none_or(|t| t < time)
 }
 
 /// Unix seconds. The creation date is of no use on macOS: setting an older modification

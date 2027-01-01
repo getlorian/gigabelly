@@ -397,6 +397,8 @@ mod none {
         Err(std::io::ErrorKind::Unsupported.into())
     }
 }
+#[cfg(windows)]
+pub(crate) use sys::Key;
 #[cfg(not(windows))]
 pub use none::*;
 
@@ -422,7 +424,7 @@ mod sys {
         s.encode_utf16().chain([0]).collect()
     }
 
-    struct Key(HKEY);
+    pub(crate) struct Key(HKEY);
     impl Drop for Key {
         fn drop(&mut self) {
             // SAFETY: opened by `open` and closed once.
@@ -430,7 +432,7 @@ mod sys {
         }
     }
     impl Key {
-        fn open(root: HKEY, path: &str, view: u32) -> Result<Key, WIN32_ERROR> {
+        pub(crate) fn open(root: HKEY, path: &str, view: u32) -> Result<Key, WIN32_ERROR> {
             let mut key = null_mut();
             // SAFETY: NUL-terminated path and a valid out-pointer.
             match unsafe { RegOpenKeyExW(root, wide(path).as_ptr(), 0, KEY_READ | view, &mut key) } {
@@ -438,7 +440,7 @@ mod sys {
                 e => Err(e),
             }
         }
-        fn children(&self) -> Vec<String> {
+        pub(crate) fn children(&self) -> Vec<String> {
             let mut out = vec![];
             // Key names have at most 255 characters.
             let mut buf = [0u16; 256];
@@ -452,8 +454,31 @@ mod sys {
             }
             out
         }
+        /// Names of the values, up to 255 characters long.
+        pub(crate) fn values(&self) -> Vec<String> {
+            let mut out = vec![];
+            let mut buf = [0u16; 256];
+            for i in 0.. {
+                let mut len = buf.len() as u32;
+                // SAFETY: buffer and length belong together; the other pointers may be null.
+                match unsafe { RegEnumValueW(self.0, i, buf.as_mut_ptr(), &mut len, null(), null_mut(), null_mut(), null_mut()) } {
+                    ERROR_SUCCESS => out.push(String::from_utf16_lossy(&buf[..len as usize])),
+                    ERROR_MORE_DATA => {}
+                    _ => break,
+                }
+            }
+            out
+        }
+        /// A binary value of at most 64 bytes.
+        pub(crate) fn bytes(&self, value: &str) -> Option<Vec<u8>> {
+            let mut buf = [0u8; 64];
+            let mut len = buf.len() as u32;
+            // SAFETY: `len` is the size of the buffer.
+            let e = unsafe { RegGetValueW(self.0, null(), wide(value).as_ptr(), RRF_RT_REG_BINARY, null_mut(), buf.as_mut_ptr().cast(), &mut len) };
+            (e == ERROR_SUCCESS).then(|| buf[..len as usize].to_vec())
+        }
         /// Expands environment variables where the type says so.
-        fn text(&self, value: &str) -> String {
+        pub(crate) fn text(&self, value: &str) -> String {
             let name = wide(value);
             let mut buf = vec![0u16; 1024];
             loop {
@@ -469,7 +494,7 @@ mod sys {
                 }
             }
         }
-        fn number(&self, value: &str) -> u64 {
+        pub(crate) fn number(&self, value: &str) -> u64 {
             let (mut n, mut bytes) = (0u32, 4u32);
             // SAFETY: a DWORD fits into `n`.
             let e = unsafe { RegGetValueW(self.0, null(), wide(value).as_ptr(), RRF_RT_REG_DWORD, null_mut(), (&raw mut n).cast(), &mut bytes) };

@@ -836,3 +836,20 @@ fn an_item_is_found_in_the_trash_again() {
     assert_eq!(trash::find(&f, &stamp, now_secs()), Some(to.clone()));
     fs::rename(to, &f).unwrap();
 }
+
+/// The files arrive now, whatever date they carry. Linux does not record when a file came.
+#[test]
+#[cfg(any(windows, target_os = "macos"))]
+fn a_new_download_with_an_old_date_is_not_old() {
+    const YEAR: u64 = 31_557_600;
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    let file = home.join("Downloads/photo.zip");
+    put(&file, 9000, 1);
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * YEAR);
+    fs::File::options().write(true).open(&file).unwrap().set_modified(long_ago).unwrap();
+    let t = scan_dir(&home);
+    assert_eq!(forgotten::downloads(&t, &home, now_secs(), YEAR / 4), Some(vec![]));
+    // Two years later it has been there for long.
+    assert_eq!(forgotten::downloads(&t, &home, now_secs() + 2 * YEAR, YEAR / 4).unwrap().len(), 1);
+}

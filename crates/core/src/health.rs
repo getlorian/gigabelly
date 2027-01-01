@@ -43,6 +43,12 @@ pub struct Backup {
     /// Unix seconds.
     pub last: Option<u64>,
 }
+impl Backup {
+    /// Backups are on, but the last one was made more than 30 days ago.
+    pub fn is_old(&self, now: u64) -> bool {
+        self.on == Some(true) && self.last.is_some_and(|t| now.saturating_sub(t) > 30 * 86_400)
+    }
+}
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct Health {
@@ -310,6 +316,16 @@ mod tests {
 
         assert_eq!(unix_secs(133_801_632_000_000_000), Some(1_735_689_600));
         assert_eq!(unix_secs(0), None);
+    }
+
+    #[test]
+    fn only_a_known_date_makes_a_backup_old() {
+        let old = |on, last| Backup { on, last }.is_old(100 * 86_400);
+        assert!(old(Some(true), Some(60 * 86_400)));
+        assert!(!old(Some(true), Some(80 * 86_400)) && !old(Some(true), None));
+        assert!(!old(Some(false), Some(1)) && !old(None, Some(1)));
+        // A date in the future comes from a clock that was set back.
+        assert!(!old(Some(true), Some(200 * 86_400)));
     }
 
     /// Prints what this computer reports: `cargo test -p belly-core this_computer -- --ignored --nocapture`.

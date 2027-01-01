@@ -35,6 +35,7 @@ jobs:
       - run: node ui/locale.test.mjs
       - run: node ui/space.test.mjs
       - run: node ui/checkup.test.mjs
+      - run: node ui/summary.test.mjs
       - run: node ui/awards.test.mjs
       - run: node ui/rules.test.mjs
       - run: node ui/about.test.mjs

@@ -9,9 +9,10 @@ use belly_core::{
     apps::{self, Apps},
     arrived,
     balance::Balance,
-    cloud, sensitive,
+    cloud, sensitive, startup,
     diet::{self, Outcome, Plan},
     disks::{self, Disk},
+    forgotten,
     dupes::{self, CloneGroup, DupeProgress},
     erase::{self, Erased},
     guard::{self, Guard},
@@ -1105,6 +1106,62 @@ pub async fn fossils(app: App<'_>, years: u32) -> Res<Vec<Item>> {
 }
 
 #[derive(Serialize)]
+pub struct Forgotten {
+    /// `None` if the scan does not cover the folder.
+    downloads: Option<Vec<Item>>,
+    screenshots: Option<Vec<Item>>,
+}
+
+/// What has been in the download folder and among the screenshots for long.
+#[tauri::command]
+pub async fn forgotten(app: App<'_>, months: u32) -> Res<Forgotten> {
+    const MONTH: u64 = 31_557_600 / 12;
+    work(&app, move |b| {
+        let guard = b.guard();
+        let home = guard::home().ok_or("no_home")?;
+        b.with_tree(|t| {
+            let (now, age) = (now_secs(), u64::from(months.clamp(1, 120)) * MONTH);
+            let items = |ids: Vec<NodeId>| ids.into_iter().filter(|&i| guard.check_location(&t.path(i)).is_ok()).take(500).map(|i| item(b, t, i)).collect();
+            Ok(Forgotten { downloads: forgotten::downloads(t, &home, now, age).map(items), screenshots: forgotten::screenshots(t, &home, now, age).map(items) })
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn startup_list(app: App<'_>) -> Res<Vec<startup::Starter>> {
+    work(&app, |_| Ok(startup::list())).await
+}
+
+#[tauri::command]
+pub async fn open_startup_settings(app: App<'_>) -> Res<()> {
+    work(&app, |_| {
+        #[cfg(target_os = "macos")]
+        std::process::Command::new("/usr/bin/open").arg("x-apple.systempreferences:com.apple.LoginItems-Settings.extension").spawn().map_err(err)?;
+        #[cfg(windows)]
+        std::process::Command::new("explorer.exe").arg("ms-settings:startupapps").spawn().map_err(err)?;
+        Ok(())
+    })
+    .await
+}
+
+/// Saves the summary card, which the window sends as a PNG. Returns false if the user cancels.
+#[tauri::command]
+pub async fn save_card(handle: AppHandle, app: App<'_>, request: tauri::ipc::Request<'_>) -> Res<bool> {
+    let tauri::ipc::InvokeBody::Raw(png) = request.body() else { return Err("no_picture".into()) };
+    if !png.starts_with(b"\x89PNG\r\n\x1a\n") || png.len() > 20_000_000 {
+        return Err("no_picture".into());
+    }
+    let png = png.clone();
+    work(&app, move |_| {
+        let Some(file) = handle.dialog().file().set_file_name("gigabelly.png").add_filter("png", &["png"]).blocking_save_file() else { return Ok(false) };
+        std::fs::write(file.into_path().map_err(|_| "not_folder")?, png).map_err(err)?;
+        Ok(true)
+    })
+    .await
+}
+
+#[derive(Serialize)]
 pub struct Suggestion {
     #[serde(flatten)]
     finding: Finding,
@@ -1349,7 +1406,7 @@ pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, 
             b.remember();
         }
         let mut s = b.store.lock().unwrap();
-        s.data.cleaned += out.bytes;
+        s.data.count_cleaned(out.bytes, now_secs());
         let _ = s.save();
         Ok(Done { out, undo })
     })
@@ -1618,7 +1675,7 @@ impl Belly {
         if out.count > 0 {
             self.remember();
             let mut s = self.store.lock().unwrap();
-            s.data.cleaned += out.bytes;
+            s.data.count_cleaned(out.bytes, now_secs());
             let _ = s.save();
         }
         out
@@ -1715,7 +1772,7 @@ pub async fn undo_batch(app: App<'_>, ts: u64) -> Res<undo::Restored> {
         if done.count > 0 {
             b.remember();
             let mut s = b.store.lock().unwrap();
-            s.data.cleaned = s.data.cleaned.saturating_sub(done.bytes);
+            s.data.uncount_cleaned(done.bytes, ts);
             let _ = s.save();
         }
         Ok(done)
@@ -2213,6 +2270,16 @@ pub struct Weigh {
     points: Vec<Point>,
     changes: Vec<Grown>,
     root: Option<String>,
+    recent: Option<Recent>,
+}
+/// Growth over about a week.
+#[derive(Serialize)]
+pub struct Recent {
+    /// Unix seconds of the scan compared with.
+    since: u64,
+    more: u64,
+    /// Only what grew, largest first.
+    grown: Vec<Grown>,
 }
 #[derive(Serialize)]
 pub struct Point {
@@ -2245,14 +2312,20 @@ pub async fn weight_history(app: App<'_>) -> Res<Weigh> {
             all.iter().rev().find(|s| s.root == root && s.skipped == t.skipped && (s.disk == disk || s.disk.is_empty()))
         });
         let Some(last) = shown.or(all.last()) else {
-            return Ok(Weigh { points: vec![], changes: vec![], root: None });
+            return Ok(Weigh { points: vec![], changes: vec![], root: None, recent: None });
         };
         let same: Vec<&Snapshot> = all.iter().filter(|s| s.comparable(last)).collect();
         let changes = match same.as_slice() {
             [.., a, z] => history::diff(a, z),
             _ => vec![],
         };
+        let recent = history::week_before(&same).map(|old| Recent {
+            since: old.ts,
+            more: last.total.saturating_sub(old.total),
+            grown: b.named(history::diff(old, last).into_iter().filter(|c| c.after > c.before).collect(), &last.root),
+        });
         Ok(Weigh {
+            recent,
             points: same.iter().map(|s| Point { ts: s.ts, size: s.total, files: s.files, used: s.disk_used }).collect(),
             changes: b.named(changes, &last.root),
             root: Some(last.root.clone()),

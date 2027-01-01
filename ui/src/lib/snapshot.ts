@@ -24,6 +24,11 @@ export async function image(svg: string) {
   return img;
 }
 
+/** The whole mascot with its shadow, as one picture. */
+export async function portrait(svg: SVGSVGElement, wide: number) {
+  return (await picture(svg, { x: 0, y: 0, w: 1260, h: 1180 }, wide)).load();
+}
+
 export async function shoot(svg: SVGSVGElement): Promise<Shot> {
   const parts = [...svg.querySelectorAll<SVGGElement>('[data-loose]')].map((g) => g.dataset.loose!);
   const names = [...new Set(parts)];

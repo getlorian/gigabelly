@@ -24,6 +24,11 @@ const files = [
   mk('backup-2014.zip', `${H}/Documents/Old Mac`, 22.7, 'archive', 4400), mk('Xcode_16.xip', `${H}/Downloads`, 8.1, 'archive', 300),
   mk('IMG_archive.psd', `${H}/Pictures`, 4.4, 'image', 1900), mk('debug.log', `${H}/Library/Logs`, 3.8, 'doc', 2), mk('libsystem.dylib', '/usr/lib', 1.2, 'app', 90, 'system'),
 ];
+const downloads = [
+  files.find((f) => f.name === 'Xcode_16.xip')!, mk('Holiday 2025', `${H}/Downloads`, 5.6, 'folder', 210), mk('ubuntu-24.04.iso', `${H}/Downloads`, 5.1, 'archive', 400),
+  mk('lecture-03.mp4', `${H}/Downloads`, 1.9, 'media', 130), mk('zoom-setup.pkg', `${H}/Downloads`, 0.09, 'archive', 520), mk('Invoice (4).pdf', `${H}/Downloads`, 0.01, 'doc', 190),
+];
+const shots = [420, 300, 210, 150, 120].map((d, i) => mk(`Screenshot ${i + 1}.png`, `${H}/Desktop`, 0.004 - i * 0.0005, 'image', d));
 const suspects = [
   mk('node_modules', `${H}/dev/tiny-button`, 61.4, 'folder'), files[0]!, files[1]!, mk('Caches', `${H}/Library`, 33.8, 'folder', 1, 'essential'), files[2]!, mk('Downloads', H, 27.3, 'folder', 1, 'essential'),
 ];
@@ -96,7 +101,7 @@ const apps: Apps = {
 };
 let since = 0;
 const keep: Keep[] = q.has('keep') ? [{ path: `${H}/Documents/Thesis`, skip: false }, { path: `${H}/Movies/Wedding`, skip: true }] : [];
-const all = () => [...files, ...top, ...suspects, ...suggestions.flatMap((s) => s.details), ...armies.flatMap((a) => a.files), ...looks.flatMap((a) => a.files)];
+const all = () => [...files, ...downloads, ...shots, ...top, ...suspects, ...suggestions.flatMap((s) => s.details), ...armies.flatMap((a) => a.files), ...looks.flatMap((a) => a.files)];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let stop = false;
 let pending: number[] = [];
@@ -122,7 +127,7 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
     if (r !== undefined) return r;
   }
   switch (cmd) {
-    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, last_open: q.has('first') ? 0 : now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.13.1', now, rescued: q.has('rescued'), update: q.has('update') ? '0.14.0' : null, updated: q.has('updated') } satisfies Boot;
+    case 'bootstrap': return { saved: { settings, achievements: { spit_100: now - 9 * day, nice: now - 2 * day }, tally: { first_day: Math.floor(now / day) - 80, weeks: 7, clean_days: 4, photos: 36, files: 6_200_000 }, cleaned: 212 * G, cleaned_in: q.has('years') ? { [new Date(now * 1000).getUTCFullYear()]: 84 * G } : {}, last_open: q.has('first') ? 0 : now - day, keep, keep_lost: q.has('lost') }, disks, os: q.get('os') ?? 'macos', version: '0.13.1', now, rescued: q.has('rescued'), update: q.has('update') ? '0.14.0' : null, updated: q.has('updated') } satisfies Boot;
     case 'list_disks': return disks;
     case 'versions': return 'GigaBelly 0.13.0\nmacos 26.4 (aarch64)';
     case 'places': return Array.from({ length: q.has('places') ? 3 : 1 }, (_, i) => ({ id: overview.scan - i * 7000, root: ['/', '/Volumes/Backup', '/Users/ada'][i]!, size: [735, 1310, 402][i]! * G, online: i !== 1 })).reverse();
@@ -159,6 +164,19 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
       return { item, crumbs: a.id ? [[0, '/'], [2, 'Users'], [a.id, item.name]] : [[0, '/']] };
     }
     case 'big_boys': return files.filter((f) => !a.kind || f.kind === a.kind);
+    // `#forgotten=none`, `outside` or `shots` (screenshots only).
+    case 'forgotten': {
+      const f = q.get('forgotten');
+      const old = (l: Item[]) => (f === 'none' ? [] : l.filter((x) => now - x.mtime > (a.months as number) * 30 * day));
+      return { downloads: f === 'outside' ? null : f === 'shots' ? [] : old(downloads), screenshots: f === 'outside' ? null : old(shots) };
+    }
+    // `#startup=none`.
+    case 'startup_list': return q.get('startup') === 'none' ? [] : [
+      { name: 'Docker', icon: '/Applications/Docker.app', background: true }, { name: 'Redis', icon: null, background: true },
+      { name: 'Spotify', icon: '/Applications/Spotify.app', background: q.get('os') !== 'windows' }, { name: 'Steam', icon: '/Applications/Steam.app', background: q.get('os') !== 'windows' },
+    ];
+    case 'open_startup_settings': return null;
+    case 'save_card': return true;
     case 'fossils': return files.filter((f) => now - f.mtime > (a.years as number) * 365 * day);
     case 'suggestions': return suggestions;
     case 'find_clones': for (let i = 0; i < 20; i++) { tick({ stage: Math.min(2, i >> 2), done: i * G, total: 20 * G }); await wait(50); } return armies;
@@ -283,7 +301,10 @@ export async function mock(cmd: string, a: Record<string, unknown>, tick: (t: un
       for (let i = 1; i <= 20; i++) { await wait(ms / 20); trash = start * (1 - i / 20); }
       return;
     }
-    case 'weight_history': return { root: '/', points: q.has('new') ? [] : [610, 640, 632, 688, 701, 735].map((s, i) => ({ ts: now - (5 - i) * 9 * day, size: s * G, files: 3e6 + i * 1e5, used: (s + 70) * G })), changes: [{ path: `${H}/Library/Containers/com.docker.docker/Data/vms`, name: 'Docker', id: top[0]!.id, before: 40 * G, after: 58 * G }, { path: `${H}/Movies`, name: 'Movies', id: top[1]!.id, before: 80 * G, after: 86.2 * G }, { path: `${H}/Downloads`, name: 'Downloads', id: null, before: 31 * G, after: 27.3 * G }] };
+    case 'weight_history': { const r = { root: '/', points: q.has('new') ? [] : [610, 640, 632, 688, 701, 735].map((s, i) => ({ ts: now - (5 - i) * 9 * day, size: s * G, files: 3e6 + i * 1e5, used: (s + 70) * G })), changes: [{ path: `${H}/Library/Containers/com.docker.docker/Data/vms`, name: 'Docker', id: top[0]!.id, before: 40 * G, after: 58 * G }, { path: `${H}/Movies`, name: 'Movies', id: top[1]!.id, before: 80 * G, after: 86.2 * G }, { path: `${H}/Downloads`, name: 'Downloads', id: null, before: 31 * G, after: 27.3 * G }] };
+      // `#calm`: nothing grew.
+      return { ...r, recent: q.has('new') || q.has('calm') ? null : { since: now - 9 * day, more: 34 * G, grown: r.changes.filter((c) => c.after > c.before) } };
+    }
     case 'save_report': return true;
     default: return null;
   }
