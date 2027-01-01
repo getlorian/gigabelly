@@ -12,7 +12,7 @@
   import Room from './Room.svelte';
   import Uninstall from './Uninstall.svelte';
   import { bytes, count, shortPath } from './format';
-  import { failure, refusal, t } from './i18n';
+  import { failure, refusal, t, worthLine } from './i18n';
   import { expand, numberMs, push } from './motion';
   import { bait } from './whims.svelte';
   import type { Plan } from './api';
@@ -159,7 +159,8 @@
           <div class="belly"><Mascot mood={o.bytes ? 'spitting' : undefined} line={o.bytes ? t('done_quip') : undefined} /></div>
           {#if o.count}
             <p class="figure freed num">−<CountUp from={0} value={o.bytes} /></p>
-            <p class="muted">{t('done_flush')}</p>
+            <p>{t('done_flush')}</p>
+            {#if worthLine(o.bytes)}<p class="muted">{worthLine(o.bytes)}</p>{/if}
           {:else}
             <h1>{t('done_nothing')}</h1>
           {/if}

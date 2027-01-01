@@ -11,6 +11,7 @@
   import { bytes, count, dateTime, diskName, percent, placeName, shortPath, splitBytes } from '../lib/format';
   import { forecast, denial, kindName, moodLine, scanLine, t, tj } from '../lib/i18n';
   import { expand, numberMs, rise } from '../lib/motion';
+  import { verdict } from '../lib/space';
   import { ledge } from '../lib/season.svelte';
   import { bait } from '../lib/whims.svelte';
   import { ALL, app, attempt, fullness, go, jokes, mainDisk, onMac, openInMap, openPlace, openRoom, scan, trashSize } from '../lib/state.svelte';
@@ -29,7 +30,7 @@
   let others = $state(false);
   let spots = $state.raw<Place[]>([]);
   /** Set while the user decides how much may be read. */
-  let scope = $state.raw<{ access: Access; target: Target; step: 'ask' | 'pieces' } | null>(null);
+  let scope = $state.raw<{ access: Access; target: Target; step: 'ask' | 'pieces' | 'guide' } | null>(null);
   async function start(target: Target) {
     const access = onMac() ? await attempt(api.access()) : undefined;
     if (access && !access.full && !access.asked) scope = { access, target, step: 'ask' };
@@ -40,6 +41,10 @@
     const access = await attempt(api.access());
     if (access) scope = { access, target: { type: 'home' }, step: 'pieces' };
   }
+  async function allow() {
+    const access = await attempt(api.access());
+    if (access) scope = { access, target: { type: 'again' }, step: 'guide' };
+  }
   const spotName = (root: string) => {
     const d = app.boot!.disks.find((d) => d.mount === root);
     return d ? diskName(d) : shortPath(root) === '~' ? t('my_files') : root.split(/[\\/]/).filter(Boolean).at(-1) ?? root;
@@ -47,6 +52,8 @@
   /** The scan id is the time of the scan, in Unix seconds. */
   const old = $derived(!!o && Date.now() / 1000 - o.scan > 600);
   const stage = $derived(app.scanning ? 'scan' : app.recalling ? 'recall' : scope ? 'scope' : !o || picking ? 'pick' : 'result');
+  /** Unknown if the scanned disk is not connected. */
+  const space = $derived(o?.disk ? verdict(o.disk.free, o.disk.total) : null);
   let seconds = $state(0);
   let winSize = $state(0);
   /** Bytes that a cleanup has tried and failed to move. */
@@ -158,13 +165,19 @@
             {/each}
           </div>
         {/if}
-        <p class="big-number num">{big[0]}<small>{big[1]}</small></p>
-        <p class="lead muted">{kind ? kindName(kind.kind) : shortPath(o.root) === '~' ? t('eaten_home', { a: bytes(o.disk?.free ?? 0) }) : t('eaten', { a: bytes(o.disk?.free ?? 0), p: placeName(o.root) })}</p>
+        {#if space}
+          <h1 class="verdict">{t(`v_${space}`)}</h1>
+          <p class="lead">{t(`v_${space}_sub`)}</p>
+          <p class="muted numbers num">{t('v_numbers', { p: diskName(o.disk!), a: bytes(o.disk!.free), u: percent(o.disk!.used / o.disk!.total) })}</p>
+        {:else}
+          <p class="big-number num">{big[0]}<small>{big[1]}</small></p>
+          <p class="lead muted">{placeName(o.root)}</p>
+        {/if}
         {#if old}<p class="when muted">{t('scanned_at', { d: dateTime(o.scan) })} <button class="link" onclick={() => scan({ type: 'again' })}>{t('refresh')}</button></p>{/if}
         {#if winSize > 50e6}
           <div class="hold" transition:expand>
             <div class="win" {@attach ledge}>
-              <div class="grow"><h2>{t('win_title', { a: bytes(winSize) })}</h2><p>{t('win_sub')}</p></div>
+              <div class="grow"><h2>{t('win_title', { a: bytes(winSize) })}</h2><p>{t('promise')}</p></div>
               <button class="btn" {@attach bait} onclick={() => openRoom()}>{t('win_go')}</button>
             </div>
           </div>
@@ -173,7 +186,7 @@
           <div class="hold" transition:expand>
             <div class="binned">
               <div class="grow"><b>{t('stuck', { a: bytes(stayed) })}</b><p class="muted">{t('stuck_tried')}</p></div>
-              <button class="btn" onclick={() => openRoom()}>{t('stuck_why')}</button>
+              <button class="btn" onclick={() => openRoom(true)}>{t('stuck_why')}</button>
             </div>
           </div>
         {/if}
@@ -190,6 +203,7 @@
         <button class="btn quiet more" aria-expanded={details} onclick={() => (app.details = !details)}>{t('details')}<svg viewBox="0 0 12 12" class={{ open: details }} aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg></button>
         {#if details}
           <div class="details" transition:expand>
+            {#if space}<p class="found"><span class="figure num">{big.join('\u00a0')}</span><span class="muted">{kind ? kindName(kind.kind) : t('found_all')}</span></p>{/if}
             <Balance {o} onwhole={() => o.disk && start({ type: 'disk', mount: o.disk.mount })} />
 
             <div class={['bar', { focus }]} role="group" aria-label={t('by_type')}>
@@ -222,7 +236,7 @@
         {/if}
         {#if o.denied > 0}
           <p class="foot muted">{t('denied', { n: count(o.denied) })}
-            {#if app.boot!.os === 'macos'}<button class="link" onclick={() => attempt(api.openPrivacySettings('disk'))}>{t('denied_fix')}</button>{/if}</p>
+            {#if app.boot!.os === 'macos'}<button class="link" onclick={allow}>{t('denied_fix')}</button>{/if}</p>
         {/if}
       {/if}
     </div>
@@ -253,6 +267,9 @@
   .spots button.on { background: var(--fill); color: var(--text); }
   .spots button:disabled { opacity: 0.4; }
   .spots .num { color: var(--muted); }
+  .verdict + .lead { margin-top: 8px; }
+  .numbers { margin-top: 4px; font-size: var(--note); }
+  .found { display: grid; justify-items: center; margin-top: 14px; }
   .big-number { font: 300 var(--hero)/1.05 var(--display); letter-spacing: -0.04em; }
   .big-number small { font-size: 0.4em; font-weight: 400; letter-spacing: -0.01em; margin-left: 5px; color: var(--muted); }
   .current { max-width: 100%; height: 20px; margin: 14px 0 18px; }

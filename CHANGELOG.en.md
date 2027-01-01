@@ -10,6 +10,11 @@ Newest version first. Each entry says what was added, what was fixed and what ha
 - Developer leftovers are a part of "Junk files" and only appear if there are any. What you remove from the list on the start page now counts towards the developer achievements too
 - The start page shows only the total, what can be cleaned up and the trash. File types and the biggest files are under "Details". The first start has a single button, with the other choices under "Scan somewhere else"
 - The trash can be emptied right after a cleanup. It still asks before erasing for good, and if the trash holds other things too, only what was removed here is preselected
+- The start page first says how the disk is doing ("You have enough space", "Your disk is almost full") and what that means. The numbers are below
+- "Free up space" sums up what goes in two lines instead of listing every kind of file. The full list is under "Details"
+- After a cleanup and after emptying the trash, the app says roughly how many photos, songs or hours of video fit into the space
+- On a Mac, a picture shows how to turn on Full Disk Access
+- On Windows, files and folders in the temp folder that hold documents or photos are no longer suggested. They may be attachments that were opened from a mail and changed there
 - Turning off Belly's comments is enough for the "Fun police" achievement
 
 **Fixed**

@@ -284,10 +284,10 @@ async function visit() {
   else if (page === 'room' && app.overview) openRoom();
 }
 
-export interface RoomState { bytes: number; data: Room | null; on: SvelteSet<number> }
+export interface RoomState { bytes: number; data: Room | null; on: SvelteSet<number>; /** The complete list is shown. */ full: boolean }
 /** Larger than any disk: stands for everything that can go. */
 export const ALL = Number.MAX_SAFE_INTEGER;
-export const openRoom = () => { app.room = { bytes: ALL, data: null, on: new SvelteSet() }; };
+export const openRoom = (full = false) => { app.room = { bytes: ALL, data: null, on: new SvelteSet(), full }; };
 
 /** True while something is open or running that a new scan would invalidate. */
 export const busy = () => app.scanning || app.planning || !!app.room || !!app.moving || !!app.plan || !!app.outcome || !!app.restored;

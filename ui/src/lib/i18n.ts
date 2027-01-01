@@ -1,6 +1,8 @@
 import type { Mood } from '../mascot';
 import type { Known } from './about';
 import type { Item, Kind, Refusal } from './api';
+import { count } from './format';
+import { worth } from './space';
 import { jokes, lang, type Section, type View } from './state.svelte';
 import { daysLeft, type Point } from './trend';
 import { brief } from './trouble';
@@ -49,18 +51,44 @@ const S = {
   suspects_plain: ['Largest items', 'En çok yer kaplayanlar'],
   show_map: ['Show in map', 'Haritada göster'],
   details: ['Details', 'Ayrıntılar'],
+  v_full: ['Your disk is almost full', 'Diskin dolmak üzere'],
+  v_full_sub: ['New files and updates may soon no longer fit. Time to make some room.', 'Yakında yeni dosyalar ve güncellemeler sığmayabilir. Biraz yer açma zamanı.'],
+  v_low: ['Space is getting low', 'Yerin azalıyor'],
+  v_low_sub: ['Nothing is wrong yet, but now is a good time to make some room.', 'Henüz bir sorun yok ama şimdi biraz yer açmak iyi olur.'],
+  v_fine: ['You have enough space', 'Yerin yeterli'],
+  v_fine_sub: ['There is no hurry. You can still clear out what you don’t need.', 'Acelen yok. İstersen gereksizleri yine de atabilirsin.'],
+  v_plenty: ['You have plenty of space', 'Yerin bol'],
+  v_plenty_sub: ['Nothing to worry about.', 'Dert edecek bir şey yok.'],
+  v_numbers: ['{p}: {a} free, {u} full', '{p}: {a} boş, {u} dolu'],
+  found_all: ['in all scanned files', 'taranan dosyaların toplamı'],
+  win_title: ['You can free up {a}', '{a} yer açabilirsin'],
+  win_go: ['Free up space', 'Yer aç'],
+  promise: ['None of your own photos or documents are in it. If you change your mind, take it back out of the trash.', 'Kendi fotoğrafların ve belgelerin bunun içinde yok. Vazgeçersen çöpten geri alırsın.'],
+  room_ask: ['Free up {a}?', '{a} yer açılsın mı?'],
+  room_junk: ['Temporary app files', 'Uygulamaların geçici dosyaları'],
+  room_junk_sub: ['Apps make them again when needed. They may open a little slower the first time.', 'Uygulamalar gerekince yeniden oluşturur. İlk açılışta biraz yavaş olabilirler.'],
+  room_dev: ['Files of software projects', 'Yazılım projelerinin dosyaları'],
+  room_dev_sub: ['Your own code stays. Before you go on with a project, you may have to install or build it again.', 'Kendi kodun kalır. Projeye devam etmeden önce yeniden kurman ya da derlemen gerekebilir.'],
+  worth: ['Room for about {a} or {b}', 'Yaklaşık {a} ya da {b} sığar'],
+  worth_photos: ['{n} photos', '{n} fotoğraf'],
+  worth_songs: ['{n} songs', '{n} şarkı'],
+  worth_hours: ['{n} hours of video', '{n} saatlik video'],
+  guide_title: ['Your Mac needs your permission', 'Mac’in senden izin istiyor'],
+  guide_sub: ['Without it, GigaBelly cannot see every folder. Your files never leave this computer.', 'İzin olmadan GigaBelly her klasörü göremez. Dosyaların bu bilgisayardan çıkmaz.'],
+  guide_page: ['Full Disk Access', 'Tam Disk Erişimi'],
+  guide_1: ['Open the settings with the button below.', 'Aşağıdaki düğmeyle ayarları aç.'],
+  guide_2: ['Turn on the switch next to GigaBelly. Your Mac may ask for your password.', 'GigaBelly’nin yanındaki anahtarı aç. Mac parolanı sorabilir.'],
+  guide_3: ['If your Mac wants to reopen the app, let it, then start the scan again.', 'Mac uygulamayı yeniden açmak isterse izin ver, sonra taramayı yeniden başlat.'],
+  guide_open: ['Open the settings', 'Ayarları aç'],
+  guide_again: ['Open the settings again', 'Ayarları yeniden aç'],
+  guide_wait: ['Waiting for the switch. The scan then starts by itself.', 'Anahtarı açman bekleniyor. Sonra tarama kendiliğinden başlar.'],
   win_none: ['Nothing to clean up right now.', 'Şu an temizlenecek bir şey yok.'],
-  win_title: ['{a} can be cleaned up', '{a} temizlenebilir'],
-  win_sub: ['Nothing is removed until you confirm.', 'Onaylamadan hiçbir şey silinmez.'],
-  win_go: ['See the list', 'Listeyi gör'],
   full_free: ['Your disk is {p} full, {a} is free.', 'Diskinin {p} kadarı dolu, {a} boş.'],
   since_up: ['{a} more than at the previous scan.', 'Önceki taramadan beri {a} arttı.'],
   since_down: ['{a} less than at the previous scan.', 'Önceki taramadan beri {a} azaldı.'],
   forecast_m: ['At this pace the disk is full in about {n} months.', 'Bu hızla disk yaklaşık {n} ay sonra dolar.'],
   forecast_d: ['At this pace the disk is full in about {n} days.', 'Bu hızla disk yaklaşık {n} gün sonra dolar.'],
   who_did: ['Who did it?', 'Kim yaptı?'],
-  eaten_home: ['of your own files, {a} still free', 'senin dosyaların, diskte {a} boş'],
-  eaten: ['eaten on {p}, {a} still free', '{p} üzerinde yenmiş, {a} boş'],
   by_type: ['By type', 'Türlere göre'],
   scan_mine: ['Scan my files', 'Dosyalarımı tara'],
   scan_some: ['Some of my files', 'Dosyalarımın bir kısmını tara'],
@@ -73,7 +101,6 @@ const S = {
   ask_where_sub: ['Your Mac keeps some folders private. What GigaBelly cannot see is missing from the total.', 'Mac bazı klasörleri kapalı tutar. GigaBelly’nin göremediği yerler toplama girmez.'],
   ask_all: ['Everywhere', 'Her yere'],
   ask_all_sub: ['The most accurate result. Needs Full Disk Access.', 'En doğru sonuç. Tam Disk Erişimi ister.'],
-  ask_all_wait: ['Turn on GigaBelly in the window that opened. If your Mac wants to reopen the app, let it, then start the scan again.', 'Açılan pencerede GigaBelly’yi aç. Mac uygulamayı yeniden açmak isterse izin ver, sonra taramayı yeniden başlat.'],
   ask_some: ['Only where I say', 'Yalnızca seçtiklerime'],
   ask_some_sub: ['Choose the folders yourself. The rest is not scanned.', 'Klasörleri sen seç. Diğerleri taranmaz.'],
   ask_none: ['Scan without permission', 'İzin vermeden tara'],
@@ -86,7 +113,6 @@ const S = {
   ok: ['Done', 'Tamam'],
   search: ['Search files and folders', 'Dosya veya klasör ara'],
   review_title: ['What would you like to remove?', 'Neler silinsin?'],
-  review_note: ['Untick anything you want to keep.', 'Kalmasını istediğinin işaretini kaldır.'],
   review_next: ['Continue', 'Devam et'],
   review_sum: ['{a} selected', '{a} seçili'],
   plan_yes: ['Yes, move to trash', 'Evet, çöpe taşı'],
@@ -493,6 +519,12 @@ export const tj = (joke: Key, plain: Key) => t(jokes() ? joke : plain);
 export const pageName = (v: View) => pick(PAGES[v][0]);
 export const pageNote = (v: View) => pick(PAGES[v][1]);
 export const sectionName = (s: Section) => pick(SECTION_NAMES[s] ?? PAGES[s][0]);
+
+/** For example "Room for about 40,000 photos or 30 hours of video". Empty for small amounts. */
+export function worthLine(size: number) {
+  const [a, b] = worth(size).map((w) => t(`worth_${w.unit}`, { n: count(w.n) }));
+  return a && b ? t('worth', { a, b }) : '';
+}
 
 const PIECES: Record<string, Pair> = {
   Desktop: ['Desktop', 'Masaüstü'], Documents: ['Documents', 'Belgeler'], Downloads: ['Downloads', 'İndirilenler'],

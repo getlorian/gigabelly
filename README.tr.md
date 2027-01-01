@@ -49,7 +49,7 @@ Diskin dolmuş, kimse nedenini bilmiyor. Belly biliyor ama söylemiyor.<br>GigaB
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/check-tr.webp" alt="Açık temada disk özeti: 735 GB dolu, 120 GB temizlenebilir yazan yeşil kutu ve çöpte bekleyen 18,4 GB"></td>
+    <td width="50%"><img src="docs/check-tr.webp" alt="Açık temada disk özeti: yerin yeterli olduğu yazıyor, yeşil kutu 120 GB yer açmayı öneriyor, çöpte 18,4 GB bekliyor"></td>
     <td width="50%"><img src="docs/check-dark-tr.webp" alt="Aynı özet koyu temada"></td>
   </tr>
   <tr>
