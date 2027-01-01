@@ -11,13 +11,14 @@
   import { toggleSnow, watchSeason, winter } from './lib/season.svelte';
   import Welcome from './lib/Welcome.svelte';
   import UpdateButton from './lib/UpdateButton.svelte';
+  import Tabs from './lib/Tabs.svelte';
   import Toasts from './lib/Toasts.svelte';
   import { bytes } from './lib/format';
   import { dim, expand, pop, rise } from './lib/motion';
-  import { raw, t, tj, viewName, viewPlain } from './lib/i18n';
+  import { raw, sectionName, t, tj } from './lib/i18n';
   import { press } from './lib/keys';
   import { api } from './lib/api';
-  import { app, boot, go, isDark, jokes, lang, mainDisk, type View } from './lib/state.svelte';
+  import { app, boot, go, isDark, jokes, lang, mainDisk, MENU, sectionOf, tabsOf, type View } from './lib/state.svelte';
   import { explain, note } from './lib/trouble';
   import { partying, watchBack, watchClock } from './lib/whims.svelte';
   import Apps from './views/Apps.svelte';
@@ -33,13 +34,10 @@
   import Toilet from './views/Toilet.svelte';
   import Weight from './views/Weight.svelte';
 
-  const NAV: View[][] = $derived([
-    ['check', 'map', 'boys'],
-    ['diet', 'dev', 'clones', 'fossils', 'apps', 'toilet'],
-    ['weight', 'report', 'awards', 'prefs'],
-  ]);
   /** Pages on which files can be selected. They share one selection. */
-  const PICKING: View[] = ['check', 'map', 'boys', 'diet', 'dev', 'clones', 'fossils'];
+  const PICKING: View[] = ['check', 'map', 'boys', 'diet', 'clones', 'fossils'];
+  /** Before the first scan, the start page shows nothing but the choice of what to scan. */
+  const tabs = $derived(app.view === 'check' && (!app.overview || app.scanning) ? [] : tabsOf(app.view));
   let failed = $state('');
   $effect(watchBack);
   $effect(watchClock);
@@ -96,13 +94,11 @@
           </button>
         {/if}
       </div>
-      {#each NAV as group, i (i)}
-        <ul>
-          {#each group as v (v)}
-            <li><button class={{ on: app.view === v }} aria-current={app.view === v ? 'page' : undefined} onclick={() => go(v)}><NavIcon {v} /><span>{viewName(v)}{#if viewPlain(v)}<small>{viewPlain(v)}</small>{/if}</span></button></li>
-          {/each}
-        </ul>
-      {/each}
+      <ul>
+        {#each MENU as v (v)}
+          <li><button class={{ on: sectionOf(app.view) === v }} aria-current={sectionOf(app.view) === v ? 'page' : undefined} onclick={() => go(v)}><NavIcon {v} /><span>{sectionName(v)}</span></button></li>
+        {/each}
+      </ul>
       {#if app.boot.update && !app.toasts.some((x) => x.update)}
         <div transition:expand><UpdateButton class="news" /></div>
       {/if}
@@ -114,13 +110,13 @@
       {/if}
     </nav>
     <main>
+      {#if tabs.length}<div class="tabs" transition:expand><Tabs pages={tabs} /></div>{/if}
       {#key app.view}<div class="view" in:rise>
       {#if app.view === 'check'}<Check />
       {:else if app.view === 'map'}<Map />
       {:else if app.view === 'boys'}<Boys />
       {:else if app.view === 'clones'}<Clones />
-      {:else if app.view === 'diet'}<Diet menu="junk" />
-      {:else if app.view === 'dev'}<Diet menu="dev" />
+      {:else if app.view === 'diet'}<Diet />
       {:else if app.view === 'apps'}<Apps />
       {:else if app.view === 'fossils'}<Fossils />
       {:else if app.view === 'weight'}<Weight />
@@ -148,7 +144,7 @@
 <style>
   .failed { height: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 40px; text-align: center; }
   .failed .btn { margin-top: 14px; }
-  .shell { display: grid; grid-template-columns: 244px 1fr; height: 100%; }
+  .shell { display: grid; grid-template-columns: 216px 1fr; height: 100%; }
   .drag { position: fixed; inset: 0 0 auto 0; height: 30px; z-index: 5; }
   nav { display: flex; flex-direction: column; padding: 22px 12px 16px; border-right: 1px solid var(--line); min-height: 0; overflow: auto; }
   .mac nav { padding-top: 46px; }
@@ -159,8 +155,8 @@
   .flake svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.5s cubic-bezier(0.3, 1.4, 0.5, 1); }
   .flake.on svg { transform: rotate(60deg); }
   ul { list-style: none; margin: 0 0 9px; padding: 0; }
-  li button { width: 100%; display: flex; align-items: center; gap: 11px; text-align: left; border: 0; background: none; border-radius: 10px; padding: 3.5px 10px; color: var(--muted); line-height: 1.3; transition: background 0.18s, color 0.18s; }
-  li small { display: block; font-size: var(--small); font-weight: 400; color: var(--muted); opacity: 0.8; }
+  li button { width: 100%; display: flex; align-items: center; gap: 11px; text-align: left; border: 0; background: none; border-radius: 10px; padding: 8px 10px; color: var(--muted); line-height: 1.3; transition: background 0.18s, color 0.18s; }
+  li + li { margin-top: 2px; }
   li button:hover { color: var(--text); }
   li button.on { color: var(--text); background: var(--fill); }
   nav :global(.news) { width: 100%; border: 0; border-radius: 10px; padding: 7px 10px; text-align: left; font-size: var(--note); background: var(--pickle); color: #1d2a05; transition: filter 0.18s; }
@@ -169,9 +165,9 @@
   .corner { aspect-ratio: 1260 / 1180; }
   .mini span { transition: opacity 0.25s; }
   .away { opacity: 0; }
-  @media (max-height: 739px) { .mini { display: none; } }
   .drop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 78%, transparent); pointer-events: none; }
   .drop p { padding: 46px 58px; border-radius: 26px; border: 2px dashed var(--orange); background: var(--sheet); font: 500 var(--title) var(--display); }
   .view { flex: 1; min-height: 0; }
+  .tabs { flex: none; }
   main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 </style>

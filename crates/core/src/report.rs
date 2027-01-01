@@ -213,7 +213,7 @@ fn day(secs: u32) -> String {
     format!("{:04}-{m:02}-{d:02}", yoe + era * 400 + i64::from(m <= 2))
 }
 
-const HEAD: &str = "<meta charset=utf-8><meta name=viewport content=\"width=device-width\"><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>Chonk Report</title><style>
+const HEAD: &str = "<meta charset=utf-8><meta name=viewport content=\"width=device-width\"><meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'\"><title>GigaBelly</title><style>
 :root{color-scheme:light dark;--bg:#fbfaf7;--text:#1f1c18;--muted:#6a6357;--line:#e6e1d6;--track:#ece7dc;--bar:var(--brand)}
 @media(prefers-color-scheme:dark){:root{--bg:#141414;--text:#f7f4ed;--muted:#aaa499;--line:#2c2c2a;--track:#2a2a28;--bar:color-mix(in srgb,var(--brand) 78%,#fff)}}
 body{font:15px/1.5 system-ui;background:var(--bg);color:var(--text);margin:0}

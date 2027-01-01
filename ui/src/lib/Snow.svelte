@@ -15,13 +15,13 @@
   let { on }: { on: boolean } = $props();
   let back: HTMLCanvasElement;
   let front: HTMLCanvasElement;
-  /** Snow amount outside Belly Check: a thin layer and fewer flakes, since those pages are for picking files. */
+  /** Snow amount outside the overview: a thin layer and fewer flakes, since those pages are for picking files. */
   const THIN = 0.34;
   let drift = new Drift();
   /** Saved drifts of the other pages and when each was last shown. */
   const drifts = new Map<View, { drift: Drift; left: number }>();
   let page: View | null = null;
-  /** 1 on Belly Check, 0 elsewhere, interpolated during the transition. */
+  /** 1 on the overview, 0 elsewhere, interpolated during the transition. */
   let thick = 1;
   /** Opacity factor. 0 once the box has scrolled behind the top of its page. */
   let veil = 1;

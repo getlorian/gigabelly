@@ -97,7 +97,7 @@
   });
 </script>
 
-<div class="page">
+<div class={['page', { tabbed: o && !app.scanning }]}>
   {#if stage === 'result'}
     <button class="btn again" transition:rise onclick={() => (picking = true)}>{t('rescan')}</button>
   {/if}
@@ -215,7 +215,9 @@
 
 <style>
   .page { height: 100%; overflow: auto; padding: 44px 32px 48px; display: flex; flex-direction: column; align-items: center; position: relative; }
+  .tabbed { padding-top: 26px; }
   .again { position: absolute; top: 30px; right: 32px; }
+  .tabbed .again { top: 16px; }
   /* The mascot stays mounted across stages. Only its size changes. */
   .belly { width: 250px; flex: none; margin-top: 40px; transition: width 0.5s cubic-bezier(0.25, 0.8, 0.3, 1), margin 0.5s cubic-bezier(0.25, 0.8, 0.3, 1); }
   .belly.away { opacity: 0; }

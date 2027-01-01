@@ -4,6 +4,12 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 
 ## Sıradaki sürüm
 
+**Değişti**
+- Menüde 13 sayfa yerine 5 bölüm var: Temizle, Dosyalar, Uygulamalar, Çöp sepeti ve Ayarlar. Öteki sayfalar bu bölümlerin içinde sekme oldu, hiçbiri kaldırılmadı
+- Sayfaların tek ve düz bir adı var. "Özellik isimleri" ayarı bu yüzden kalktı
+- Yazılımcı artıkları "Gereksiz dosyalar" sayfasında ayrı bir bölüm. Böyle dosyalar yoksa görünmüyor. Ana sayfadaki listeden silinenler de artık yazılımcı başarımlarına sayılıyor
+- "Eğlence zabıtası" başarımı için Belly'nin yorumlarını kapatmak yetiyor
+
 **Düzeltildi**
 - Windows'ta `winget uninstall --silent` sessizce kaldırmak yerine kaldırma penceresini açıyordu
 - Harici diskteki bir temizlik, disk çıkarılıp takıldıktan sonra geri alınamayabiliyordu. Disk takılı değilken geri alma kaydı da siliniyordu. Artık kayıt diski bekliyor. Önceki sürümlerin kayıtlarında disk kimliği olmadığı için onlar yine geri alınamayabilir

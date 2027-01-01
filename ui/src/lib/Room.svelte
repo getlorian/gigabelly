@@ -8,7 +8,7 @@
   import { bytes, shortPath } from './format';
   import { failure, t } from './i18n';
   import { expand } from './motion';
-  import { ALL, app, attempt, gigabyte, go, openPlan, trashSize, type RoomState } from './state.svelte';
+  import { ALL, app, attempt, gigabyte, go, noteDeveloper, openPlan, trashSize, type RoomState } from './state.svelte';
 
   let { room, onclose }: { room: RoomState; onclose: () => void } = $props();
   const AMOUNTS = [5, 10, 20, 50];
@@ -27,6 +27,7 @@
     room.on.clear();
     data.picked.forEach((s) => s.items.forEach((i) => room.on.add(i)));
     room.data = data;
+    noteDeveloper([...data.picked, ...data.yours]);
   }
   function want(gb: number) {
     room.bytes = gb ? gb * gigabyte() : ALL;

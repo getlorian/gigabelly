@@ -4,6 +4,12 @@ Newest version first. Each entry says what was added, what was fixed and what ha
 
 ## Next version
 
+**Changed**
+- The menu has 5 sections instead of 13 pages: Clean up, Files, Apps, Trash and Settings. The other pages are tabs inside them, none was removed
+- Every page has one plain name, so the "Feature names" setting is gone
+- Developer leftovers are a part of "Junk files" and only appear if there are any. What you remove from the list on the start page now counts towards the developer achievements too
+- Turning off Belly's comments is enough for the "Fun police" achievement
+
 **Fixed**
 - On Windows, `winget uninstall --silent` opened the uninstaller window instead of removing the app quietly
 - A cleanup on an external disk could not always be undone after the disk was unplugged and connected again, and its record was deleted while the disk was away. The record now waits for the disk. Records from earlier versions lack the id of the disk, so those may still fail

@@ -514,7 +514,7 @@ mod tests {
         sweep(&s.disk).unwrap();
         assert_eq!(fs::read_dir(s.root.join("b/GigaBelly")).unwrap().count(), 1);
 
-        // A link in place of our folder leads somewhere else.
+        // A link in place of the folder leads somewhere else.
         fs::remove_dir_all(s.root.join("b/GigaBelly")).unwrap();
         std::os::unix::fs::symlink(s.root.join("a"), s.root.join("b/GigaBelly")).unwrap();
         assert!(run(&s, &job(&s, "a/film")).is_err());

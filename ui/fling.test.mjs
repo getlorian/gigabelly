@@ -30,7 +30,7 @@ for (const [where, home] of Object.entries(homes)) {
   tug.grab(hand, home);
   tug.move({ x: hand.x + home.w * 0.2, y: hand.y - home.w * 0.2 });
   tug.step(1 / 240, home, room);
-  check(`${where}: a small pull only stretches him`, tug.phase === 'stuck' && tug.pull.x > 0.15 && Math.abs(tug.at.x - home.x - home.w * 0.505) < 1e-9);
+  check(`${where}: a small pull only stretches the mascot`, tug.phase === 'stuck' && tug.pull.x > 0.15 && Math.abs(tug.at.x - home.x - home.w * 0.505) < 1e-9);
   tug.drop();
   check(`${where}: and lets him snap back`, tug.phase === 'rest' && !tug.pull.x);
   for (const [name, x, y] of [['right', 3000, 0], ['left', -3000, -200], ['up', 100, -3000], ['down', 0, 3000], ['dropped', 0, -1000]]) {
