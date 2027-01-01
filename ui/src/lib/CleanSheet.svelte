@@ -12,7 +12,7 @@
   import Room from './Room.svelte';
   import Uninstall from './Uninstall.svelte';
   import { bytes, count, shortPath } from './format';
-  import { failure, refusal, t, tj } from './i18n';
+  import { failure, refusal, t } from './i18n';
   import { expand, numberMs, push } from './motion';
   import { bait } from './whims.svelte';
   import type { Plan } from './api';
@@ -180,11 +180,15 @@
           </div>
         {/if}
         <div class="stackd">
-          <button class="btn main big" onclick={close} disabled={undoing}>{t('ok')}</button>
-          <div class="pair">
-            {#if o.undo != null}<button class="btn big" onclick={back} disabled={undoing}>{t('undo')}</button>{/if}
-            <button class="btn big" onclick={() => { close(); go('toilet'); }} disabled={undoing}>{tj('flush', 'flush_plain')}</button>
-          </div>
+          {#if o.count}
+            <button class="btn main big" onclick={() => { close(); app.emptying = true; go('toilet'); }} disabled={undoing}>{t('done_empty')}</button>
+            <div class="pair">
+              {#if o.undo != null}<button class="btn big" onclick={back} disabled={undoing}>{t('undo')}</button>{/if}
+              <button class="btn big" onclick={close} disabled={undoing}>{t('done_later')}</button>
+            </div>
+          {:else}
+            <button class="btn main big" onclick={close}>{t('ok')}</button>
+          {/if}
         </div>
       {:else if app.restored}
         {const r = $derived(app.restored)}

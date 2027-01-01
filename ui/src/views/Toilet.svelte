@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { cubicInOut } from 'svelte/easing';
   import { prefersReducedMotion, Tween } from 'svelte/motion';
   import Page from '../lib/Page.svelte';
@@ -32,9 +32,9 @@
   let mixed = $state(false);
   let scope = $state<'all' | 'ours'>('all');
   let erased = $state.raw<Erased | null>(null);
-  async function ask() {
+  async function ask(first: 'all' | 'ours' = 'all') {
     mixed = !!ours && ((await attempt(api.toiletMixed())) ?? true);
-    scope = 'all';
+    scope = first;
     erased = result = null;
     asking = true;
   }
@@ -54,6 +54,13 @@
     load();
   });
 
+  // After a cleanup, the narrower choice is preselected.
+  $effect(() => {
+    if (!app.emptying || size === undefined) return;
+    app.emptying = false;
+    if (size !== 0) untrack(() => ask('ours'));
+  });
+
   // Belly moves next to the bowl while the confirmation is shown.
   let place = $state<HTMLElement>();
   $effect(() => {
@@ -66,7 +73,10 @@
     };
   });
   $effect(() => { if (asking) app.part = busy ? 'glad' : 'asking'; });
-  onDestroy(() => (app.pool = null));
+  onDestroy(() => {
+    app.pool = null;
+    app.emptying = false;
+  });
 
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   /** Seconds since the lever was pulled. */
@@ -184,7 +194,7 @@
         </div>
       {:else}
         <div class="row" transition:expand>
-          <button class="btn main" onclick={ask} disabled={size === 0 || going}>{tj('flush', 'flush_plain')}</button>
+          <button class="btn main" onclick={() => ask()} disabled={size === 0 || going}>{tj('flush', 'flush_plain')}</button>
           <button class="btn" onclick={() => attempt(api.toiletOpen())}>{t('toilet_look')}</button>
         </div>
         {#if erased && !going}

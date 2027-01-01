@@ -25,6 +25,8 @@
     return () => eye.disconnect();
   }
   let picking = $state(false);
+  /** Everything but the home folder is offered too. */
+  let others = $state(false);
   let spots = $state.raw<Place[]>([]);
   /** Set while the user decides how much may be read. */
   let scope = $state.raw<{ access: Access; target: Target; step: 'ask' | 'pieces' } | null>(null);
@@ -53,6 +55,9 @@
   let past = $state.raw<Weigh['points']>([]);
   /** What grew most since the previous scan. */
   let grown = $state.raw<Weigh['changes']>([]);
+  /** Both amounts above have been measured. */
+  let known = $state(false);
+  const details = $derived(app.details ?? (known && winSize <= 50e6 && binned <= 1e8));
   let focus = $state<Kind | null>(null);
   let quote = $state('');
 
@@ -73,9 +78,10 @@
       if (d && app.boot) app.boot.disks = d;
     });
     if (!app.overview) return;
-    trashSize().then((n) => (binned = n));
+    const bin = trashSize().then((n) => (binned = n));
     attempt(api.places()).then((p) => { spots = (p ?? []).sort((a, b) => a.root.localeCompare(b.root)); });
-    attempt(api.makeRoom(ALL)).then((r) => { winSize = r?.size ?? 0; stayed = r?.stuck.reduce((a, s) => a + (s.tried ? s.size : 0), 0) ?? 0; });
+    const room = attempt(api.makeRoom(ALL)).then((r) => { winSize = r?.size ?? 0; stayed = r?.stuck.reduce((a, s) => a + (s.tried ? s.size : 0), 0) ?? 0; });
+    Promise.all([bin, room]).then(() => (known = true));
     attempt(api.history()).then((h) => { past = h?.points ?? []; grown = (h?.changes ?? []).filter((c) => c.after - c.before > 5e8).slice(0, 3); });
   });
 
@@ -99,7 +105,7 @@
 
 <div class={['page', { tabbed: o && !app.scanning }]}>
   {#if stage === 'result'}
-    <button class="btn again" transition:rise onclick={() => (picking = true)}>{t('rescan')}</button>
+    <button class="btn again" transition:rise onclick={() => (picking = others = true)}>{t('rescan')}</button>
   {/if}
   <div class={['belly', stage, { away }]} {@attach watchPlace}>
     <Mascot
@@ -121,18 +127,23 @@
         <h1>{tj('who', 'who_plain')}</h1>
         {#if mainDisk()}<p class="lead muted">{t('full_free', { p: percent(fullness()), a: bytes(mainDisk()!.free) })}</p>{/if}
         <button class="btn main big" onclick={() => start({ type: 'home' })}>{t('scan_mine')}</button>
-        <ul class="group choices" {@attach ledge}>
-          {#each app.boot!.disks as d (d.mount)}
-            <li>
-              <button onclick={() => start({ type: 'disk', mount: d.mount })}>
-                <FileIcon kind="disk" />
-                <span class="grow">{t('scan_all', { a: diskName(d) })}</span><span class="muted num">{t('disk_use', { a: bytes(d.used), b: bytes(d.total) })}</span>
-              </button>
-            </li>
-          {/each}
-          {#if onMac()}<li><button onclick={choose}><FileIcon kind="folder" /><span class="grow">{t('scan_some')}</span></button></li>{/if}
-          <li><button onclick={() => scan({ type: 'pick' })}><FileIcon kind="folder" /><span class="grow">{t('scan_pick')}</span></button></li>
-        </ul>
+        {#if !picking}<button class="btn quiet more" aria-expanded={others} onclick={() => (others = !others)}>{t('scan_other')}<svg viewBox="0 0 12 12" class={{ open: others }} aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg></button>{/if}
+        {#if others}
+          <div class="choices" transition:expand>
+            <ul class="group" {@attach ledge}>
+              {#each app.boot!.disks as d (d.mount)}
+                <li>
+                  <button onclick={() => start({ type: 'disk', mount: d.mount })}>
+                    <FileIcon kind="disk" />
+                    <span class="grow">{t('scan_all', { a: diskName(d) })}</span><span class="muted num">{t('disk_use', { a: bytes(d.used), b: bytes(d.total) })}</span>
+                  </button>
+                </li>
+              {/each}
+              {#if onMac()}<li><button onclick={choose}><FileIcon kind="folder" /><span class="grow">{t('scan_some')}</span></button></li>{/if}
+              <li><button onclick={() => scan({ type: 'pick' })}><FileIcon kind="folder" /><span class="grow">{t('scan_pick')}</span></button></li>
+            </ul>
+          </div>
+        {/if}
         {#if picking}<button class="btn quiet" onclick={() => (picking = false)}>{t('cancel')}</button>{/if}
       {:else if stage === 'scan'}
         <p class="big-number num">{big[0]}<small>{big[1]}</small></p>
@@ -150,23 +161,6 @@
         <p class="big-number num">{big[0]}<small>{big[1]}</small></p>
         <p class="lead muted">{kind ? kindName(kind.kind) : shortPath(o.root) === '~' ? t('eaten_home', { a: bytes(o.disk?.free ?? 0) }) : t('eaten', { a: bytes(o.disk?.free ?? 0), p: placeName(o.root) })}</p>
         {#if old}<p class="when muted">{t('scanned_at', { d: dateTime(o.scan) })} <button class="link" onclick={() => scan({ type: 'again' })}>{t('refresh')}</button></p>{/if}
-        <Balance {o} onwhole={() => o.disk && start({ type: 'disk', mount: o.disk.mount })} />
-
-        <div class={['bar', { focus }]} role="group" aria-label={t('by_type')}>
-          {#each o.kinds as k (k.kind)}
-            <button
-              class={{ here: focus === k.kind }} style="flex-grow:{k.size / kindSum};background:var(--{k.kind})" aria-label="{kindName(k.kind)}, {bytes(k.size)}"
-              onmouseenter={() => (focus = k.kind)} onmouseleave={() => (focus = null)} onfocus={() => (focus = k.kind)} onblur={() => (focus = null)}
-              onclick={() => { app.boysKind = k.kind; go('boys'); }}
-            ></button>
-          {/each}
-        </div>
-        <ul class="legend">
-          {#each o.kinds as k (k.kind)}
-            <li class={{ faded: focus && focus !== k.kind }} onmouseenter={() => (focus = k.kind)} onmouseleave={() => (focus = null)}><i style="background:var(--{k.kind})"></i>{kindName(k.kind)}</li>
-          {/each}
-        </ul>
-
         {#if winSize > 50e6}
           <div class="hold" transition:expand>
             <div class="win" {@attach ledge}>
@@ -192,17 +186,40 @@
           </div>
         {/if}
 
-        <h2 class="head">{tj('who_did', 'suspects_plain')}</h2>
-        <ul class="group" {@attach ledge}>
-          {#each o.suspects as s (s.id)}
-            <ItemRow item={s} selectable quote={jokes() ? denial(s) : undefined} />
-          {/each}
-        </ul>
-        {#if grown.length}
-          <p class="foot muted">{t('grown')}
-            {#each grown as g, i (g.path)}{i ? ', ' : ' '}{#if g.id !== null}<button class="link" onclick={() => openInMap(g.id!)}>{g.name}</button>{:else}{g.name}{/if}&nbsp;<span class="num">+{bytes(g.after - g.before)}</span>{/each}</p>
+        {#if known && winSize <= 50e6 && binned <= 1e8}<p class="none muted" transition:expand>{t('win_none')}</p>{/if}
+        <button class="btn quiet more" aria-expanded={details} onclick={() => (app.details = !details)}>{t('details')}<svg viewBox="0 0 12 12" class={{ open: details }} aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg></button>
+        {#if details}
+          <div class="details" transition:expand>
+            <Balance {o} onwhole={() => o.disk && start({ type: 'disk', mount: o.disk.mount })} />
+
+            <div class={['bar', { focus }]} role="group" aria-label={t('by_type')}>
+              {#each o.kinds as k (k.kind)}
+                <button
+                  class={{ here: focus === k.kind }} style="flex-grow:{k.size / kindSum};background:var(--{k.kind})" aria-label="{kindName(k.kind)}, {bytes(k.size)}"
+                  onmouseenter={() => (focus = k.kind)} onmouseleave={() => (focus = null)} onfocus={() => (focus = k.kind)} onblur={() => (focus = null)}
+                  onclick={() => { app.boysKind = k.kind; go('boys'); }}
+                ></button>
+              {/each}
+            </div>
+            <ul class="legend">
+              {#each o.kinds as k (k.kind)}
+                <li class={{ faded: focus && focus !== k.kind }} onmouseenter={() => (focus = k.kind)} onmouseleave={() => (focus = null)}><i style="background:var(--{k.kind})"></i>{kindName(k.kind)}</li>
+              {/each}
+            </ul>
+
+            <h2 class="head">{tj('who_did', 'suspects_plain')}</h2>
+            <ul class="group" {@attach ledge}>
+              {#each o.suspects as s (s.id)}
+                <ItemRow item={s} selectable quote={jokes() ? denial(s) : undefined} />
+              {/each}
+            </ul>
+            {#if grown.length}
+              <p class="foot muted">{t('grown')}
+                {#each grown as g, i (g.path)}{i ? ', ' : ' '}{#if g.id !== null}<button class="link" onclick={() => openInMap(g.id!)}>{g.name}</button>{:else}{g.name}{/if}&nbsp;<span class="num">+{bytes(g.after - g.before)}</span>{/each}</p>
+            {/if}
+            {#if trend}<p class="foot muted">{trend}</p>{/if}
+          </div>
         {/if}
-        {#if trend}<p class="foot muted">{trend}</p>{/if}
         {#if o.denied > 0}
           <p class="foot muted">{t('denied', { n: count(o.denied) })}
             {#if app.boot!.os === 'macos'}<button class="link" onclick={() => attempt(api.openPrivacySettings('disk'))}>{t('denied_fix')}</button>{/if}</p>
@@ -225,8 +242,8 @@
   .body { width: min(600px, 100%); display: flex; flex-direction: column; align-items: center; margin-top: 22px; }
   h1 { font-size: var(--question); font-weight: 400; letter-spacing: -0.025em; text-align: center; }
   .lead { font-size: var(--lead); text-align: center; }
-  .big { font-size: var(--lead); padding: 11px 28px; margin: 26px 0 22px; }
-  .choices { width: min(400px, 100%); margin-bottom: 14px; }
+  .big { font-size: var(--lead); padding: 11px 28px; margin: 26px 0 14px; }
+  .choices { width: min(400px, 100%); margin: 10px 0 14px; }
   .choices button { width: 100%; display: flex; align-items: center; gap: 12px; border: 0; background: none; text-align: left; padding: 9px 16px 9px 12px; transition: background 0.15s; }
   .choices button:hover { background: var(--hover); }
   .choices li:not(:last-child) button { box-shadow: inset 0 -1px 0 var(--line); }
@@ -246,7 +263,12 @@
   .legend li { display: flex; align-items: center; gap: 6px; transition: opacity 0.2s; }
   .legend .faded { opacity: 0.35; }
   .legend i { width: 8px; height: 8px; border-radius: 50%; }
-  .hold { width: 100%; }
+  .hold, .details { width: 100%; }
+  .more { display: flex; align-items: center; gap: 6px; }
+  .details, .none { margin-top: 8px; }
+  .hold + .more { margin-top: 18px; }
+  .more svg { width: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.24s; }
+  .more svg.open { transform: rotate(180deg); }
   .win { display: flex; align-items: stretch; gap: 20px; margin-top: 32px; padding: 3px 3px 3px 22px; border-radius: 22px; background: var(--pickle); color: #1d2a05; }
   .win p { font-size: var(--note); }
   .win > .grow { padding: 15px 0; }
