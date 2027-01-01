@@ -275,6 +275,11 @@ impl Stamp {
         let changed = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
         Ok(Stamp { dir: m.is_dir(), id, changed: changed.filter(|_| !m.is_dir()) })
     }
+    /// Compares without the device number. Only for macOS, and only if both are known to be
+    /// on the same volume.
+    pub(crate) fn same_on_volume(&self, other: &Stamp) -> bool {
+        (self.dir, self.id.1, self.changed) == (other.dir, other.id.1, other.changed)
+    }
 }
 
 /// Returns true if a running process was started from inside `dir`.

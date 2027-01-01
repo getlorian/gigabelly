@@ -90,6 +90,10 @@ const TROUBLES = {
     say: ['That one is long gone.', 'O çoktan gitti.'], plain: ['No longer in the trash', 'Artık çöpte değil'],
     help: ['The trash was emptied or the file was taken out of it.', 'Çöp boşaltılmış ya da dosya oradan alınmış.'],
   },
+  undo_away: {
+    say: ['It went out with that disk.', 'O diskle birlikte çıktı.'], plain: ['Its disk is not connected', 'Diski bağlı değil'],
+    help: ['It is in the trash of that disk. Plug it back in, then try again.', 'O diskin çöpünde duruyor. Diski yeniden takıp bir daha dene.'],
+  },
   undo_taken: {
     say: ['Someone is sitting in its place.', 'Yerine başkası oturmuş.'], plain: ['Something new is in its place', 'Yerinde yeni bir şey var'], fix: 'trash',
     help: ['Nothing was overwritten. The old one is still in the trash.', 'Hiçbir şeyin üstüne yazılmadı. Eskisi hâlâ çöpte.'],

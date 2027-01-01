@@ -137,10 +137,23 @@ fn entries(dir: &Path) -> Option<u64> {
         Ok(m) => {
             // Written by Finder and not shown to the user.
             let hidden = u64::from(std::fs::symlink_metadata(dir.join(".DS_Store")).is_ok());
-            if cfg!(target_os = "macos") { m.nlink().checked_sub(2 + hidden) } else { None }
+            match m.nlink() {
+                _ if !cfg!(target_os = "macos") => None,
+                // FAT and exFAT do not count links.
+                0 | 1 => listed(dir),
+                n => n.checked_sub(2 + hidden),
+            }
         }
         Err(e) => (e.kind() == io::ErrorKind::NotFound).then_some(0),
     }
+}
+
+/// Counts by reading the folder, which needs permission.
+#[cfg(not(windows))]
+fn listed(dir: &Path) -> Option<u64> {
+    let names = std::fs::read_dir(dir).ok()?.map(|e| e.map(|e| e.file_name())).collect::<io::Result<Vec<_>>>().ok()?;
+    // `._` files hold the extended attributes of the file next to them.
+    Some(names.iter().filter(|n| *n != ".DS_Store" && !n.to_string_lossy().starts_with("._")).count() as u64)
 }
 
 #[cfg(windows)]
@@ -220,5 +233,16 @@ mod tests {
         fs::create_dir(bin.join("folder")).unwrap();
         assert_eq!(entries(&bin), Some(2));
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    #[test]
+    fn a_trash_without_link_counts_is_counted_by_name() {
+        let d = tempfile::tempdir().unwrap();
+        for name in [".DS_Store", "a", "._a", ".hidden"] {
+            std::fs::write(d.path().join(name), "x").unwrap();
+        }
+        std::fs::create_dir(d.path().join("b")).unwrap();
+        assert_eq!(super::listed(d.path()), Some(3));
+        assert_eq!(super::listed(&d.path().join("none")), None);
     }
 }

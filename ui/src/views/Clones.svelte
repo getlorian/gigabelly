@@ -48,7 +48,8 @@
       found = { ...found, clones: list };
       if (!list.length && size === 1) unlock('only_child');
     } catch (e) {
-      complain(e);
+      // Also stopped by a cleanup or an undo.
+      if (e !== 'hunt_stopped') complain(e);
     } finally {
       hunting = false;
     }

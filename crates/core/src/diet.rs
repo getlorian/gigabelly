@@ -217,7 +217,8 @@ pub fn execute(
                     out.count += 1;
                     gone.insert(item.path.clone());
                     if let Some(to) = to {
-                        out.trail.push(Moved { from: path, to, stamp, size: item.size, files: item.files as u64, id: item.id, copy: None });
+                        let volume = crate::disks::volume(&to);
+                        out.trail.push(Moved { from: path, to, stamp, size: item.size, files: item.files as u64, id: item.id, copy: None, volume });
                     }
                     out.bytes += item.size;
                     out.files += item.files as u64;

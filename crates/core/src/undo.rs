@@ -3,7 +3,8 @@
 //! trashed.
 
 use crate::diet::Failure;
-use crate::guard::{real_parent, Stamp};
+use crate::disks::volume;
+use crate::guard::{is_trash, real_parent, Stamp};
 use crate::tree::NodeId;
 use crate::trouble::{describe, named};
 use serde::{Deserialize, Serialize};
@@ -21,6 +22,17 @@ pub struct Moved {
     /// Set if the item was moved to another disk before it went to the trash.
     #[serde(default)]
     pub copy: Option<crate::relocate::Copy>,
+    /// `disks::volume` of the trash it is in.
+    #[serde(default)]
+    pub volume: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    InTrash,
+    /// The disk is not connected, so nothing is known about the item.
+    Away,
+    Lost,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -40,12 +52,25 @@ pub struct Restored {
     pub ids: Vec<NodeId>,
 }
 
-/// Returns true if the item appears to be in the trash. Permission denied counts as present.
-pub fn in_trash(m: &Moved) -> bool {
-    match Stamp::of(&m.to) {
-        Ok(s) => s == m.stamp,
-        Err(e) => e.kind() == io::ErrorKind::PermissionDenied,
+/// Looks for the item in the trash. Permission denied counts as present.
+pub fn place(m: &Moved) -> Place {
+    // The folder that holds the trash folder: the root of a disk, or the home folder.
+    let root = m.to.ancestors().filter(|p| p.file_name().is_some_and(|n| is_trash(&n.to_string_lossy()))).last().and_then(Path::parent);
+    if let Some(root) = root {
+        // Another disk can be at the same path.
+        if !root.exists() || m.volume.is_some() && volume(root) != m.volume {
+            return Place::Away;
+        }
     }
+    let known = root.is_some() && m.volume.is_some();
+    match Stamp::of(&m.to) {
+        Ok(s) if s == m.stamp || known && s.same_on_volume(&m.stamp) => Place::InTrash,
+        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => Place::InTrash,
+        _ => Place::Lost,
+    }
+}
+pub fn in_trash(m: &Moved) -> bool {
+    place(m) == Place::InTrash
 }
 
 /// Maximum number of cleanups that can be undone.
@@ -70,7 +95,7 @@ pub fn read(json: &[u8]) -> Vec<Batch> {
 pub fn push(all: &mut Vec<Batch>, mut new: Batch) -> u64 {
     // Two cleanups within one second must not share a number.
     new.ts = all.last().map_or(new.ts, |b| new.ts.max(b.ts + 1));
-    all.retain(|b| b.items.iter().any(in_trash));
+    all.retain(|b| b.items.iter().any(|m| place(m) != Place::Lost));
     let ts = new.ts;
     all.push(new);
     let extra = all.len().saturating_sub(KEEP);
@@ -102,10 +127,13 @@ pub fn restore(batch: &mut Batch, newer: &[Batch]) -> Restored {
 
 fn put_back(m: &Moved) -> io::Result<()> {
     // The trash reuses names, so another file may be at this path.
-    match Stamp::of(&m.to) {
-        Ok(s) if s == m.stamp => {}
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied => return Err(e),
-        _ => return Err(named("undo_lost", "no longer in the trash")),
+    match place(m) {
+        // Fails here if access is denied.
+        Place::InTrash => {
+            Stamp::of(&m.to)?;
+        }
+        Place::Away => return Err(named("undo_away", "its disk is not connected")),
+        Place::Lost => return Err(named("undo_lost", "no longer in the trash")),
     }
     if std::fs::symlink_metadata(&m.from).is_ok() {
         return Err(named("undo_taken", "something new is in its place"));

@@ -505,6 +505,13 @@ impl Belly {
         (last.total.saturating_sub(old.total), grown.collect())
     }
 
+    /// Cancels a running search first. It reads the tree until it ends, which can take minutes.
+    fn tree_to_change(&self) -> std::sync::RwLockWriteGuard<'_, Option<Tree>> {
+        if let Some(h) = &*self.hunting.lock().unwrap() {
+            h.cancel.store(true, Relaxed);
+        }
+        self.tree.write().unwrap()
+    }
     fn with_tree<T>(&self, f: impl FnOnce(&Tree) -> Res<T>) -> Res<T> {
         f(self.tree.read().unwrap().as_ref().ok_or("no_scan")?)
     }
@@ -1227,6 +1234,10 @@ fn hunt(
                     std::thread::sleep(Duration::from_millis(100));
                 }
                 let mut groups = job.join().map_err(|_| "hunt_crashed")?;
+                // The page may still show the earlier groups, so they stay protected.
+                if p.cancel.load(Relaxed) {
+                    return Err("hunt_stopped".into());
+                }
                 groups.truncate(300);
                 let view = groups
                     .iter()
@@ -1299,7 +1310,7 @@ pub async fn execute_plan(app: App<'_>, token: String, on_tick: Channel<(usize, 
         b.refresh_guard();
         // A plan runs once, and only if its token matches the one the user saw.
         let plan = b.plan.lock().unwrap().take_if(|p| p.token == token).ok_or("stale_plan")?;
-        let mut slot = b.tree.write().unwrap();
+        let mut slot = b.tree_to_change();
         let scan = slot.as_ref().map_or(0, |t| t.scanned_at);
         let journal = std::cell::RefCell::new(Journal::start(&b.journal_file(), scan));
         let known: HashMap<&Path, &diet::PlanItem> = plan.items.iter().map(|i| (Path::new(&i.path), i)).collect();
@@ -1358,7 +1369,7 @@ impl Journal {
     fn announce(&mut self, i: &diet::PlanItem) {
         let from = PathBuf::from(&i.path);
         let Ok(stamp) = guard::Stamp::of(&from) else { return };
-        self.add(&undo::Moved { from, to: PathBuf::new(), stamp, size: i.size, files: i.files.into(), id: i.id, copy: None });
+        self.add(&undo::Moved { from, to: PathBuf::new(), stamp, size: i.size, files: i.files.into(), id: i.id, copy: None, volume: None });
     }
     fn add(&mut self, m: &undo::Moved) {
         if let Ok(line) = serde_json::to_string(m) {
@@ -1383,6 +1394,7 @@ impl Journal {
         // Cut off after the move, but before that was noted.
         if let Some(mut m) = open.filter(|m| std::fs::symlink_metadata(&m.from).is_err()) {
             if let Some(to) = trash::find(&m.from, &m.stamp, ts) {
+                m.volume = disks::volume(&to);
                 m.to = to;
                 items.push(m);
             }
@@ -1577,7 +1589,7 @@ impl Belly {
             };
             let loose = diet::Loose { path: path.clone(), size: item.size, files: item.files, stamp: item.stamp.clone(), app: None };
             let guard = self.guard();
-            let mut slot = self.tree.write().unwrap();
+            let mut slot = self.tree_to_change();
             let plan = diet::plan_loose(slot.as_ref(), &guard, &[loose]);
             let scan = slot.as_ref().map_or(0, |t| t.scanned_at);
             let mut done = diet::execute(slot.as_mut(), &guard, &plan, trash::move_to_trash, |_, _, _| {});
@@ -1671,7 +1683,7 @@ pub async fn undo_batch(app: App<'_>, ts: u64) -> Res<undo::Restored> {
     work_arc(&app, move |b| {
         let _busy = Busy::start(&b.cleaning)?;
         // Lock order as in `execute_plan`: the tree first.
-        let mut slot = b.tree.write().unwrap();
+        let mut slot = b.tree_to_change();
         let mut all = b.undo.lock().unwrap();
         let at = all.iter().position(|u| u.ts == ts).ok_or("undo_lost")?;
         let (batch, newer) = all[at..].split_first_mut().ok_or("undo_lost")?;
@@ -1836,7 +1848,7 @@ pub async fn uninstall_rest(app: App<'_>) -> Res<Vec<apps::Part>> {
         };
         // The scan still counts the folder of the program.
         if let Some(dir) = folder.filter(|d| d.is_absolute() && std::fs::symlink_metadata(d).is_err()) {
-            let mut slot = b.tree.write().unwrap();
+            let mut slot = b.tree_to_change();
             if let Some((t, id)) = slot.as_mut().and_then(|t| t.find(&dir).filter(|&i| i != ROOT).map(|i| (t, i))) {
                 t.remove(id);
                 drop(slot);
@@ -2171,7 +2183,8 @@ pub async fn toilet_flush(app: App<'_>) -> Res<()> {
         let _busy = Busy::start(&b.cleaning)?;
         trash::flush().map_err(err)?;
         let mut all = b.undo.lock().unwrap();
-        all.clear();
+        // The trash of a disk that is not connected was not emptied.
+        all.iter_mut().for_each(|u| u.items.retain(|m| undo::place(m) == undo::Place::Away));
         b.save_undo(&mut all);
         Ok(())
     })
@@ -2410,6 +2423,35 @@ mod rest_tests {
     }
 
     #[test]
+    fn a_cleanup_does_not_wait_for_a_search() {
+        let (_data, _d, b, _) = belly(&["a", "b"]);
+        let ids = b.with_tree(|t| Ok(t.children(ROOT).collect::<Vec<_>>())).unwrap();
+        let group = || CloneGroup { size: 9000, files: ids.clone(), waste: 9000 };
+        let quiet = || Channel::new(|_| Ok(()));
+        assert_eq!(hunt(&b, &b.clones, quiet(), |_, _, _, _| vec![group()]).unwrap().0.len(), 1);
+
+        let (tell, told) = std::sync::mpsc::channel();
+        let other = b.clone();
+        let search = std::thread::spawn(move || {
+            hunt(&other, &other.clones, quiet(), |_, _, _, p| {
+                let _ = tell.send(());
+                let end = std::time::Instant::now() + Duration::from_secs(20);
+                while !p.cancel.load(Relaxed) && std::time::Instant::now() < end {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                assert!(p.cancel.load(Relaxed), "the search was not cancelled");
+                vec![]
+            })
+            .map(drop)
+        });
+        told.recv().unwrap();
+        drop(b.tree_to_change());
+        assert_eq!(search.join().unwrap(), Err("hunt_stopped".into()));
+        // One file of each group that is still shown has to stay.
+        assert_eq!(b.clones.lock().unwrap().len(), 1);
+    }
+
+    #[test]
     fn a_cleanup_that_was_cut_off_can_be_undone() {
         let (data, d, b, scan) = belly(&["a", "b", "c"]);
         // `remember` writes the scan on another thread.
@@ -2422,7 +2464,7 @@ mod rest_tests {
             let (from, to) = (std::fs::canonicalize(d.path()).unwrap().join(name), bin.join(name));
             let stamp = guard::Stamp::of(&from).unwrap();
             std::fs::rename(&from, &to).unwrap();
-            journal.add(&undo::Moved { from, to, stamp, size: 9000, files: 1, id: Some(id), copy: None });
+            journal.add(&undo::Moved { from, to, stamp, size: 9000, files: 1, id: Some(id), copy: None, volume: None });
         }
         journal.0.write_all(b"{\"from\":\"/x").unwrap();
         drop((journal, b));
