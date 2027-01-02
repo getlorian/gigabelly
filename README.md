@@ -90,7 +90,7 @@ He eats everything, but he has manners.
 Download it from [Releases](https://github.com/getlorian/gigabelly/releases/latest):
 
 - **Mac** (macOS 12 or later, Apple silicon and Intel): the `.dmg` file. Drag GigaBelly to Applications. Or with [Homebrew](https://brew.sh): `brew install --cask getlorian/tap/gigabelly`
-- **Windows** (beta): the `.exe` file. Run it to install.
+- **Windows** (beta): the `.exe` file. Run it to install. Or with winget: `winget install Lorian.GigaBelly`
 
 The Mac app is signed and checked by Apple. The Windows package is not signed yet, so Windows warns you the first time: choose **More info > Run anyway**.
 

@@ -90,7 +90,7 @@ Her şeyi yer ama terbiyelidir.
 [Releases](https://github.com/getlorian/gigabelly/releases/latest) sayfasından indir:
 
 - **Mac** (macOS 12 ve sonrası, Apple Silicon ve Intel): `.dmg` dosyası. GigaBelly'yi Uygulamalar klasörüne sürükle. Ya da [Homebrew](https://brew.sh) ile: `brew install --cask getlorian/tap/gigabelly`
-- **Windows** (beta): `.exe` dosyası. Çalıştır, kurulur.
+- **Windows** (beta): `.exe` dosyası. Çalıştır, kurulur. Ya da winget ile: `winget install Lorian.GigaBelly`
 
 Mac uygulaması imzalı ve Apple'ın denetiminden geçti. Windows paketi henüz imzalı değil, bu yüzden Windows ilk açılışta uyarır: **Ek bilgi > Yine de çalıştır**'ı seç.
 
