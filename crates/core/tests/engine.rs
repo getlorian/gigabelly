@@ -686,6 +686,25 @@ fn conda_and_rust_are_cleaned_with_their_own_tools() {
 }
 
 #[test]
+fn flutter_packages_and_android_images_are_found() {
+    let d = tempfile::tempdir().unwrap();
+    let home = fs::canonicalize(d.path()).unwrap();
+    for f in [
+        ".pub-cache/hosted/pub.dev/http-1.0.0/a", ".pub-cache/global_packages/tool/a", "AppData/Local/Pub/Cache/hosted/pub.dev/a",
+        "Library/Android/sdk/system-images/android-36/google_apis/arm64-v8a/system.img",
+        "Library/Android/sdk/system-images/android-35/google_apis/arm64-v8a/system.img", "Library/Android/sdk/platforms/android-36/a",
+    ] {
+        put(&home.join(f), 2_000_000, 1);
+    }
+    let t = scan_dir(&home);
+    let f = rules::suggest(&t, &Guard::for_home(Some(home.clone())), Some(&home), now_secs());
+    let of = |r: &str| f.iter().find(|f| f.rule == r).map(|f| (f.risk, f.items.len()));
+    assert_eq!(of("pkg_cache"), Some((rules::Risk::Safe, 2)));
+    assert_eq!(of("android_images"), Some((rules::Risk::Careful, 2)));
+    assert_eq!(f.len(), 2);
+}
+
+#[test]
 fn a_copy_inside_a_picked_folder_does_not_count_as_kept() {
     let d = tempfile::tempdir().unwrap();
     for f in ["one/a.mov", "two/a.mov"] {

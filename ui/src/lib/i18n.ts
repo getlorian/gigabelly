@@ -762,6 +762,11 @@ export const RULES: Record<string, Rule> = {
     what: ['Pretend Android phones for testing apps.', 'Uygulama denemek için kullanılan sanal Android telefonlar.'],
     after: ['The devices are gone, with the apps and data inside. You can create new, empty ones.', 'Cihazlar içlerindeki uygulama ve verilerle birlikte gider. Yeni ve boş olanlarını oluşturabilirsin.'],
   },
+  android_images: {
+    name: ['Android emulator systems', 'Android emülatör sistemleri'],
+    what: ['The Android versions that the emulators on your computer run.', 'Bilgisayarındaki emülatörlerin çalıştırdığı Android sürümleri.'],
+    after: ['An emulator that uses a removed version does not start until you download it again in the SDK Manager of Android Studio.', 'Silinen sürümü kullanan emülatör, sürümü Android Studio’nun SDK Manager’ından yeniden indirene kadar açılmaz.'],
+  },
   ai_models: {
     name: ['Local AI models', 'Yerel yapay zekâ modelleri'],
     what: ['Models that apps like Ollama or LM Studio downloaded to run on your computer.', 'Ollama, LM Studio gibi uygulamaların bilgisayarında çalıştırmak için indirdiği modeller.'],

@@ -63,6 +63,9 @@ const HOME: &[(&str, &str, Menu, Risk)] = &[
     ("go/pkg/mod", "pkg_cache", Dev, Safe),
     (".yarn/berry/cache", "pkg_cache", Dev, Safe),
     (".bun/install/cache", "pkg_cache", Dev, Safe),
+    // Only the downloads. The tools installed with `pub global activate` are next to them.
+    (".pub-cache/hosted", "pkg_cache", Dev, Safe),
+    ("AppData/Local/Pub/Cache/hosted", "pkg_cache", Dev, Safe),
     // Store files are hard-linked into node_modules folders, so deleting the store
     // frees almost nothing. pnpm can prune unused files itself.
     ("Library/pnpm/store", "pnpm_store", Dev, Info),
@@ -87,6 +90,10 @@ const HOME: &[(&str, &str, Menu, Risk)] = &[
     ("AppData/Local/miniforge3/envs/*", "venv", Dev, Careful),
     (".m2/repository", "maven", Dev, Careful),
     (".android/avd", "android_avd", Dev, Careful),
+    // One folder per Android version. Emulators do not start without theirs.
+    ("Library/Android/sdk/system-images/*", "android_images", Dev, Careful),
+    ("AppData/Local/Android/Sdk/system-images/*", "android_images", Dev, Careful),
+    ("Android/Sdk/system-images/*", "android_images", Dev, Careful),
     (".cache/torch", "ai_models", Dev, Careful),
     (".cache/huggingface", "ai_models", Dev, Careful),
     (".ollama/models", "ai_models", Dev, Careful),
