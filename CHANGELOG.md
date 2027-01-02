@@ -6,6 +6,7 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 
 **Düzeltildi**
 - Windows'ta `winget uninstall --silent` sessizce kaldırmak yerine kaldırma penceresini açıyordu
+- Windows'un uygulama listesinde yayıncı `gigabelly` görünüyordu, artık Lorian yazıyor
 
 ## 0.14.1 (28 Aralık 2026)
 

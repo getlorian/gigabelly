@@ -7,6 +7,8 @@
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; "bundle.publisher" would also move the registry key that remembers the install folder.
+  WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "Lorian"
   ; Without it, "winget uninstall --silent" opens the window of the uninstaller.
   WriteRegStr SHCTX "${UNINSTKEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
   !insertmacro GIGABELLY_MENU "Directory"
