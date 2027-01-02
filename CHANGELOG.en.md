@@ -2,9 +2,11 @@
 
 Newest version first. Each entry says what was added, what was fixed and what has not been tried yet. Versions before 0.13 are described [in Turkish](CHANGELOG.md).
 
-## Next version
+## 0.15.0 (2 January 2027)
 
-**New**
+Packages: `GigaBelly_0.15.0_universal.dmg` and `belly_0.15.0_macos.zip` (Apple silicon and Intel), both signed and notarized by Apple. For Windows `GigaBelly_0.15.0_x64-setup.exe` and `belly_0.15.0_windows.zip`, not signed. For Linux `belly_0.15.0_linux_x86_64.tar.gz` and `belly_0.15.0_linux_aarch64.tar.gz`, only the `belly` command
+
+**Added**
 - A "Health" tab in the Clean up section: whether the disk reports problems, how worn it is and how many hours it has run, how much of its original capacity the battery still has, and whether Time Machine or File History is on. It reads only what the system tells without admin rights and says "not known" for the rest
 - A warning on the start page if the disk expects to fail. With "Keep an eye on the disk" turned on, a notification tells you once while the window is closed, and also if the last backup is more than 30 days old
 - The start page says why the disk filled up: how much was added since the scan about a week ago and what grew most. A click on the name opens it in the map

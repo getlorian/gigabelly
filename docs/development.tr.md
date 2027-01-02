@@ -86,6 +86,7 @@ Her sürümde:
 3. `TAURI_SIGNING_PRIVATE_KEY_PATH` ve `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` değişkenlerini ayarla, `node tools/release-update.mjs` çalıştır.
 4. Sürümü `v<sürüm>` etiketiyle taslak olarak aç, klasördeki `.sig` dışındaki bütün dosyaları yükle, en son yayımla. Sürüm herkese açıldığı anda uygulama onu görür.
 5. [homebrew-tap](https://github.com/getlorian/homebrew-tap) deposundaki `Casks/gigabelly.rb` dosyasında `version` ve `sha256` satırlarını yeni `.dmg` dosyasına göre değiştir. Özet `SHA256SUMS` içinde.
+6. winget için [winget-pkgs](https://github.com/microsoft/winget-pkgs) deposuna, `manifests/l/Lorian/GigaBelly` altına yeni sürümü ekleyen bir pull request gönder. Windows kurucusunun adresi ve sağlama toplamı gerekir.
 
 ### Şaka ve kural eklemek
 

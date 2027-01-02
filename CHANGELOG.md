@@ -2,9 +2,11 @@
 
 En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin henüz denenmediği yazar. [English](CHANGELOG.en.md)
 
-## Sıradaki sürüm
+## 0.15.0 (2 Ocak 2027)
 
-**Yeni**
+Paketler: `GigaBelly_0.15.0_universal.dmg` ve `belly_0.15.0_macos.zip` (Apple Silicon ve Intel), ikisi de imzalı ve Apple onaylı. Windows için `GigaBelly_0.15.0_x64-setup.exe` ve `belly_0.15.0_windows.zip`, imzasız. Linux için `belly_0.15.0_linux_x86_64.tar.gz` ve `belly_0.15.0_linux_aarch64.tar.gz`, yalnızca `belly` komutu
+
+**Eklendi**
 - Temizle bölümünde "Sağlık" sekmesi: diskin sorun bildiriyor mu, ne kadar yıpranmış, kaç saat çalışmış, batarya ilk günkü gücünün ne kadarını koruyor ve Time Machine ya da Dosya Geçmişi açık mı. Yalnızca sistemin yönetici izni istemeden söylediklerini okur, gerisine "bilinmiyor" der
 - Disk arıza sinyali verirse ana sayfada uyarı çıkıyor. "Diske göz kulak ol" açıksa pencere kapalıyken de bir kez haber veriyor, son yedek 30 günden eskiyse de
 - Ana sayfa diskin neden dolduğunu söylüyor: yaklaşık bir hafta önceki taramadan beri ne kadar dolduğu ve en çok neyin büyüdüğü. Ada tıklayınca haritada açılıyor

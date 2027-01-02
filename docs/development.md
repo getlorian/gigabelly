@@ -86,6 +86,7 @@ For each release:
 3. Set `TAURI_SIGNING_PRIVATE_KEY_PATH` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, then run `node tools/release-update.mjs`.
 4. Create the release as a draft with the tag `v<version>`, upload all files of the folder except `.sig`, and only then publish it. The app sees a release as soon as it is public.
 5. In [homebrew-tap](https://github.com/getlorian/homebrew-tap), set `version` and `sha256` in `Casks/gigabelly.rb` to those of the new `.dmg`. The checksum is in `SHA256SUMS`.
+6. For winget, send a pull request to [winget-pkgs](https://github.com/microsoft/winget-pkgs) that adds the new version under `manifests/l/Lorian/GigaBelly`, with the address and checksum of the Windows installer.
 
 ### Adding texts and rules
 
