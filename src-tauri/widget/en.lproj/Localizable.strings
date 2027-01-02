@@ -1,0 +1,7 @@
+"free, %@ full" = "free, %@ full";
+"unknown" = "not known";
+"description" = "Shows how much space is left on your disk.";
+"full" = "Your disk is almost full";
+"low" = "Space is getting low";
+"fine" = "You have enough space";
+"plenty" = "You have plenty of space";

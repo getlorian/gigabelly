@@ -11,6 +11,8 @@ Newest version first. Each entry says what was added, what was fixed and what ha
 - A "Forgotten" tab in the Clean up section: files and folders that have been in the download folder for 3 months, 6 months or a year, and old screenshots on the desktop and in Pictures. New downloads with an old date are left out, and nothing is selected for you. Screenshots in subfolders are left alone
 - An "At startup" tab in the Apps section: apps and background parts that start on their own with the computer, with a button to the settings where they can be turned off. GigaBelly does not turn off anything itself. macOS does not tell everything without an administrator, so the list can be incomplete
 - A "Summary card" on the achievements page: a picture to share that shows how much you cleaned up, without file names. Counting by year starts with this version, anything older is part of the total
+- A widget for the desktop and Notification Center on the Mac: it shows how much space is left, and Belly swells as the disk fills up. It comes in small and medium, and the medium one also says how the disk is doing. It uses the language of macOS and updates by itself, but after a cleanup the new number can take a while to appear
+- Junk files also finds the packages Flutter and Dart downloaded and the system files of Android emulators. The emulator systems are under what to check first, because an emulator that uses them does not start until they are downloaded again
 
 **Changed**
 - The menu has 5 sections instead of 13 pages: Clean up, Files, Apps, Trash and Settings. The other pages are tabs inside them, none was removed
@@ -33,6 +35,9 @@ Newest version first. Each entry says what was added, what was fixed and what ha
 - After a search was stopped, the last copy was not protected in the groups still on screen
 - On exFAT and FAT disks the trash could not be counted and always seemed to hold other files too
 - The list of installed apps on Windows named `gigabelly` as the publisher, it now says Lorian
+
+**Not tried yet**
+- The widget was tried on a desktop, but not on versions before macOS 27 and not from a signed package
 
 ## 0.14.1 (28 December 2026)
 

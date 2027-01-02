@@ -42,6 +42,13 @@ function drawTray(file) {
     .replace(/<linearGradient id="[^"]*-(dome|cuff)".*?<\/linearGradient>/gs, (hat) => hat.replace(/(?<=stop-color="#)\w{6}/g, (shade) => shade.replace(/../g, (c) => (parseInt(c, 16) + 52).toString(16))));
   writeFileSync(file, `${belly}\n`);
 }
+/** Belly alone for the widget, which cannot run the component. Every size of the body has the same scale. */
+function drawWidget(file, fullness) {
+  const belly = render(Belly, { props: { fullness, mood: 'snacking' } }).body.replace(/<!--.*?-->/gs, '').trim()
+    .replace(/^<svg [^>]*>/, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-130 -310 1520 1520">')
+    .replace(/<ellipse data-ground[^>]*>(<\/ellipse>)?/, '');
+  writeFileSync(file, `${belly}\n`);
+}
 const tauriIcon = (source, ...rest) => execFileSync('npx', ['tauri', 'icon', source, ...rest], { cwd: at('..'), stdio: 'ignore', shell: process.platform === 'win32' });
 
 draw(`${icons}/source.svg`, { edge: 100, width: 720, tiny: false });
@@ -52,6 +59,11 @@ tauriIcon('src-tauri/icons/source-small.svg', '-o', 'ui/node_modules/.icon/small
 drawTray(`${out}/tray.svg`);
 tauriIcon('ui/node_modules/.icon/tray.svg', '-o', 'ui/node_modules/.icon/tray', '-p', '32');
 copyFileSync(`${out}/tray/32x32.png`, `${icons}/tray-windows.png`);
+for (const percent of [15, 40, 70, 90, 100]) {
+  drawWidget(`${out}/widget.svg`, percent / 100);
+  tauriIcon('ui/node_modules/.icon/widget.svg', '-o', 'ui/node_modules/.icon/widget', '-p', '384');
+  copyFileSync(`${out}/widget/384x384.png`, at(`../src-tauri/widget/belly-${percent}.png`));
+}
 for (const phone of ['android', 'ios']) rmSync(`${icons}/${phone}`, { recursive: true, force: true });
 
 // Sizes up to 64 px use the simpler, larger drawing.

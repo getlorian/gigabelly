@@ -29,7 +29,7 @@ If `npm run build` asks for permission to control Finder on a Mac, use `CI=true 
 
 ### Brand color
 
-Change the `BRAND` line in `ui/src/brand.ts`. Buttons, links and all shades of Belly derive from it. Run `npm run icon` afterwards to update the app icon and the HTML report.
+Change the `BRAND` line in `ui/src/brand.ts`. Buttons, links and all shades of Belly derive from it. Run `npm run icon` afterwards to update the app icon, the widget pictures and the HTML report. The bar of the macOS widget has its own copy of the color in `src-tauri/widget/DiskView.swift`.
 
 Colors with a meaning are in `ui/src/app.css` and do not depend on the brand color: permanent deletion (`--danger`), cleanable (`--pickle`), folders and file types. The name is written `GigaBelly` in text and `gigabelly` in the logo.
 
@@ -62,6 +62,10 @@ After changing a dependency, run `npm run licenses`. It rewrites `THIRD_PARTY_LI
 ### Menu bar window and notifications
 
 The window at the menu bar or tray icon is a page of its own (`ui/glance.html`, `src-tauri/src/glance.rs`). It shows numbers and can repeat the last scan. The system draws the glass behind it, which needs `macOSPrivateApi` for a transparent page. Other buttons in it and clicks on notifications (`notices.rs`) ask the main window to open a page, listed in `Visit` in `watch.rs`. To see it in a browser, open `/glance.html#scan` while `npm run ui` is running. Notifications do not appear in `npm run dev` on a Mac, because the system requires an app bundle.
+
+### Widget
+
+The macOS widget is a small Swift program in `src-tauri/widget`. `npm run build` compiles it with `tools/widget.sh` and puts it into the app, which needs the Xcode command line tools. It runs in a sandbox, reads only the free space of the system disk and gets nothing from the app. Its pictures of Belly are made by `npm run icon`. `npm run dev` does not include it.
 
 ### Signing the Mac package
 

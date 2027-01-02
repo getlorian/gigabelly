@@ -1,0 +1,7 @@
+"free, %@ full" = "boş, %@ dolu";
+"unknown" = "bilinmiyor";
+"description" = "Diskinde ne kadar yer kaldığını gösterir.";
+"full" = "Diskin dolmak üzere";
+"low" = "Yerin azalıyor";
+"fine" = "Yerin yeterli";
+"plenty" = "Yerin bol";

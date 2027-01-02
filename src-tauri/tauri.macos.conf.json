@@ -1,4 +1,5 @@
 {
+  "build": { "beforeBundleCommand": "sh tools/widget.sh" },
   "app": {
     "windows": [
       {
@@ -16,6 +17,7 @@
     ]
   },
   "bundle": {
+    "macOS": { "files": { "PlugIns/GigaBellyWidget.appex": "../target/widget/GigaBellyWidget.appex" } },
     "resources": {
       "services/en.lproj/ServicesMenu.strings": "en.lproj/ServicesMenu.strings",
       "services/tr.lproj/ServicesMenu.strings": "tr.lproj/ServicesMenu.strings"

@@ -11,6 +11,8 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 - Temizle bölümünde "Unutulanlar" sekmesi: 3 ay, 6 ay ya da 1 yıldır İndirilenler klasöründe duran dosya ve klasörler ile masaüstünde ve Resimler'de kalmış ekran görüntüleri. Yeni inen ama tarihi eski görünen dosyalar listeye girmiyor, hiçbir şey kendiliğinden seçilmiyor. Alt klasörlere koyduğun ekran görüntülerine bakmıyor
 - Uygulamalar bölümünde "Açılışta başlayanlar" sekmesi: bilgisayarla birlikte kendiliğinden başlayan uygulamalar ve arka plan parçaları, kapatmak için ayarlara giden bir düğmeyle. GigaBelly kendisi bir şey kapatmıyor. macOS yönetici izni olmadan hepsini söylemediği için liste eksik olabilir
 - Başarımlar sayfasında "Özet kartı": ne kadar temizlediğini gösteren, paylaşılabilir bir resim. Dosya adı içermiyor. Yıllara göre sayım bu sürümle başlıyor, daha eskisi toplamda görünüyor
+- Mac'te masaüstü ve bildirim merkezi için widget: diskte ne kadar boş yer kaldığını gösteriyor, Belly disk doldukça şişiyor. Küçük ve orta boyu var, orta boy diskin durumunu da söylüyor. macOS'in dilini kullanıyor ve kendiliğinden yenileniyor, ama bir temizlikten sonra yeni sayının görünmesi biraz sürebilir
+- Gereksiz dosyalar, Flutter ve Dart'ın indirdiği paketleri ve Android emülatörlerinin sistem dosyalarını da buluyor. Emülatör sistemleri "Önce bir bak" altında, çünkü onları kullanan emülatör yeniden indirilene kadar açılmaz
 
 **Değişti**
 - Menüde 13 sayfa yerine 5 bölüm var: Temizle, Dosyalar, Uygulamalar, Çöp sepeti ve Ayarlar. Öteki sayfalar bu bölümlerin içinde sekme oldu, hiçbiri kaldırılmadı
@@ -33,6 +35,9 @@ En yeni sürüm en üstte. Her sürümde ne eklendiği, ne düzeldiği ve neyin 
 - Durdurulan bir aramadan sonra ekranda kalan kopya gruplarında son kopya korunmuyordu
 - exFAT ve FAT disklerde çöp sayılamıyor, hep başka dosyalar da varmış gibi görünüyordu
 - Windows'un uygulama listesinde yayıncı `gigabelly` görünüyordu, artık Lorian yazıyor
+
+**Henüz denenmedi**
+- Widget masaüstünde denendi, ama macOS 27'den eski sürümlerde ve imzalı paketle denenmedi
 
 ## 0.14.1 (28 Aralık 2026)
 

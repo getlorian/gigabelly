@@ -29,7 +29,7 @@ Mac'te `npm run build` DMG aşamasında Finder izni isterse: `CI=true npm run bu
 
 ### Marka rengini değiştirmek
 
-`ui/src/brand.ts` içindeki `BRAND` satırını değiştir. Düğmeler, bağlantılar ve Belly'nin bütün tonları ondan türer. Uygulama simgesi ve HTML raporunun rengi için ardından `npm run icon` çalıştır.
+`ui/src/brand.ts` içindeki `BRAND` satırını değiştir. Düğmeler, bağlantılar ve Belly'nin bütün tonları ondan türer. Uygulama simgesi ve HTML raporunun rengi için ardından `npm run icon` çalıştır. macOS widget'ındaki çubuğun rengi ayrıca `src-tauri/widget/DiskView.swift` içinde yazar.
 
 Anlam taşıyan renkler `ui/src/app.css` içinde ve marka renginden bağımsızdır: kalıcı silme (`--danger`), temizlenebilir (`--pickle`), klasörler ve dosya türleri. Metinde ad `GigaBelly`, logoda `gigabelly` yazılır.
 
@@ -62,6 +62,10 @@ Bir bağımlılığı değiştirdikten sonra `npm run licenses` çalıştır. Pa
 ### Menü çubuğu penceresi ve bildirimler
 
 Menü çubuğundaki ya da saatin yanındaki simgenin penceresi ayrı bir sayfadır (`ui/glance.html`, `src-tauri/src/glance.rs`). Sayıları gösterir ve son taramayı yineleyebilir. Arkasındaki camı sistem çizer. Sayfanın saydam olması için `macOSPrivateApi` gerekir. İçindeki öbür düğmeler ve bildirime tıklamak (`notices.rs`), ana pencereden bir sayfa açmasını ister. Sayfalar `watch.rs` içindeki `Visit` listesindedir. Tarayıcıda görmek için `npm run ui` açıkken `/glance.html#scan` adresine git. Sistem uygulama paketi istediği için Mac'te `npm run dev` ile bildirim çıkmaz.
+
+### Widget
+
+macOS widget'ı `src-tauri/widget` içinde küçük bir Swift programıdır. `npm run build` onu `tools/widget.sh` ile derleyip uygulamanın içine koyar, bunun için Xcode komut satırı araçları gerekir. Korumalı alanda (sandbox) çalışır, yalnızca sistem diskinin boş alanını okur ve uygulamadan bilgi almaz. İçindeki Belly resimlerini `npm run icon` üretir. `npm run dev` ile çalışmaz.
 
 ### Mac paketini imzalamak
 
